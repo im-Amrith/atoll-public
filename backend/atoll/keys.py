@@ -1,0 +1,277 @@
+"""Invites, personal keys, agent keys, PINs and sessions. Only hashes are stored.
+
+Events are written through record.py.
+"""
+
+import hashlib
+import hmac
+import re
+import secrets
+
+from sqlalchemy import delete, insert, select, update
+from sqlalchemy.exc import IntegrityError
+
+from . import access, db, record
+from .access import Refused, Viewer, digest
+from .record import Store, change, new_id, tidy
+
+DAY = 86_400_000
+INVITE_LIFE = 7 * DAY
+SESSION_LIFE = 7 * DAY
+PIN_LIFE = 30 * 60_000
+PIN_TRIES = 5
+PIN_WAIT = 15 * 60_000
+TOOLS = ("claude-code", "claude", "codex", "antigravity", "other")
+
+
+def _new(kind: str) -> str:
+    return f"atl_{kind}_{secrets.token_hex(32)}"
+
+
+def _name(text: str) -> str:
+    name = " ".join(tidy("name", text).split())
+    if not name:
+        raise Refused(422, "empty", "The name is empty. Write a name.")
+    return name
+
+
+# Sessions
+
+def _start_session(c, team_id: str, person_id: str, now: int) -> str:
+    c.execute(delete(db.session).where(db.session.c.expires_at <= now))
+    token = _new("s")
+    c.execute(insert(db.session).values(team_id=team_id, token_hash=digest(token), person_id=person_id,
+                                        expires_at=now + SESSION_LIFE))
+    return token
+
+
+def sign_in(store: Store, key: str) -> str:
+    with db.writing(store.engine) as c:
+        p = db.person.c
+        person = c.execute(select(db.person).where(p.key_hash == digest(key), p.left_at.is_(None))).first()
+        if person is None:
+            raise Refused(401, "wrong_key", "This key does not work. Check that you copied all of it. If you lost it, "
+                                            "ask your team owner for a new invite.")
+        return _start_session(c, person.team_id, person.id, store.clock())
+
+
+def sign_out(store: Store, token: str) -> None:
+    with db.writing(store.engine) as c:
+        c.execute(delete(db.session).where(db.session.c.token_hash == digest(token)))
+
+
+# Teams and people
+
+def new_team(store: Store, team_name: str, person_name: str, request: str) -> tuple[str, str]:
+    """Returns the owner's personal key and their session."""
+    team_name, person_name = _name(team_name), _name(person_name)
+    key, team_id, person_id = _new("p"), new_id(), new_id()
+    try:
+        with db.writing(store.engine) as c:
+            now = store.clock()
+            c.execute(insert(db.team).values(id=team_id, name=team_name, owner_id=person_id, created_at=now, events=0))
+            c.execute(insert(db.person).values(team_id=team_id, id=person_id, name=person_name, key_hash=digest(key),
+                                               pin_tries=0, joined_at=now))
+            c.execute(insert(db.request_key).values(team_id=team_id, actor_id="new team", key=request,
+                                                    action="new_team", result_id=team_id, at=now))
+            token = _start_session(c, team_id, person_id, now)
+    except IntegrityError:
+        raise Refused(409, "already_done", "This team was already created.") from None
+    with change(store, team_id) as w:
+        w.event("team_created", ("person", person_id), person_id=person_id)
+    return key, token
+
+
+def _invite(w, viewer: Viewer, name: str, person_id: str | None, request: str) -> str:
+    token = _new("i")
+    invite_id = new_id()
+    record.once(w, viewer.person_id, request, f"invite {person_id or 'new'}", invite_id)
+    w.c.execute(insert(db.invite).values(team_id=viewer.team_id, id=invite_id, token_hash=digest(token), name=name,
+                                         person_id=person_id, expires_at=w.now + INVITE_LIFE))
+    return token
+
+
+def _need_owner(w, viewer: Viewer) -> None:
+    if w.team.owner_id != viewer.person_id:
+        raise Refused(403, "not_owner", "Only the team owner can do this.")
+
+
+def invite(store: Store, viewer: Viewer, name: str, request: str) -> str:
+    name = _name(name)
+    with change(store, viewer.team_id) as w:
+        _need_owner(w, viewer)
+        token = _invite(w, viewer, name, None, request)
+        w.event("invite_made", viewer.actor, only_for=viewer.person_id)
+        return token
+
+
+def _cut_off(c, person_id: str) -> None:
+    c.execute(update(db.person).where(db.person.c.id == person_id).values(
+        key_hash=None, pin_hash=None, pin_tries=0, pin_locked_until=None))
+    c.execute(delete(db.session).where(db.session.c.person_id == person_id))
+
+
+def invite_again(store: Store, viewer: Viewer, person_id: str, request: str) -> str:
+    """For a lost key. The old key, PIN and sign-ins stop at once, in case someone else has them."""
+    with change(store, viewer.team_id) as w:
+        person = access.person_in(w.c, viewer, person_id)
+        _need_owner(w, viewer)
+        if person.left_at or person_id == viewer.person_id:
+            raise Refused(409, "not_possible", "This works only for another person who is still in the team.")
+        i = db.invite.c
+        w.c.execute(update(db.invite).where(i.person_id == person_id, i.used_at.is_(None)).values(used_at=w.now))
+        token = _invite(w, viewer, person.name, person_id, request)
+        _cut_off(w.c, person_id)
+        w.event("key_replaced", viewer.actor, person_id=person_id)
+        return token
+
+
+def join(store: Store, token: str) -> tuple[str, str]:
+    """Uses an invite once. Returns a new personal key and a session."""
+    wrong = Refused(404, "bad_invite", "This invite does not work. It may be used already, older than 7 days, or "
+                                       "copied wrongly. Ask your team owner for a new one.")
+    i = db.invite.c
+    with store.engine.connect() as c:
+        team_id = c.scalar(select(i.team_id).where(i.token_hash == digest(token)))
+    if team_id is None:
+        raise wrong
+    with change(store, team_id) as w:
+        found = w.c.execute(select(db.invite).where(i.token_hash == digest(token), i.used_at.is_(None),
+                                                    i.expires_at > w.now)).first()
+        if found is None:
+            raise wrong
+        w.c.execute(update(db.invite).where(i.id == found.id).values(used_at=w.now))
+        key = _new("p")
+        if found.person_id:
+            person_id = found.person_id
+            w.c.execute(update(db.person).where(db.person.c.id == person_id).values(key_hash=digest(key)))
+        else:
+            person_id = new_id()
+            w.c.execute(insert(db.person).values(team_id=team_id, id=person_id, name=found.name, key_hash=digest(key),
+                                                 pin_tries=0, joined_at=w.now))
+        w.event("person_returned" if found.person_id else "person_joined", ("person", person_id), person_id=person_id)
+        return key, _start_session(w.c, team_id, person_id, w.now)
+
+
+def remove_person(store: Store, viewer: Viewer, person_id: str) -> None:
+    with change(store, viewer.team_id) as w:
+        person = access.person_in(w.c, viewer, person_id)
+        _need_owner(w, viewer)
+        if person_id == viewer.person_id:
+            raise Refused(409, "not_possible", "The team owner cannot leave the team.")
+        if person.left_at:
+            return
+        _cut_off(w.c, person_id)
+        w.c.execute(update(db.person).where(db.person.c.id == person_id).values(left_at=w.now))
+        i, a = db.invite.c, db.agent.c
+        w.c.execute(update(db.invite).where(i.person_id == person_id, i.used_at.is_(None)).values(used_at=w.now))
+        w.c.execute(update(db.agent).where(a.owner_id == person_id, a.stopped_at.is_(None)).values(stopped_at=w.now))
+        w.event("person_left", viewer.actor, person_id=person_id)
+
+
+def delete_team(store: Store, viewer: Viewer, name: str) -> None:
+    """Removes every row of the team, its log included. This is the one case where events go."""
+    with change(store, viewer.team_id) as w:
+        _need_owner(w, viewer)
+        if name.strip() != w.team.name:
+            raise Refused(422, "wrong_name", "Type the team's name exactly to delete it.")
+        for table in reversed(db.metadata.sorted_tables):
+            w.c.execute(delete(table).where((table.c.id if table is db.team else table.c.team_id) == w.team.id))
+    store.live.tell(viewer.team_id, [None])
+
+
+def new_owner_key(store: Store, team_id: str) -> str:
+    """For scripts/new_owner_key.py, when the team owner lost their key."""
+    with change(store, team_id) as w:
+        key = _new("p")
+        _cut_off(w.c, w.team.owner_id)
+        w.c.execute(update(db.person).where(db.person.c.id == w.team.owner_id).values(key_hash=digest(key)))
+        w.event("key_replaced", ("server", "server"), person_id=w.team.owner_id)
+        return key
+
+
+# AIs
+
+def new_agent(store: Store, viewer: Viewer, name: str, tool: str, request: str) -> tuple[str, str]:
+    name = _name(name)
+    if tool not in TOOLS:
+        raise Refused(422, "bad_tool", "Choose one of the listed tools.")
+    with change(store, viewer.team_id) as w:
+        agent_id, key = new_id(), _new("a")
+        record.once(w, viewer.person_id, request, "new_agent", agent_id)
+        w.c.execute(insert(db.agent).values(team_id=viewer.team_id, id=agent_id, owner_id=viewer.person_id, name=name,
+                                            tool=tool, key_hash=digest(key), may_share=False, created_at=w.now))
+        w.event("agent_added", viewer.actor, agent_id=agent_id)
+        return agent_id, key
+
+
+def stop_agent(store: Store, viewer: Viewer, agent_id: str) -> None:
+    with change(store, viewer.team_id) as w:
+        agent = access.agent_in(w.c, viewer, agent_id)
+        if viewer.person_id not in (agent.owner_id, w.team.owner_id):
+            raise Refused(403, "not_yours", "Only the owner of this AI or the team owner can disconnect it.")
+        if agent.stopped_at is None:
+            w.c.execute(update(db.agent).where(db.agent.c.id == agent_id).values(stopped_at=w.now))
+            w.event("agent_stopped", viewer.actor, agent_id=agent_id)
+
+
+def allow_sharing(store: Store, viewer: Viewer, agent_id: str, allowed: bool) -> None:
+    with change(store, viewer.team_id) as w:
+        agent = access.agent_in(w.c, viewer, agent_id)
+        if viewer.person_id != agent.owner_id:
+            raise Refused(403, "not_yours", "Only the owner of this AI can change what it may share.")
+        if agent.may_share != allowed:
+            w.c.execute(update(db.agent).where(db.agent.c.id == agent_id).values(may_share=allowed))
+            w.event("agent_sharing", viewer.actor, only_for=viewer.person_id, agent_id=agent_id,
+                    detail="on" if allowed else "off")
+
+
+# PINs
+
+def _pin_hash(store: Store, pin: str, salt: bytes) -> str:
+    # Mixed with the server's secret: a stolen database alone is not enough to guess a short PIN.
+    mixed = hmac.digest(store.secret, pin.encode(), "sha256")
+    return salt.hex() + ":" + hashlib.scrypt(mixed, salt=salt, n=2**14, r=8, p=1, dklen=32).hex()
+
+
+def set_pin(store: Store, viewer: Viewer, token: str, pin: str) -> None:
+    if not re.fullmatch(r"[0-9]{6,64}", pin):
+        raise Refused(422, "bad_pin", "Choose a PIN of at least 6 digits.")
+    steps = {(int(b) - int(a)) % 10 for a, b in zip(pin, pin[1:])}
+    if len(steps) == 1 and steps <= {0, 1, 9}:
+        raise Refused(422, "bad_pin", "That PIN is too easy to guess. Avoid repeats like 000000 and runs like 123456.")
+    hashed = _pin_hash(store, pin, secrets.token_bytes(16))
+    p = db.person.c
+    with db.writing(store.engine) as c:
+        done = c.execute(update(db.person).where(p.id == viewer.person_id, p.pin_hash.is_(None)).values(pin_hash=hashed))
+        if not done.rowcount:
+            raise Refused(409, "pin_exists", "You already have a PIN. If you forgot it, ask your team owner for a new invite.")
+        c.execute(update(db.session).where(db.session.c.token_hash == digest(token)).values(pin_at=store.clock()))
+
+
+def check_pin(store: Store, viewer: Viewer, token: str, pin: str) -> None:
+    p = db.person.c
+    # Count the try before checking it, so many tries at the same moment cannot slip past the limit.
+    with db.writing(store.engine) as c:
+        now = store.clock()
+        person = c.execute(select(db.person).where(p.id == viewer.person_id).with_for_update()).one()
+        if person.pin_hash is None:
+            raise Refused(409, "no_pin", "Choose a PIN first.")
+        if person.pin_locked_until and person.pin_locked_until > now:
+            minutes = -(-(person.pin_locked_until - now) // 60_000)
+            raise Refused(429, "pin_locked", f"Too many wrong tries. Wait {minutes} minutes, then try again.")
+        tries = (0 if person.pin_locked_until else person.pin_tries) + 1
+        c.execute(update(db.person).where(p.id == person.id).values(
+            pin_tries=tries, pin_locked_until=now + PIN_WAIT if tries >= PIN_TRIES else None))
+    salt = bytes.fromhex(person.pin_hash.split(":")[0])
+    if not hmac.compare_digest(_pin_hash(store, pin, salt), person.pin_hash):
+        left = PIN_TRIES - tries
+        after = f"Tries left: {left}." if left else "Wait 15 minutes, then try again."
+        raise Refused(403, "pin_wrong", f"That PIN is not right. {after}")
+    with db.writing(store.engine) as c:
+        c.execute(update(db.person).where(p.id == person.id).values(pin_tries=0, pin_locked_until=None))
+        c.execute(update(db.session).where(db.session.c.token_hash == digest(token)).values(pin_at=store.clock()))
+
+
+def pin_is_fresh(session, now: int) -> bool:
+    return session.pin_at is not None and now - session.pin_at <= PIN_LIFE

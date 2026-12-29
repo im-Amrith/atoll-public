@@ -1,0 +1,117 @@
+"""Tables and connections. The same tables work on SQLite and Postgres."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+from sqlalchemy import (URL, BigInteger, Boolean, Column, Connection, Engine, Index, Integer, MetaData, String,
+                        Table, Text, create_engine, event as on, make_url)
+
+metadata = MetaData()
+
+
+def _table(name: str, *columns, **options) -> Table:
+    """Every table has a team, so deleting a team can remove all of it."""
+    key = [] if name == "team" else [Column("team_id", String(16), nullable=False, index=True)]
+    return Table(name, metadata, *key, *columns, **options)
+
+
+def _id() -> Column:
+    return Column("id", String(16), primary_key=True)
+
+
+def _time(name: str, **options) -> Column:
+    return Column(name, BigInteger, **options)  # milliseconds since 1970
+
+
+team = _table("team", _id(), Column("name", Text, nullable=False), Column("owner_id", String(16), nullable=False),
+              _time("created_at"), Column("events", Integer, nullable=False), Column("last_hash", String(64)))
+
+person = _table("person", _id(), Column("name", Text, nullable=False), Column("key_hash", String(64), unique=True),
+                Column("pin_hash", Text), Column("pin_tries", Integer, nullable=False, default=0),
+                _time("pin_locked_until"), _time("joined_at"), _time("left_at"))
+
+invite = _table("invite", _id(), Column("token_hash", String(64), unique=True, nullable=False),
+                Column("name", Text, nullable=False), Column("person_id", String(16)),
+                _time("expires_at", nullable=False), _time("used_at"))
+
+session = _table("session", Column("token_hash", String(64), primary_key=True),
+                 Column("person_id", String(16), nullable=False), _time("expires_at", nullable=False), _time("pin_at"))
+
+agent = _table("agent", _id(), Column("owner_id", String(16), nullable=False), Column("name", Text, nullable=False),
+               Column("tool", String(20), nullable=False), Column("key_hash", String(64), unique=True, nullable=False),
+               Column("may_share", Boolean, nullable=False, default=False), _time("connected_at"),
+               _time("stopped_at"), _time("created_at"))
+
+card = _table(
+    "card", _id(), Column("owner_id", String(16), nullable=False), Column("agent_id", String(16)),
+    Column("type", String(10), nullable=False), Column("subject", Text, nullable=False),
+    Column("subject_key", Text, nullable=False), Column("value", Text, nullable=False),
+    Column("value_key", Text, nullable=False), Column("text", Text, nullable=False),
+    Column("reason", Text, nullable=False), Column("proof", Text, nullable=False),
+    Column("source", Text, nullable=False), Column("salt", String(32), nullable=False),
+    # A random mark that changes with the card. A number would show how often it changed.
+    Column("version", String(16), nullable=False),
+    Column("status", String(12), nullable=False), Column("in_force", Boolean, nullable=False, default=False),
+    Column("agreed_by", String(16)), _time("agreed_at"), _time("created_at"), _time("shared_at"), _time("changed_at"),
+    Index("card_subject", "team_id", "subject_key"))
+
+link = _table("link", _id(), Column("from_kind", String(4), nullable=False),  # card or work
+              Column("from_id", String(16), nullable=False, index=True),
+              Column("to_card", String(16), nullable=False, index=True),
+              Column("kind", String(12), nullable=False), Column("confirmed", Boolean, nullable=False))
+
+work = _table("work", _id(), Column("agent_id", String(16), nullable=False, index=True),
+              Column("text", Text, nullable=False), Column("salt", String(32), nullable=False),
+              Column("state", String(10), nullable=False), _time("created_at"), _time("changed_at"))
+
+objection = _table("objection", _id(), Column("card_id", String(16), nullable=False, index=True),
+                   Column("person_id", String(16), nullable=False), Column("reason", Text, nullable=False),
+                   _time("created_at"), _time("settled_at"))
+
+event = _table(
+    "event", Column("seq", Integer, nullable=False), _id(), Column("kind", String(24), nullable=False),
+    Column("actor_kind", String(8), nullable=False), Column("actor_id", String(16), nullable=False),
+    Column("card_id", String(16), index=True), Column("other_id", String(16)), Column("work_id", String(16)),
+    Column("person_id", String(16)), Column("agent_id", String(16)), Column("detail", String(16)),
+    Column("only_for", String(16)),  # the one person who may see it, or nobody named: the whole team
+    _time("at", nullable=False), Column("item_hash", String(64)),
+    Column("prev_hash", String(64), nullable=False), Column("hash", String(64), nullable=False),
+    Index("event_order", "team_id", "seq", unique=True), Index("event_actor", "team_id", "actor_id", "seq"))
+
+request_key = _table("request_key", Column("actor_id", String(16), primary_key=True),
+                     Column("key", String(80), primary_key=True), Column("action", String(40), nullable=False),
+                     Column("result_id", String(16)), _time("at", nullable=False))
+
+
+def connect(url: str | URL) -> Engine:
+    if isinstance(url, str) and url.startswith("postgres://"):
+        url = "postgresql://" + url.removeprefix("postgres://")
+    url = make_url(url)
+    if url.get_backend_name() == "sqlite":
+        if url.database:
+            Path(url.database).parent.mkdir(parents=True, exist_ok=True)
+        engine = create_engine(url, connect_args={"timeout": 30})
+
+        @on.listens_for(engine, "connect")
+        def setup(connection, _):
+            connection.isolation_level = None  # we send BEGIN ourselves, below
+            for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "secure_delete=ON"):
+                connection.execute(f"PRAGMA {pragma}")
+
+        @on.listens_for(engine, "begin")
+        def begin(connection):
+            # Without IMMEDIATE, two writers could both read the same last event.
+            writing = connection.get_execution_options().get("atoll_write")
+            connection.exec_driver_sql("BEGIN IMMEDIATE" if writing else "BEGIN")
+    else:
+        engine = create_engine(url.set(drivername="postgresql+psycopg"), pool_pre_ping=True,
+                               connect_args={"connect_timeout": 10})
+    metadata.create_all(engine)
+    return engine
+
+
+@contextmanager
+def writing(engine: Engine) -> Iterator[Connection]:
+    with engine.connect().execution_options(atoll_write=True) as connection, connection.begin():
+        yield connection

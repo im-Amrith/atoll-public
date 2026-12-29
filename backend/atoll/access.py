@@ -1,0 +1,122 @@
+"""The governor: who is asking, what they may see, limits and the stop button.
+
+visible_cards() is the one rule for who may see a card. Every query that returns a card uses it.
+"""
+
+import hashlib
+import threading
+from collections import deque
+from dataclasses import dataclass
+
+from sqlalchemy import Connection, Select, and_, or_, select
+
+from . import db
+
+
+class Refused(Exception):
+    """A plain refusal that a person or an AI can read."""
+
+    def __init__(self, status: int, code: str, message: str, card: dict | None = None):
+        super().__init__(message)
+        self.status, self.code, self.message, self.card = status, code, message, card
+
+
+def missing() -> Refused:
+    """The same words for "does not exist" and "you may not see it"."""
+    return Refused(404, "missing", "There is nothing here with that ID, or you may not see it.")
+
+
+@dataclass(frozen=True)
+class Viewer:
+    team_id: str
+    person_id: str
+    agent_id: str | None = None  # set when an AI is asking. It sees what its person sees
+
+    @property
+    def actor(self) -> tuple[str, str]:
+        return ("agent", self.agent_id) if self.agent_id else ("person", self.person_id)
+
+
+def digest(secret: str) -> str:
+    """For long random keys only. PINs need the slow hash in keys.py."""
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+def visible_cards(viewer: Viewer):
+    c = db.card.c
+    return and_(c.team_id == viewer.team_id, or_(c.shared_at.is_not(None), c.owner_id == viewer.person_id))
+
+
+def visible_events(viewer: Viewer):
+    e = db.event.c
+    return and_(e.team_id == viewer.team_id, or_(e.only_for.is_(None), e.only_for == viewer.person_id))
+
+
+def cards(viewer: Viewer, *where) -> Select:
+    return select(db.card).where(visible_cards(viewer), *where)
+
+
+def find_card(c: Connection, viewer: Viewer, card_id: str):
+    row = c.execute(cards(viewer, db.card.c.id == card_id)).first()
+    if row is None:
+        raise missing()
+    return row
+
+
+def person_in(c: Connection, viewer: Viewer, person_id: str):
+    p = db.person.c
+    row = c.execute(select(db.person).where(p.id == person_id, p.team_id == viewer.team_id)).first()
+    if row is None:
+        raise missing()
+    return row
+
+
+def agent_in(c: Connection, viewer: Viewer, agent_id: str):
+    a = db.agent.c
+    row = c.execute(select(db.agent).where(a.id == agent_id, a.team_id == viewer.team_id)).first()
+    if row is None:
+        raise missing()
+    return row
+
+
+def owns_team(c: Connection, viewer: Viewer) -> bool:
+    return c.scalar(select(db.team.c.owner_id).where(db.team.c.id == viewer.team_id)) == viewer.person_id
+
+
+def session(c: Connection, token: str | None, now: int):
+    """The signed-in person's session, or None."""
+    if not token:
+        return None
+    s, p = db.session.c, db.person.c
+    return c.execute(
+        select(db.session, p.name, p.pin_hash).join(db.person, p.id == s.person_id)
+        .where(s.token_hash == digest(token), s.expires_at > now, p.left_at.is_(None))).first()
+
+
+def agent(c: Connection, key: str | None):
+    """The AI with this key, or None. A stopped AI, or one whose person left, is None."""
+    if not key:
+        return None
+    a, p = db.agent.c, db.person.c
+    return c.execute(
+        select(db.agent).join(db.person, p.id == a.owner_id)
+        .where(a.key_hash == digest(key), a.stopped_at.is_(None), p.left_at.is_(None))).first()
+
+
+class Limits:
+    """At most `most` calls a minute for each AI. Kept in memory: one server process runs Atoll."""
+
+    def __init__(self, clock, most: int = 120):
+        self._clock, self._most, self._lock = clock, most, threading.Lock()
+        self._calls: dict[str, deque[int]] = {}
+
+    def use(self, agent_id: str) -> None:
+        now = self._clock()
+        with self._lock:
+            calls = self._calls.setdefault(agent_id, deque())
+            while calls and calls[0] <= now - 60_000:
+                calls.popleft()
+            if len(calls) >= self._most:
+                raise Refused(429, "too_many", f"That is more than {self._most} calls in a minute. "
+                                               "Wait a minute, then try again.")
+            calls.append(now)

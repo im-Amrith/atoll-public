@@ -1,0 +1,319 @@
+"""The browser's API. Every address here needs a signed-in person. An AI's key never works."""
+
+import asyncio
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from . import access, keys, record, views
+from .access import Refused, Viewer
+from .record import Store
+
+COOKIE = "atoll_session"
+HEARTBEAT = 15
+router = APIRouter(prefix="/api")
+
+
+def _store(request: Request) -> Store:
+    return request.app.state.store
+
+
+StoreIn = Annotated[Store, Depends(_store)]
+
+
+class Person:
+    """The signed-in person behind this request."""
+
+    def __init__(self, request: Request, store: StoreIn):
+        self.token = request.cookies.get(COOKIE, "")
+        with store.engine.connect() as c:
+            session = access.session(c, self.token, store.clock())
+        if session is None:
+            raise Refused(401, "signed_out", "You are signed out. Sign in with your personal key.")
+        self.viewer = Viewer(session.team_id, session.person_id)
+        self.has_pin = session.pin_hash is not None
+        self.pin_fresh = keys.pin_is_fresh(session, store.clock())
+
+
+PersonIn = Annotated[Person, Depends(Person)]
+
+
+def _with_pin(person: PersonIn) -> Person:
+    """The person entered their PIN here in the last 30 minutes."""
+    if not person.has_pin:
+        raise Refused(403, "no_pin", "Choose a PIN first.")
+    if not person.pin_fresh:
+        raise Refused(403, "pin_needed", "Enter your PIN to show that it is you.")
+    return person
+
+
+PinnedIn = Annotated[Person, Depends(_with_pin)]
+Key = Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=80)]
+Text = Annotated[str, Field(max_length=record.RAW_LIMIT)]
+Id = Annotated[str, Field(max_length=32)]
+
+
+class NewTeam(BaseModel):
+    team: Text
+    name: Text
+
+
+class Invite(BaseModel):
+    invite: Text
+
+
+class SignIn(BaseModel):
+    key: Text
+
+
+class Pin(BaseModel):
+    pin: Annotated[str, Field(max_length=200)]
+
+
+class Name(BaseModel):
+    name: Text
+
+
+class NewAgent(BaseModel):
+    name: Text
+    tool: Annotated[str, Field(max_length=20)]
+
+
+class Allowed(BaseModel):
+    allowed: bool
+
+
+class NewCard(BaseModel):
+    type: Literal["decision", "fact", "task", "question", "limit"]
+    subject: Text
+    text: Text
+    value: Text = ""
+    reason: Text = ""
+    proof: Text = ""
+    source: Text = ""
+    shared: bool = False
+    relies_on: Annotated[list[Id], Field(max_length=50)] = []
+    replaces: Id | None = None
+
+
+class Seen(BaseModel):
+    """Which version of the card the person was looking at."""
+    version: Id
+
+
+class Replaced(BaseModel):
+    id: Id
+    version: Id
+
+
+class Agree(Seen):
+    replacing: Annotated[list[Replaced], Field(max_length=100)]
+
+
+class Objection(Seen):
+    reason: Text
+
+
+class Settle(Seen):
+    keep: bool
+
+
+class Edit(Seen):
+    subject: Text | None = None
+    value: Text | None = None
+    text: Text | None = None
+    reason: Text | None = None
+    proof: Text | None = None
+    source: Text | None = None
+
+
+def _set_cookie(request: Request, response: Response, token: str) -> None:
+    https = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto", ""))
+    response.set_cookie(COOKIE, token, max_age=keys.SESSION_LIFE // 1000, httponly=True, samesite="strict",
+                        secure=https, path="/")
+
+
+# Signing in
+
+@router.post("/teams")
+def new_team(body: NewTeam, request: Request, response: Response, store: StoreIn, key: Key) -> dict:
+    personal, token = keys.new_team(store, body.team, body.name, key)
+    _set_cookie(request, response, token)
+    return {"key": personal}
+
+
+@router.post("/join")
+def join(body: Invite, request: Request, response: Response, store: StoreIn) -> dict:
+    personal, token = keys.join(store, body.invite.strip())
+    _set_cookie(request, response, token)
+    return {"key": personal}
+
+
+@router.post("/signin")
+def sign_in(body: SignIn, request: Request, response: Response, store: StoreIn) -> dict:
+    _set_cookie(request, response, keys.sign_in(store, body.key.strip()))
+    return {}
+
+
+@router.post("/signout")
+def sign_out(person: PersonIn, response: Response, store: StoreIn) -> dict:
+    keys.sign_out(store, person.token)
+    response.delete_cookie(COOKIE, path="/")
+    return {}
+
+
+@router.post("/pin")
+def set_pin(person: PersonIn, body: Pin, store: StoreIn) -> dict:
+    keys.set_pin(store, person.viewer, person.token, body.pin)
+    return {}
+
+
+@router.post("/pin/check")
+def check_pin(person: PersonIn, body: Pin, store: StoreIn) -> dict:
+    keys.check_pin(store, person.viewer, person.token, body.pin)
+    return {}
+
+
+# Reading
+
+@router.get("/state")
+def state(person: PersonIn, store: StoreIn) -> dict:
+    return views.page(store, person.viewer, person.pin_fresh)
+
+
+@router.get("/cards/{card_id}")
+def card(card_id: str, person: PersonIn, store: StoreIn) -> dict:
+    with store.engine.connect() as c:
+        return {"card": record.show_one(c, person.viewer, card_id)}
+
+
+@router.get("/log/check")
+def check_log(person: PersonIn, store: StoreIn) -> dict:
+    return {"intact": record.intact(store, person.viewer.team_id)}
+
+
+@router.get("/live")
+async def live(person: PersonIn, store: StoreIn) -> StreamingResponse:
+    """Says "changed" when something this person can see has changed. Nothing else."""
+    def still_signed_in() -> bool:
+        with store.engine.connect() as c:
+            return access.session(c, person.token, store.clock()) is not None
+
+    async def stream():
+        loop, changed = asyncio.get_running_loop(), asyncio.Event()
+
+        def wake(_message: str) -> None:
+            try:
+                loop.call_soon_threadsafe(changed.set)
+            except RuntimeError:
+                pass  # the server is closing
+
+        stop = store.live.listen(person.viewer.team_id, person.viewer.person_id, wake)
+        try:
+            yield ": open\n\n"
+            while True:
+                try:
+                    await asyncio.wait_for(changed.wait(), HEARTBEAT)
+                    message = "data: changed\n\n"
+                except TimeoutError:
+                    message = ": still here\n\n"
+                changed.clear()
+                if not await run_in_threadpool(still_signed_in):
+                    return
+                yield message
+        finally:
+            stop()
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
+
+
+# Cards
+
+@router.post("/cards")
+def new_card(person: PersonIn, body: NewCard, store: StoreIn, key: Key) -> dict:
+    return {"card": record.add_card(store, person.viewer, body.model_dump(exclude={"shared"}), body.shared, key)[0]}
+
+
+@router.post("/cards/{card_id}/share")
+def share(card_id: str, person: PersonIn, body: Seen, store: StoreIn, key: Key) -> dict:
+    return {"card": record.share(store, person.viewer, card_id, body.version, key)}
+
+
+@router.post("/cards/{card_id}/edit")
+def edit(card_id: str, person: PersonIn, body: Edit, store: StoreIn, key: Key) -> dict:
+    given = {k: v for k, v in body.model_dump(exclude={"version"}).items() if v is not None}
+    return {"card": record.edit(store, person.viewer, card_id, body.version, key, given)}
+
+
+@router.post("/cards/{card_id}/object")
+def object_to(card_id: str, person: PersonIn, body: Objection, store: StoreIn, key: Key) -> dict:
+    return {"card": record.object_to(store, person.viewer, card_id, body.version, key, body.reason)}
+
+
+@router.post("/cards/{card_id}/delete")
+def delete(card_id: str, person: PersonIn, body: Seen, store: StoreIn, key: Key) -> dict:
+    return {"card": record.delete(store, person.viewer, card_id, body.version, key)}
+
+
+@router.post("/cards/{card_id}/agree")
+def agree(card_id: str, person: PinnedIn, body: Agree, store: StoreIn, key: Key) -> dict:
+    replacing = [r.model_dump() for r in body.replacing]
+    return {"card": record.agree(store, person.viewer, card_id, body.version, key, replacing)}
+
+
+@router.post("/cards/{card_id}/settle")
+def settle(card_id: str, person: PinnedIn, body: Settle, store: StoreIn, key: Key) -> dict:
+    return {"card": record.settle(store, person.viewer, card_id, body.version, key, body.keep)}
+
+
+@router.post("/cards/{card_id}/drop")
+def drop(card_id: str, person: PinnedIn, body: Seen, store: StoreIn, key: Key) -> dict:
+    return {"card": record.drop(store, person.viewer, card_id, body.version, key)}
+
+
+# AIs
+
+@router.post("/agents")
+def new_agent(person: PersonIn, body: NewAgent, store: StoreIn, key: Key) -> dict:
+    agent_id, secret = keys.new_agent(store, person.viewer, body.name, body.tool, key)
+    return {"agent": {"id": agent_id}, "key": secret}
+
+
+@router.post("/agents/{agent_id}/stop")
+def stop_agent(agent_id: str, person: PersonIn, store: StoreIn) -> dict:
+    keys.stop_agent(store, person.viewer, agent_id)
+    return {}
+
+
+@router.post("/agents/{agent_id}/sharing")
+def allow_sharing(agent_id: str, person: PersonIn, body: Allowed, store: StoreIn) -> dict:
+    keys.allow_sharing(store, person.viewer, agent_id, body.allowed)
+    return {}
+
+
+# People and the team
+
+@router.post("/invites")
+def invite(person: PersonIn, body: Name, store: StoreIn, key: Key) -> dict:
+    return {"invite": keys.invite(store, person.viewer, body.name, key)}
+
+
+@router.post("/people/{person_id}/invite")
+def invite_again(person_id: str, person: PinnedIn, store: StoreIn, key: Key) -> dict:
+    return {"invite": keys.invite_again(store, person.viewer, person_id, key)}
+
+
+@router.post("/people/{person_id}/remove")
+def remove_person(person_id: str, person: PinnedIn, store: StoreIn) -> dict:
+    keys.remove_person(store, person.viewer, person_id)
+    return {}
+
+
+@router.post("/team/delete")
+def delete_team(person: PinnedIn, body: Name, response: Response, store: StoreIn) -> dict:
+    keys.delete_team(store, person.viewer, body.name)
+    response.delete_cookie(COOKIE, path="/")
+    return {}

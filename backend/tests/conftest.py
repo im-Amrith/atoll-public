@@ -1,9 +1,15 @@
+import itertools
 import os
+import secrets
 from pathlib import Path
 
 import pytest
-from sqlalchemy import URL, create_engine, make_url
+from fastapi.testclient import TestClient
+from sqlalchemy import URL, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
+
+from atoll import db
+from atoll.api import create_app
 
 NAME = "ATOLL_TEST_DATABASE_URL"
 ENV = Path(__file__).resolve().parents[2] / ".env"
@@ -33,3 +39,171 @@ def postgres():
                     r".venv\Scripts\python scripts\testdb.py start", pytrace=False)
     yield engine
     engine.dispose()
+
+
+SITE = "http://127.0.0.1:8000"
+PIN = "493817"
+
+
+@pytest.fixture(params=["sqlite", "postgres"])
+def engine(request, tmp_path):
+    """The same test on both databases. Each test starts with empty tables."""
+    if request.param == "sqlite":
+        engine = db.connect(f"sqlite:///{(tmp_path / 'atoll.db').as_posix()}")
+        yield engine
+        engine.dispose()
+        return
+    url = request.getfixturevalue("postgres").url
+    engine = db.connect(url)
+    with engine.begin() as c:
+        names = ", ".join(f'"{t.name}"' for t in db.metadata.sorted_tables)
+        c.execute(text(f"truncate {names}"))
+    yield engine
+    engine.dispose()
+
+
+class Clock:
+    """Time that a test can move. Milliseconds."""
+
+    def __init__(self):
+        self.now = 1_798_600_000_000
+
+    def __call__(self) -> int:
+        self.now += 1
+        return self.now
+
+    def forward(self, **parts):
+        units = {"days": 86_400_000, "hours": 3_600_000, "minutes": 60_000, "seconds": 1000}
+        self.now += int(sum(units[k] * v for k, v in parts.items()))
+
+
+class Person:
+    """One person in their own browser."""
+
+    def __init__(self, world, name):
+        self.world, self.name = world, name
+        self.http = TestClient(world.app, base_url=SITE, headers={"Origin": SITE})
+        self.key = self.id = None
+
+    def get(self, path):
+        return self.http.get(path)
+
+    def post(self, path, body=None, key=None, method="POST"):
+        return self.http.request(method, path, json=body or {},
+                                 headers={"Idempotency-Key": key or secrets.token_hex(8)})
+
+    def ok(self, path, body=None, **more):
+        response = self.post(path, body, **more)
+        assert response.status_code == 200, (path, response.status_code, response.text)
+        return response.json()
+
+    def state(self):
+        response = self.get("/api/state")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def enter(self, reply):
+        self.key = reply["key"]
+        self.ok("/api/pin", {"pin": PIN})
+        self.id = self.state()["me"]["id"]
+        return self
+
+    def card(self, subject="Database", value="Postgres", shared=True, **more):
+        body = {"type": "decision", "subject": subject, "value": value,
+                "text": f"We use {value} for {subject}", "shared": shared, **more}
+        return self.ok("/api/cards", body)["card"]
+
+    def see(self, card_id):
+        return self.get(f"/api/cards/{card_id}")
+
+    def act(self, action, card, body=None, **more):
+        """Act on the card exactly as this person last saw it."""
+        return self.post(f"/api/cards/{card['id']}/{action}",
+                         {"version": card["version"], **(body or {})}, **more)
+
+    def agree(self, card, **more):
+        replacing = [{"id": c["id"], "version": c["version"]} for c in card["would_replace"]]
+        return self.act("agree", card, {"replacing": replacing}, **more)
+
+    def agent(self, name="Claude", tool="claude-code", may_share=False):
+        reply = self.ok("/api/agents", {"name": name, "tool": tool})
+        if may_share:
+            self.ok(f"/api/agents/{reply['agent']['id']}/sharing", {"allowed": True})
+        return Agent(self.world, reply["key"], reply["agent"]["id"])
+
+
+class Agent:
+    """A scripted MCP client: plain JSON-RPC over HTTP, with one AI's key."""
+
+    ids = itertools.count(1)
+
+    def __init__(self, world, key, agent_id):
+        self.key, self.id = key, agent_id
+        self.http = TestClient(world.app, base_url=SITE)
+        self.headers = {"Authorization": f"Bearer {key}",
+                        "Accept": "application/json, text/event-stream"}
+
+    def rpc(self, method, params=None, path="/mcp"):
+        return self.http.post(path, headers=self.headers, json={
+            "jsonrpc": "2.0", "id": next(self.ids), "method": method, "params": params or {}})
+
+    def call(self, tool, **arguments):
+        """Returns (worked, text)."""
+        response = self.rpc("tools/call", {"name": tool, "arguments": arguments})
+        assert response.status_code == 200, (response.status_code, response.text)
+        body = response.json()
+        assert "result" in body, body
+        result = body["result"]
+        return not result.get("isError", False), "".join(c["text"] for c in result["content"])
+
+    def ok(self, tool, **arguments):
+        worked, said = self.call(tool, **arguments)
+        assert worked, said
+        return said
+
+    def share(self, subject="Database", value="Postgres", **more):
+        import json
+        return json.loads(self.ok("share_card", **{
+            "type": "decision", "subject": subject, "value": value,
+            "text": f"We use {value} for {subject}", **more}))
+
+    def hook(self, event, **more):
+        return self.http.post("/hook", headers=self.headers, json={"hook_event_name": event, **more})
+
+
+class World:
+    def __init__(self, engine):
+        self.engine, self.clock = engine, Clock()
+        self.app = create_app(engine=engine, secret="test-only-server-secret", clock=self.clock)
+        self.store = self.app.state.store
+
+    def owner(self, name="Asha", team="Coconut"):
+        person = Person(self, name)
+        return person.enter(person.ok("/api/teams", {"team": team, "name": name}))
+
+    def join(self, owner, name):
+        person = Person(self, name)
+        invite = owner.ok("/api/invites", {"name": name})["invite"]
+        return person.enter(person.ok("/api/join", {"invite": invite}))
+
+    def everything(self) -> str:
+        """Every value in every table, as one string."""
+        with self.engine.connect() as c:
+            return "\n".join(repr(tuple(row)) for t in db.metadata.sorted_tables
+                             for row in c.execute(t.select()))
+
+
+@pytest.fixture
+def world(engine):
+    world = World(engine)
+    with TestClient(world.app):  # runs the app's start and stop code once
+        yield world
+
+
+@pytest.fixture
+def team(world):
+    """Asha owns the team. Ravi and Meera joined."""
+    world.asha = world.owner("Asha")
+    world.ravi = world.join(world.asha, "Ravi")
+    world.meera = world.join(world.asha, "Meera")
+    return world
