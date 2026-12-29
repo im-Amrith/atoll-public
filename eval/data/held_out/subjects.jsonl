@@ -1,0 +1,100 @@
+{"a": "mobile layout", "b": "desktop layout", "same": false}
+{"a": "DB backups", "b": "database backups", "same": true}
+{"a": "data retention period", "b": "how long we keep data", "same": true}
+{"a": "refresh token lifetime", "b": "access token lifetime", "same": false}
+{"a": "body typeface", "b": "body font", "same": true}
+{"a": "production database", "b": "staging database", "same": false}
+{"a": "customer-support channel", "b": "customer support channel", "same": true}
+{"a": "office hours for the team", "b": "working hours", "same": true}
+{"a": "monthly price", "b": "yearly price", "same": false}
+{"a": "API versioning", "b": "how we version the API", "same": true}
+{"a": "code licence", "b": "code license", "same": true}
+{"a": "unit test library", "b": "the unit testing library", "same": true}
+{"a": "unit tests", "b": "end-to-end tests", "same": false}
+{"a": "password length", "b": "password reset flow", "same": false}
+{"a": "sign in method", "b": "login method", "same": true}
+{"a": "privacy policy", "b": "Privacy-Policy", "same": true}
+{"a": "API versioning", "b": "app versioning", "same": false}
+{"a": "OSS licence", "b": "open source license", "same": true}
+{"a": "parental leave", "b": "annual leave", "same": false}
+{"a": "server location", "b": "office location", "same": false}
+{"a": "request timeout", "b": "session timeout", "same": false}
+{"a": "log retention", "b": "data retention", "same": false}
+{"a": "WFH policy", "b": "work from home policy", "same": true}
+{"a": "Hosting provider", "b": "the hosting provider", "same": true}
+{"a": "T&C", "b": "terms and conditions", "same": true}
+{"a": "leave policy", "b": "time off policy", "same": true}
+{"a": "sprint length", "b": "length of sprints", "same": true}
+{"a": "refund amount", "b": "refund policy", "same": false}
+{"a": "authorization model", "b": "authentication method", "same": false}
+{"a": "payments provider", "b": "payment gateway", "same": true}
+{"a": "production server", "b": "staging server", "same": false}
+{"a": "date of launch", "b": "launch date", "same": true}
+{"a": "cache expiry", "b": "cache", "same": false}
+{"a": "hiring interview process", "b": "interview process", "same": true}
+{"a": "user roles", "b": "job roles", "same": false}
+{"a": "Postgres version", "b": "PostgreSQL version", "same": true}
+{"a": "Notice Period?", "b": "notice period", "same": true}
+{"a": "standup time", "b": "daily stand-up time", "same": true}
+{"a": "phone interview", "b": "onsite interview", "same": false}
+{"a": "support service level agreement", "b": "support SLA", "same": true}
+{"a": "product name", "b": "what we call the product", "same": true}
+{"a": "API rate limit", "b": "login rate limit", "same": false}
+{"a": "mobile app's font", "b": "font for mobile app", "same": true}
+{"a": "onboarding process", "b": "interview process", "same": false}
+{"a": "error-tracking tool", "b": "error tracking tool", "same": true}
+{"a": "CD pipeline", "b": "CI pipeline", "same": false}
+{"a": "logo", "b": "logo colour", "same": false}
+{"a": "message queue", "b": "message format", "same": false}
+{"a": "equity split", "b": "founder equity split", "same": true}
+{"a": "beta launch date", "b": "public launch date", "same": false}
+{"a": "transactional email provider", "b": "marketing email provider", "same": false}
+{"a": "terms of service", "b": "ToS", "same": true}
+{"a": "icons set", "b": "icon set", "same": true}
+{"a": "the primary color", "b": "Primary colour", "same": true}
+{"a": "CEO salary", "b": "CTO salary", "same": false}
+{"a": "Refund policy", "b": "our refund policy", "same": true}
+{"a": "front end framework", "b": "framework for the frontend", "same": true}
+{"a": "employee equity", "b": "founder equity", "same": false}
+{"a": "yearly budget", "b": "annual budget", "same": true}
+{"a": "light theme", "b": "dark theme", "same": false}
+{"a": "user interface framework", "b": "UI framework", "same": true}
+{"a": "auth method", "b": "authentication method", "same": true}
+{"a": "team meeting day", "b": "Team's meeting day", "same": true}
+{"a": "iOS app", "b": "Android app", "same": false}
+{"a": "pricing model", "b": "pricing page", "same": false}
+{"a": "Pricing Page", "b": "pricing page", "same": true}
+{"a": "free plan limits", "b": "free trial length", "same": false}
+{"a": "CEO salary", "b": "salary of the CEO", "same": true}
+{"a": "intern stipend", "b": "intern start date", "same": false}
+{"a": "the launch date", "b": "release date", "same": true}
+{"a": "colour palette", "b": "color palette", "same": true}
+{"a": "domain provider", "b": "hosting provider", "same": false}
+{"a": "working hours", "b": "support hours", "same": false}
+{"a": "rate limits", "b": "rate limit", "same": true}
+{"a": "object storage", "b": "blob storage", "same": true}
+{"a": "company logo", "b": "logo of the company", "same": true}
+{"a": "name of the app", "b": "app name", "same": true}
+{"a": "Logo", "b": "our logo", "same": true}
+{"a": "employee contract", "b": "contractor contract", "same": false}
+{"a": "first hire", "b": "second hire", "same": false}
+{"a": "payment gateway", "b": "payment terms", "same": false}
+{"a": "price in India", "b": "price in the US", "same": false}
+{"a": "product name", "b": "company name", "same": false}
+{"a": "Kubernetes cluster size", "b": "k8s cluster size", "same": true}
+{"a": "app name", "b": "app icon", "same": false}
+{"a": "cookie policy", "b": "privacy policy", "same": false}
+{"a": "frontend framework", "b": "front-end framework", "same": true}
+{"a": "annual budget", "b": "quarterly budget", "same": false}
+{"a": "retro time", "b": "standup time", "same": false}
+{"a": "marketing budget", "b": "hiring budget", "same": false}
+{"a": "CI pipeline", "b": "continuous integration pipeline", "same": true}
+{"a": "email provider", "b": "e-mail service provider", "same": true}
+{"a": "sprint goal", "b": "sprint length", "same": false}
+{"a": "body font", "b": "heading font", "same": false}
+{"a": "work-from-home policy", "b": "remote work policy", "same": true}
+{"a": "secondary colour", "b": "primary colour", "same": false}
+{"a": "terms of service", "b": "service level agreement", "same": false}
+{"a": "error messages", "b": "error tracking tool", "same": false}
+{"a": "open source license", "b": "office software licenses", "same": false}
+{"a": "database version", "b": "database backups", "same": false}

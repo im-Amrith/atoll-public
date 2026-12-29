@@ -1,0 +1,60 @@
+{"a": "early bird discount", "b": "student discount", "same": false}
+{"a": "repo structure", "b": "repository structure", "same": true}
+{"a": "QA job title", "b": "job title for QA", "same": true}
+{"a": "frontend language", "b": "backend language", "same": false}
+{"a": "infrastructure budget", "b": "infra budget", "same": true}
+{"a": "bug tracker", "b": "bug bounty", "same": false}
+{"a": "user documentation", "b": "API documentation", "same": false}
+{"a": "commit message format", "b": "commit message style", "same": true}
+{"a": "medical insurance", "b": "health insurance", "same": true}
+{"a": "customer data location", "b": "customer's data location", "same": true}
+{"a": "issue tracker", "b": "bug tracker", "same": true}
+{"a": "button colour", "b": "button size", "same": false}
+{"a": "search engine", "b": "search page", "same": false}
+{"a": "analytics tool", "b": "analytics events", "same": false}
+{"a": "documentation tool", "b": "tool for docs", "same": true}
+{"a": "team size", "b": "team name", "same": false}
+{"a": "homepage image", "b": "homepage headline", "same": false}
+{"a": "push notifications", "b": "email notifications", "same": false}
+{"a": "cloud provider", "b": "cloud vendor", "same": true}
+{"a": "analytics tool", "b": "the analytics tool we use", "same": true}
+{"a": "button colours", "b": "button colors", "same": true}
+{"a": "testing environment", "b": "test environment", "same": true}
+{"a": "price for students", "b": "price", "same": false}
+{"a": "admin dashboard", "b": "customer dashboard", "same": false}
+{"a": "default language", "b": "supported languages", "same": false}
+{"a": "team name", "b": "the team's name", "same": true}
+{"a": "health insurance", "b": "laptop insurance", "same": false}
+{"a": "cloud provider", "b": "cloud budget", "same": false}
+{"a": "API documentation", "b": "API docs", "same": true}
+{"a": "test database", "b": "database", "same": false}
+{"a": "file size limit", "b": "max file size", "same": true}
+{"a": "Database", "b": "our database", "same": true}
+{"a": "database port", "b": "web server port", "same": false}
+{"a": "org chart", "b": "organisation chart", "same": true}
+{"a": "deployment day", "b": "day of deployment", "same": true}
+{"a": "branch naming", "b": "commit message format", "same": false}
+{"a": "demo date", "b": "demo script", "same": false}
+{"a": "non-disclosure agreement", "b": "NDA", "same": true}
+{"a": "homepage headline", "b": "headline on the home page", "same": true}
+{"a": "designer hire", "b": "QA hire", "same": false}
+{"a": "company registration", "b": "tax registration", "same": false}
+{"a": "Search engine.", "b": "search engine", "same": true}
+{"a": "subscription renewal", "b": "subscription price", "same": false}
+{"a": "onboarding flow", "b": "checkout flow", "same": false}
+{"a": "series A round", "b": "seed round", "same": false}
+{"a": "on-boarding flow", "b": "onboarding flow", "same": true}
+{"a": "rules for code review", "b": "code review rule", "same": true}
+{"a": "upload file types", "b": "upload size limit", "same": false}
+{"a": "customer payments", "b": "vendor payments", "same": false}
+{"a": "sign-up page", "b": "login page", "same": false}
+{"a": "signup form", "b": "sign-up form", "same": true}
+{"a": "subscription price", "b": "price of the subscription", "same": true}
+{"a": "Backend language", "b": "the backend language", "same": true}
+{"a": "notifications settings", "b": "notification settings", "same": true}
+{"a": "design review", "b": "code review", "same": false}
+{"a": "login page", "b": "LOGIN PAGE", "same": true}
+{"a": "student discount", "b": "discount for students", "same": true}
+{"a": "NDA", "b": "non-compete agreement", "same": false}
+{"a": "deployment tool", "b": "deployment day", "same": false}
+{"a": "default language of app", "b": "app's default language", "same": true}
