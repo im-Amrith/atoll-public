@@ -1,6 +1,6 @@
 # Step 1 plan: record and connect
 
-Status: waiting for approval. Nothing here is built.
+Status: approved on 30 December 2026, with the seven choices, the four added rules below, and one short real Claude Code session for testing.
 
 ## What you will have
 
@@ -36,6 +36,19 @@ team, person, invite, agent, card, link, work item, agent status, objection, eve
 5. **Clashes in this step are simple:** same cleaned subject, different value. Better matching comes in step 3.
 6. **PIN:** at least 6 digits, 5 wrong tries, then a 15-minute wait. The hash is slow (scrypt) and mixed with a server secret, because short PINs are easy to guess from a stolen database.
 7. **Browser session:** 7 days, in a cookie scripts cannot read. Requests from other sites are refused.
+
+## Four rules added at approval
+
+Each has its own test, written before the code.
+
+| Rule | What it means here | Test |
+| --- | --- | --- |
+| **A. Agree to exactly what I saw** | An agreement names one version of a card. If the card changed after it was opened, Atoll refuses and shows the new text. The text of an agreed card can never be edited: a change is a new card that replaces it. The version is a random mark, not a number, because a number would show how often a card changed before it was shared | Edit, object or replace between opening and agreeing. Edit an agreed card as its owner |
+| **B. Live updates** | "Something changed" goes only to people who can see that change. Private activity sends nothing to anyone else, not even an empty message | Two people listen while one of them does every kind of private action |
+| **C. Same error** | "Does not exist" and "you may not see it" are the same words, code and shape, for people and for AIs | Every address and tool that takes an ID, with a made-up ID, a teammate's private card and another team's card |
+| **D. Task text** | The team can see what an AI reports through `update_status`, so secrets are removed first and it is then cut to 200 characters. In that order, so a cut can never hide half a key | A key placed across the 200 character edge |
+
+The README must also say that the event chain shows accidental or simple tampering, but that someone with full control of the database could rebuild it.
 
 ## Order of work
 
