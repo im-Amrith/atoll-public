@@ -50,6 +50,7 @@ card = _table(
     Column("value_key", Text, nullable=False), Column("text", Text, nullable=False),
     Column("reason", Text, nullable=False), Column("proof", Text, nullable=False),
     Column("source", Text, nullable=False), Column("salt", String(32), nullable=False),
+    Column("search", Text, nullable=False, default=""),  # every word of the card, tidied for finding
     # A random mark that changes with the card. A number would show how often it changed.
     Column("version", String(16), nullable=False),
     Column("status", String(12), nullable=False), Column("in_force", Boolean, nullable=False, default=False),
@@ -80,7 +81,8 @@ event = _table(
     Index("event_order", "team_id", "seq", unique=True), Index("event_actor", "team_id", "actor_id", "seq"))
 
 request_key = _table("request_key", Column("actor_id", String(16), primary_key=True),
-                     Column("key", String(80), primary_key=True), Column("action", String(40), nullable=False),
+                     Column("key", String(64), primary_key=True), Column("action", String(40), nullable=False),
+                     Column("body", String(64), nullable=False, default=""),  # keyed hashes, never the text
                      Column("result_id", String(16)), _time("at", nullable=False))
 
 
@@ -109,6 +111,16 @@ def connect(url: str | URL) -> Engine:
                                connect_args={"connect_timeout": 10})
     metadata.create_all(engine)
     return engine
+
+
+@contextmanager
+def reading(engine: Engine) -> Iterator[Connection]:
+    """Every query inside sees the same moment. SQLite does this by itself."""
+    connection = engine.connect()
+    if engine.dialect.name != "sqlite":
+        connection = connection.execution_options(isolation_level="REPEATABLE READ")
+    with connection:
+        yield connection
 
 
 @contextmanager

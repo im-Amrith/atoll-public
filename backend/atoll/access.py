@@ -31,10 +31,21 @@ class Viewer:
     team_id: str
     person_id: str
     agent_id: str | None = None  # set when an AI is asking. It sees what its person sees
+    session: str | None = None  # the hash of the sign-in a person is using
 
     @property
     def actor(self) -> tuple[str, str]:
         return ("agent", self.agent_id) if self.agent_id else ("person", self.person_id)
+
+
+def still_allowed(c: Connection, viewer: Viewer) -> bool:
+    """Asked again inside each change, in case access ended while the request was on its way."""
+    p, a, s = db.person.c, db.agent.c, db.session.c
+    if not c.scalar(select(p.id).where(p.id == viewer.person_id, p.left_at.is_(None))):
+        return False
+    if viewer.agent_id and not c.scalar(select(a.id).where(a.id == viewer.agent_id, a.stopped_at.is_(None))):
+        return False
+    return not viewer.session or bool(c.scalar(select(s.person_id).where(s.token_hash == viewer.session)))
 
 
 def digest(secret: str) -> str:
@@ -56,8 +67,13 @@ def cards(viewer: Viewer, *where) -> Select:
     return select(db.card).where(visible_cards(viewer), *where)
 
 
+def _first(c: Connection, query: Select, item_id: str):
+    # Postgres cannot even look for text with a null character in it.
+    return None if "\0" in item_id else c.execute(query).first()
+
+
 def find_card(c: Connection, viewer: Viewer, card_id: str):
-    row = c.execute(cards(viewer, db.card.c.id == card_id)).first()
+    row = _first(c, cards(viewer, db.card.c.id == card_id), card_id)
     if row is None:
         raise missing()
     return row
@@ -65,7 +81,7 @@ def find_card(c: Connection, viewer: Viewer, card_id: str):
 
 def person_in(c: Connection, viewer: Viewer, person_id: str):
     p = db.person.c
-    row = c.execute(select(db.person).where(p.id == person_id, p.team_id == viewer.team_id)).first()
+    row = _first(c, select(db.person).where(p.id == person_id, p.team_id == viewer.team_id), person_id)
     if row is None:
         raise missing()
     return row
@@ -73,7 +89,7 @@ def person_in(c: Connection, viewer: Viewer, person_id: str):
 
 def agent_in(c: Connection, viewer: Viewer, agent_id: str):
     a = db.agent.c
-    row = c.execute(select(db.agent).where(a.id == agent_id, a.team_id == viewer.team_id)).first()
+    row = _first(c, select(db.agent).where(a.id == agent_id, a.team_id == viewer.team_id), agent_id)
     if row is None:
         raise missing()
     return row

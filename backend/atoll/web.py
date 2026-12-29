@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import access, keys, record, views
+from . import access, db, keys, record, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -33,7 +33,7 @@ class Person:
             session = access.session(c, self.token, store.clock())
         if session is None:
             raise Refused(401, "signed_out", "You are signed out. Sign in with your personal key.")
-        self.viewer = Viewer(session.team_id, session.person_id)
+        self.viewer = Viewer(session.team_id, session.person_id, session=session.token_hash)
         self.has_pin = session.pin_hash is not None
         self.pin_fresh = keys.pin_is_fresh(session, store.clock())
 
@@ -186,7 +186,7 @@ def state(person: PersonIn, store: StoreIn) -> dict:
 
 @router.get("/cards/{card_id}")
 def card(card_id: str, person: PersonIn, store: StoreIn) -> dict:
-    with store.engine.connect() as c:
+    with db.reading(store.engine) as c:
         return {"card": record.show_one(c, person.viewer, card_id)}
 
 

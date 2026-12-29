@@ -1,25 +1,28 @@
 """The team record. This is the only file that writes cards, links, work items and events."""
 
 import hashlib
+import hmac
 import json
+import re
 import secrets
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Connection, Engine, func, insert, select, update
+from sqlalchemy import Connection, Engine, and_, func, insert, or_, select, update
 
 from . import access, db
 from .access import Refused, Viewer
 from .live import Live
-from .redact import redact
-from .subjects import subject_key, value_key
+from .redact import GONE, redact
+from .subjects import _words, subject_key, value_key
 
 TYPES = ("decision", "fact", "task", "question", "limit")
 LIVE = ("proposed", "agreed", "disputed")
 LIMITS = {"subject": 80, "value": 120, "text": 500, "reason": 500, "proof": 300, "source": 500, "name": 60}
 TASK_LIMIT = 200
 RAW_LIMIT = 5000
+MOST_LINKS = 50
 MINUTE = 60_000
 
 
@@ -50,8 +53,25 @@ def tidy(name: str, text: str | None, limit: int | None = None) -> str:
 
 
 def tidy_task(text: str) -> str:
-    text = " ".join(redact(text.replace("\x00", "")[:RAW_LIMIT]).split())
+    text = " ".join(text.replace("\x00", "").split())
+    if len(text) > RAW_LIMIT:  # cut between words, so half a key is never left for redact() to miss
+        text = text[:RAW_LIMIT].rsplit(" ", 1)[0]
+    text = redact(text)
     return text if len(text) <= TASK_LIMIT else text[:TASK_LIMIT - 1].rstrip() + "…"
+
+
+def _hide_split_secrets(fields: dict) -> None:
+    """Subject "Staging password" with value "sunshine9": neither looks like a secret alone, but together they do."""
+    for name in ("value", "text", "reason", "proof"):
+        text = fields.get(name, "")
+        if text and len(text.split()) == 1 and re.search(r"\d|\w[@!#$%^&*?+]", text):
+            if redact(f"{fields['subject']}: {text}") != f"{fields['subject']}: {text}":
+                fields[name] = GONE
+
+
+def search_words(text: str) -> str:
+    """The same tidy words for a card and for a question, in any script."""
+    return " ".join(_words(text))
 
 
 # The event chain
@@ -60,13 +80,28 @@ def _digest(*parts) -> str:
     return hashlib.sha256(json.dumps(parts, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
-def _card_hash(card) -> str:
-    return _digest(card.salt, card.id, card.owner_id, card.type, card.subject, card.value, card.text, card.reason,
-                   card.proof, card.source, card.status, card.in_force, card.agreed_by, card.shared_at)
+def _card_hash(card, links, objections) -> str:
+    return _digest(card.salt, card.id, card.owner_id, card.agent_id, card.type, card.subject, card.value, card.text,
+                   card.reason, card.proof, card.source, card.status, card.in_force, card.agreed_by, card.agreed_at,
+                   card.created_at, card.shared_at, links, objections)
 
 
-def _work_hash(work) -> str:
-    return _digest(work.salt, work.id, work.agent_id, work.text, work.state)
+def _work_hash(work, links, _objections) -> str:
+    return _digest(work.salt, work.id, work.agent_id, work.text, work.state, links)
+
+
+def _attached(c: Connection, *, item: str | None = None, team: str | None = None) -> tuple[dict, dict]:
+    """The links and objections of one item, or of a whole team, by the item they belong to."""
+    l, o = db.link.c, db.objection.c
+    links: dict[str, list] = {}
+    objections: dict[str, list] = {}
+    for x in c.execute(select(db.link).where(l.from_id == item if item else l.team_id == team)):
+        links.setdefault(x.from_id, []).append([x.id, x.to_card, x.kind, x.confirmed])
+    for x in c.execute(select(db.objection).where(o.card_id == item if item else o.team_id == team)):
+        objections.setdefault(x.card_id, []).append([x.id, x.person_id, x.reason, x.created_at, x.settled_at])
+    for found in (*links.values(), *objections.values()):
+        found.sort()
+    return links, objections
 
 
 CHAINED = ("team_id", "seq", "id", "kind", "actor_kind", "actor_id", "card_id", "other_id", "work_id", "person_id",
@@ -80,17 +115,18 @@ def _event_hash(row: dict) -> str:
 class Change:
     """One change to one team. Adds its events to the chain, and remembers who may hear of it."""
 
-    def __init__(self, c: Connection, team, now: int):
-        self.c, self.team, self.now = c, team, now
+    def __init__(self, c: Connection, team, now: int, secret: bytes):
+        self.c, self.team, self.now, self.secret = c, team, now, secret
         self.count, self.last_hash = team.events, team.last_hash or ""
         self.audience: set[str | None] = set()
 
     def event(self, kind: str, actor: tuple[str, str], only_for: str | None = None, **about) -> None:
         item_hash = None
-        if kind != "card_deleted" and about.get("card_id"):
-            item_hash = _card_hash(self.c.execute(select(db.card).where(db.card.c.id == about["card_id"])).one())
-        elif about.get("work_id"):
-            item_hash = _work_hash(self.c.execute(select(db.work).where(db.work.c.id == about["work_id"])).one())
+        for name, table, hashed in (("card_id", db.card, _card_hash), ("work_id", db.work, _work_hash)):
+            if about.get(name) and kind != "card_deleted":
+                item = self.c.execute(select(table).where(table.c.id == about[name])).one()
+                links, objections = _attached(self.c, item=item.id)
+                item_hash = hashed(item, links.get(item.id, []), objections.get(item.id, []))
         self.count += 1
         row = dict.fromkeys(CHAINED) | about | {
             "team_id": self.team.id, "seq": self.count, "id": new_id(), "kind": kind, "actor_kind": actor[0],
@@ -106,13 +142,18 @@ class Change:
 
 
 @contextmanager
-def change(store: Store, team_id: str) -> Iterator[Change]:
+def change(store: Store, team_id: str, viewer: Viewer | None = None) -> Iterator[Change]:
     """One writer at a time for each team. People hear of it only after it is saved."""
+    if viewer:
+        team_id = viewer.team_id
     with db.writing(store.engine) as c:
         team = c.execute(select(db.team).where(db.team.c.id == team_id).with_for_update()).first()
         if team is None:
             raise access.missing()
-        w = Change(c, team, store.clock())
+        if viewer and not access.still_allowed(c, viewer):
+            raise Refused(401, "bad_key" if viewer.agent_id else "signed_out", "Your access ended before this was "
+                                                                               "saved, so nothing was changed.")
+        w = Change(c, team, store.clock(), store.secret)
         yield w
         if w.count != team.events:
             c.execute(update(db.team).where(db.team.c.id == team_id).values(events=w.count, last_hash=w.last_hash))
@@ -122,11 +163,9 @@ def change(store: Store, team_id: str) -> Iterator[Change]:
 
 def intact(store: Store, team_id: str) -> bool:
     """Checks every event, and that each card still says what its last event recorded."""
-    with store.engine.connect() as c:
+    with db.reading(store.engine) as c:
         team = c.execute(select(db.team).where(db.team.c.id == team_id)).one()
-        # Up to the count we just read, so an event added meanwhile does not look like damage.
-        rows = c.execute(select(db.event).where(db.event.c.team_id == team_id, db.event.c.seq <= team.events)
-                         .order_by(db.event.c.seq)).mappings()
+        rows = c.execute(select(db.event).where(db.event.c.team_id == team_id).order_by(db.event.c.seq)).mappings()
         before, count, items = "", 0, {}
         for row in rows:
             count += 1
@@ -139,25 +178,32 @@ def intact(store: Store, team_id: str) -> bool:
                 items[row["work_id"]] = (row["seq"], row["item_hash"])
         if count != team.events or before != (team.last_hash or ""):
             return False
-        now = c.scalar(select(db.team.c.events).where(db.team.c.id == team_id))
+        links, objections = _attached(c, team=team_id)
         for table, hashed in ((db.card, _card_hash), (db.work, _work_hash)):
             for row in c.execute(select(table).where(table.c.team_id == team_id)):
                 expected = items.pop(row.id, (0, "never recorded"))[1]
-                actual = None if table is db.card and row.status == "deleted" else hashed(row)
-                if actual != expected and now == team.events:
+                actual = None if table is db.card and row.status == "deleted" else \
+                    hashed(row, links.get(row.id, []), objections.get(row.id, []))
+                if actual != expected:
                     return False
-    return not items or now != team.events
+    return not items
 
 
 # A repeated request must not act twice
 
-def _repeated(w: Change, actor_id: str, key: str, action: str) -> str | None:
+def keyed(secret: bytes, *parts) -> str:
+    """A hash that is useless without the server's secret. Request keys can hold anything, even card text."""
+    return hmac.new(secret, json.dumps(parts, default=str).encode(), "sha256").hexdigest()
+
+
+def _repeated(w: Change, actor_id: str, key: str, action: str, body: tuple = ()) -> str | None:
     """The result of an earlier request with this key. None the first time."""
     k = db.request_key.c
-    row = w.c.execute(select(db.request_key).where(k.actor_id == actor_id, k.key == key)).first()
+    row = w.c.execute(select(db.request_key).where(k.actor_id == actor_id, k.key == keyed(w.secret, key))).first()
     if row is None:
         return None
-    if row.action != action:
+    # The body is blank once its card was deleted. Then the key alone decides.
+    if row.action != action or row.body and row.body != keyed(w.secret, *body):
         raise Refused(409, "key_reused", "This request key was already used for something else. Try again.")
     return row.result_id
 
@@ -170,9 +216,9 @@ def once(w: Change, actor_id: str, key: str, action: str, result_id: str) -> Non
     _remember(w, actor_id, key, action, result_id)
 
 
-def _remember(w: Change, actor_id: str, key: str, action: str, result_id: str) -> None:
-    w.c.execute(insert(db.request_key).values(team_id=w.team.id, actor_id=actor_id, key=key, action=action,
-                                              result_id=result_id, at=w.now))
+def _remember(w: Change, actor_id: str, key: str, action: str, result_id: str, body: tuple = ()) -> None:
+    w.c.execute(insert(db.request_key).values(team_id=w.team.id, actor_id=actor_id, key=keyed(w.secret, key),
+                                              action=action, body=keyed(w.secret, *body), result_id=result_id, at=w.now))
 
 
 # Reading cards
@@ -205,7 +251,8 @@ def show(c: Connection, viewer: Viewer, rows) -> list[dict]:
     leader = c.scalar(select(db.team.c.owner_id).where(db.team.c.id == viewer.team_id))
 
     near: dict[str, list] = {}
-    for r in _in_chunks(c, lambda some: access.cards(viewer, db.card.c.subject_key.in_(some), *_can_clash()),
+    for r in _in_chunks(c, lambda some: access.cards(viewer, db.card.c.subject_key.in_(some),
+                                                     or_(and_(*_can_clash()), db.card.c.in_force.is_(True))),
                         {r.subject_key for r in rows if r.subject_key}):
         near.setdefault(r.subject_key, []).append(r)
 
@@ -253,7 +300,8 @@ def show(c: Connection, viewer: Viewer, rows) -> list[dict]:
             "created_at": r.created_at if mine else None, "shared_at": r.shared_at,
             "can_settle": settler == viewer.person_id, "settler": names[settler],
             "objections": objections.get(r.id, []),
-            "clashes": [{"other": brief(x)} for x in others if x.id not in replaced and _clashing(r, x)]
+            "clashes": [{"other": brief(x)} for x in others
+                        if x.value_key and x.id not in replaced and _clashing(r, x)]
             if may_clash else [],
             "would_replace": [brief(x) for x in would.values()],
             "relies_on": [brief(b) for b, kind in out_links.get(r.id, []) if kind == "relies_on"],
@@ -300,6 +348,27 @@ def _link(w: Change, from_kind: str, from_id: str, to_card: str, kind: str) -> N
                                        to_card=to_card, kind=kind, confirmed=True))
 
 
+def _targets(w: Change, viewer: Viewer, relies_on: list[str] | None) -> list:
+    """The cards named in relies_on. Never quietly drops one, because the ripple follows these links."""
+    ids = list(dict.fromkeys(relies_on or []))
+    if len(ids) > MOST_LINKS:
+        raise Refused(422, "too_many_links", f"That relies on too many cards. Name at most {MOST_LINKS}.")
+    return [access.find_card(w.c, viewer, i) for i in ids]
+
+
+def _add_links(w: Change, viewer: Viewer, from_kind: str, item_id: str, owner_id: str, shared: bool, targets) -> int:
+    """Adds the links that are new, with one event each. Only people who can see both ends see the event."""
+    l, added = db.link.c, 0
+    have = set(w.c.scalars(select(l.to_card).where(l.from_id == item_id, l.kind == "relies_on")))
+    for target in targets:
+        if target.id not in have and target.id != item_id:
+            _link(w, from_kind, item_id, target.id, "relies_on")
+            w.event("link_added", viewer.actor, None if shared and target.shared_at else owner_id,
+                    **{f"{from_kind}_id": item_id, "other_id": target.id})
+            added += 1
+    return added
+
+
 def _fields(given: dict) -> dict:
     """Cleaned text for a card. Only the fields that were given."""
     out = {name: tidy(name, given[name]) for name in ("subject", "value", "text", "reason", "proof", "source")
@@ -309,11 +378,14 @@ def _fields(given: dict) -> dict:
             raise Refused(422, "empty", f"The {name} is empty. Write a few words.")
     if out.get("source") and not out["source"].startswith(("https://", "http://")):
         raise Refused(422, "bad_source", "The source must be a web address that starts with https://")
-    if "subject" in out:
-        out["subject_key"] = subject_key(out["subject"])
-    if "value" in out:
-        out["value_key"] = value_key(out["value"])
     return out
+
+
+def _finish(fields: dict) -> dict:
+    """Everything worked out from the full text of a card."""
+    _hide_split_secrets(fields)
+    return fields | {"subject_key": subject_key(fields["subject"]), "value_key": value_key(fields["value"]),
+                     "search": search_words(" ".join(fields[f] for f in ("subject", "value", "text", "reason", "proof")))}
 
 
 def _same_card(w: Change, viewer: Viewer, type_: str, fields: dict):
@@ -326,32 +398,35 @@ def _same_card(w: Change, viewer: Viewer, type_: str, fields: dict):
 
 
 def add_card(store: Store, viewer: Viewer, given: dict, shared: bool, key: str | None = None,
-             reuse: bool = False) -> tuple[dict, bool]:
-    """Adds a card. Returns it, and whether it is new. With reuse, a repeat returns the card that exists."""
+             reuse: bool = False) -> tuple[dict, bool | str]:
+    """Adds a card. Returns it, and whether it is new. With reuse, a repeat returns the card that exists,
+    and "linked" if the repeat added links to it."""
     if given["type"] not in TYPES:
         raise Refused(422, "bad_type", "The type must be one of: " + ", ".join(TYPES) + ".")
-    fields = {"value": "", "reason": "", "proof": "", "source": "", "value_key": ""} | \
-        _fields({k: v for k, v in given.items() if k in LIMITS and v is not None})
-    relies_on = list(dict.fromkeys(given.get("relies_on") or []))[:50]
-    replaces = given.get("replaces") or None
-    with change(store, viewer.team_id) as w:
+    fields = _finish({"value": "", "reason": "", "proof": "", "source": ""} |
+                     _fields({k: v for k, v in given.items() if k in LIMITS and v is not None}))
+    replaces, body = given.get("replaces") or None, (sorted(given.items()), shared)
+    with change(store, viewer.team_id, viewer) as w:
         actor_kind, actor_id = viewer.actor
-        if key and (done := _repeated(w, actor_id, key, "add_card")):
+        if key and (done := _repeated(w, actor_id, key, "add_card", body)):
             return show_one(w.c, viewer, done), False
-        for target in relies_on + ([replaces] if replaces else []):
-            access.find_card(w.c, viewer, target)
+        targets = _targets(w, viewer, given.get("relies_on"))
+        if replaces:
+            access.find_card(w.c, viewer, replaces)
         found = _same_card(w, viewer, given["type"], fields) if reuse else None
         card_id = found.id if found else new_id()
         if key:
-            _remember(w, actor_id, key, "add_card", card_id)
+            _remember(w, actor_id, key, "add_card", card_id, body)
         if found:
-            return show_one(w.c, viewer, card_id), False
+            added = found.owner_id == viewer.person_id and _add_links(
+                w, viewer, "card", card_id, viewer.person_id, found.shared_at is not None, targets)
+            return show_one(w.c, viewer, card_id), "linked" if added else False
         w.c.execute(insert(db.card).values(
             team_id=w.team.id, id=card_id, owner_id=viewer.person_id, agent_id=viewer.agent_id, type=given["type"],
             salt=secrets.token_hex(16), version=new_id(), status="proposed", in_force=False, created_at=w.now,
             changed_at=w.now, shared_at=w.now if shared else None, **fields))
-        for target in relies_on:
-            _link(w, "card", card_id, target, "relies_on")
+        for target in targets:
+            _link(w, "card", card_id, target.id, "relies_on")
         if replaces:
             _link(w, "card", card_id, replaces, "replaces")
         row = access.find_card(w.c, viewer, card_id)
@@ -361,12 +436,12 @@ def add_card(store: Store, viewer: Viewer, given: dict, shared: bool, key: str |
 
 
 @contextmanager
-def _acting(store: Store, viewer: Viewer, action: str, card_id: str, version: str, key: str):
+def _acting(store: Store, viewer: Viewer, action: str, card_id: str, version: str, key: str, *body):
     """The steps every action on a card shares. Yields (change, card), or (change, None) for a repeat."""
     assert viewer.agent_id is None, "only a person can act on a card"
-    with change(store, viewer.team_id) as w:
+    with change(store, viewer.team_id, viewer) as w:
         row = access.find_card(w.c, viewer, card_id)  # first, so nothing below can hint at a hidden card
-        if _repeated(w, viewer.person_id, key, f"{action} {card_id}"):
+        if _repeated(w, viewer.person_id, key, f"{action} {card_id}", (version, *body)):
             yield w, None
             return
         if row.version != version:
@@ -374,7 +449,7 @@ def _acting(store: Store, viewer: Viewer, action: str, card_id: str, version: st
                                           "Read it, then decide again.", show_one(w.c, viewer, card_id))
         if row.status == "deleted":
             raise Refused(409, "deleted", "This card was deleted.")
-        _remember(w, viewer.person_id, key, f"{action} {card_id}", card_id)
+        _remember(w, viewer.person_id, key, f"{action} {card_id}", card_id, (version, *body))
         yield w, row
 
 
@@ -410,7 +485,7 @@ def share(store, viewer, card_id, version, key) -> dict:
 
 def edit(store, viewer, card_id, version, key, given: dict) -> dict:
     fields = _fields(given)
-    with _acting(store, viewer, "edit", card_id, version, key) as (w, row):
+    with _acting(store, viewer, "edit", card_id, version, key, sorted(given.items())) as (w, row):
         if row:
             if row.owner_id != viewer.person_id:
                 raise Refused(403, "not_yours", "Only the owner of this card can edit it.")
@@ -419,7 +494,8 @@ def edit(store, viewer, card_id, version, key, given: dict) -> dict:
                                                   "Write a new card that replaces it.")
             if row.status != "proposed":
                 raise Refused(409, "closed", "This card can no longer be edited. Write a new one.")
-            w.card(card_id, **fields)
+            whole = {name: getattr(row, name) for name in ("subject", "value", "text", "reason", "proof", "source")}
+            w.card(card_id, **_finish(whole | fields))
             new = access.find_card(w.c, viewer, card_id)
             w.event("card_edited", viewer.actor, _about(new), card_id=card_id)
             if (new.subject_key, new.value_key) != (row.subject_key, row.value_key):
@@ -428,7 +504,7 @@ def edit(store, viewer, card_id, version, key, given: dict) -> dict:
 
 
 def agree(store, viewer, card_id, version, key, replacing: list[dict]) -> dict:
-    with _acting(store, viewer, "agree", card_id, version, key) as (w, row):
+    with _acting(store, viewer, "agree", card_id, version, key, replacing) as (w, row):
         if row:
             if not row.shared_at:
                 raise Refused(409, "not_shared", "This card is private. Share it first, then the team can agree it.")
@@ -448,13 +524,14 @@ def agree(store, viewer, card_id, version, key, replacing: list[dict]) -> dict:
                 if before.status == "disputed":
                     _need_settler(w, viewer, before)
             w.card(card_id, status="agreed", in_force=True, agreed_by=viewer.person_id, agreed_at=w.now)
-            w.event("card_agreed", viewer.actor, card_id=card_id)
             for before in old:
-                w.card(before.id, status="replaced", in_force=False)
-                _close_objections(w, before.id)
                 l = db.link.c
                 if not w.c.scalar(select(l.id).where(l.from_id == card_id, l.to_card == before.id, l.kind == "replaces")):
                     _link(w, "card", card_id, before.id, "replaces")
+            w.event("card_agreed", viewer.actor, card_id=card_id)  # after its links, which its hash covers
+            for before in old:
+                w.card(before.id, status="replaced", in_force=False)
+                _close_objections(w, before.id)
                 w.event("card_replaced", viewer.actor, card_id=before.id, other_id=card_id)
         return show_one(w.c, viewer, card_id)
 
@@ -463,7 +540,7 @@ def object_to(store, viewer, card_id, version, key, reason: str) -> dict:
     reason = tidy("reason", reason, 300)
     if not reason:
         raise Refused(422, "empty", "Say why you object, in a few words.")
-    with _acting(store, viewer, "object", card_id, version, key) as (w, row):
+    with _acting(store, viewer, "object", card_id, version, key, reason) as (w, row):
         if row:
             if not row.shared_at:
                 raise Refused(409, "not_shared", "This card is private, so only you can see it. Edit it instead.")
@@ -477,7 +554,7 @@ def object_to(store, viewer, card_id, version, key, reason: str) -> dict:
 
 
 def settle(store, viewer, card_id, version, key, keep: bool) -> dict:
-    with _acting(store, viewer, "settle", card_id, version, key) as (w, row):
+    with _acting(store, viewer, "settle", card_id, version, key, keep) as (w, row):
         if row:
             if row.status != "disputed":
                 raise Refused(409, "closed", "There is no open objection to settle.")
@@ -499,7 +576,7 @@ def drop(store, viewer, card_id, version, key) -> dict:
                 raise Refused(409, "closed", f"This card is already {row.status}.")
             if row.status == "disputed":
                 _need_settler(w, viewer, row)
-            elif not row.in_force and row.owner_id != viewer.person_id:
+            elif not row.in_force and not _may_settle(w, viewer, row) and row.owner_id != viewer.person_id:
                 raise Refused(403, "not_yours", "Only its owner can drop a proposal. You can object to it instead.")
             _close_objections(w, card_id)
             w.card(card_id, status="dropped", in_force=False)
@@ -515,8 +592,9 @@ def delete(store, viewer, card_id, version, key) -> dict:
             if row.in_force:
                 raise Refused(409, "in_force", "The team agreed this decision. Drop it first, then delete it.")
             blank = dict.fromkeys(("subject", "subject_key", "value", "value_key", "text", "reason", "proof",
-                                   "source", "salt"), "")
+                                   "source", "salt", "search"), "")
             w.card(card_id, status="deleted", **blank)
+            w.c.execute(update(db.request_key).where(db.request_key.c.result_id == card_id).values(body=""))
             w.c.execute(update(db.objection).where(db.objection.c.card_id == card_id)
                         .values(reason="", settled_at=func.coalesce(db.objection.c.settled_at, w.now)))
             w.event("card_deleted", viewer.actor, _about(row), card_id=card_id)
@@ -532,7 +610,7 @@ ACTIVITIES = {"SessionStart": "started", "UserPromptSubmit": "working", "PostToo
 def connected(store: Store, agent) -> None:
     """The first use of a key, by any route. Tools without hooks show as connected too."""
     if agent.connected_at is None:
-        with change(store, agent.team_id) as w:
+        with change(store, agent.team_id, _as_viewer(agent)) as w:
             a = db.agent.c
             first = w.c.execute(update(db.agent).where(a.id == agent.id, a.connected_at.is_(None))
                                 .values(connected_at=w.now)).rowcount
@@ -546,6 +624,10 @@ def _last_activity(c: Connection, agent):
                                                   e.kind == "activity").order_by(e.seq.desc()).limit(1)).first()
 
 
+def _as_viewer(agent) -> Viewer:
+    return Viewer(agent.team_id, agent.owner_id, agent.id)
+
+
 def activity(store: Store, agent, kind: str) -> None:
     """Records the kind of activity only. The same kind again within a minute adds nothing."""
     def repeats(c) -> bool:
@@ -555,7 +637,7 @@ def activity(store: Store, agent, kind: str) -> None:
     with store.engine.connect() as c:
         if repeats(c):
             return
-    with change(store, agent.team_id) as w:
+    with change(store, agent.team_id, _as_viewer(agent)) as w:
         if not repeats(w.c):
             w.event("activity", ("agent", agent.id), agent_id=agent.id, detail=kind)
 
@@ -566,28 +648,23 @@ def set_task(store: Store, viewer: Viewer, task: str, state: str, relies_on: lis
     text = tidy_task(task)
     if not text:
         raise Refused(422, "empty", "Say what you are working on in a few words.")
-    with change(store, viewer.team_id) as w:
-        targets = list(dict.fromkeys(relies_on or []))[:50]
-        for target in targets:
-            access.find_card(w.c, viewer, target)
+    with change(store, viewer.team_id, viewer) as w:
+        targets = _targets(w, viewer, relies_on)
         k = db.work.c
         now = w.c.execute(select(db.work).where(k.agent_id == viewer.agent_id)
                           .order_by(k.changed_at.desc(), k.created_at.desc()).limit(1)).first()
-        changed = True
         if now and now.text == text:
             work_id = now.id
-            changed = now.state != state
-            w.c.execute(update(db.work).where(k.id == work_id).values(state=state, changed_at=w.now))
+            if now.state != state:
+                w.c.execute(update(db.work).where(k.id == work_id).values(state=state, changed_at=w.now))
+                w.event("task_changed", viewer.actor, work_id=work_id, agent_id=viewer.agent_id, detail=state)
+            _add_links(w, viewer, "work", work_id, viewer.person_id, True, targets)
         else:
             work_id = new_id()
             w.c.execute(insert(db.work).values(team_id=w.team.id, id=work_id, agent_id=viewer.agent_id, text=text,
                                                salt=secrets.token_hex(16), state=state, created_at=w.now,
                                                changed_at=w.now))
-        l = db.link.c
-        have = set(w.c.scalars(select(l.to_card).where(l.from_id == work_id)))
-        for target in targets:
-            if target not in have:
-                _link(w, "work", work_id, target, "relies_on")
-        if changed:
+            for target in targets:
+                _link(w, "work", work_id, target.id, "relies_on")
             w.event("task_changed", viewer.actor, work_id=work_id, agent_id=viewer.agent_id, detail=state)
         return {"task": text, "state": state}

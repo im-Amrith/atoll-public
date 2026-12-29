@@ -72,7 +72,7 @@ def new_team(store: Store, team_name: str, person_name: str, request: str) -> tu
             c.execute(insert(db.team).values(id=team_id, name=team_name, owner_id=person_id, created_at=now, events=0))
             c.execute(insert(db.person).values(team_id=team_id, id=person_id, name=person_name, key_hash=digest(key),
                                                pin_tries=0, joined_at=now))
-            c.execute(insert(db.request_key).values(team_id=team_id, actor_id="new team", key=request,
+            c.execute(insert(db.request_key).values(team_id=team_id, actor_id="new team", key=record.keyed(store.secret, request),
                                                     action="new_team", result_id=team_id, at=now))
             token = _start_session(c, team_id, person_id, now)
     except IntegrityError:
@@ -98,7 +98,7 @@ def _need_owner(w, viewer: Viewer) -> None:
 
 def invite(store: Store, viewer: Viewer, name: str, request: str) -> str:
     name = _name(name)
-    with change(store, viewer.team_id) as w:
+    with change(store, viewer.team_id, viewer) as w:
         _need_owner(w, viewer)
         token = _invite(w, viewer, name, None, request)
         w.event("invite_made", viewer.actor, only_for=viewer.person_id)
@@ -113,7 +113,7 @@ def _cut_off(c, person_id: str) -> None:
 
 def invite_again(store: Store, viewer: Viewer, person_id: str, request: str) -> str:
     """For a lost key. The old key, PIN and sign-ins stop at once, in case someone else has them."""
-    with change(store, viewer.team_id) as w:
+    with change(store, viewer.team_id, viewer) as w:
         person = access.person_in(w.c, viewer, person_id)
         _need_owner(w, viewer)
         if person.left_at or person_id == viewer.person_id:
@@ -154,7 +154,7 @@ def join(store: Store, token: str) -> tuple[str, str]:
 
 
 def remove_person(store: Store, viewer: Viewer, person_id: str) -> None:
-    with change(store, viewer.team_id) as w:
+    with change(store, viewer.team_id, viewer) as w:
         person = access.person_in(w.c, viewer, person_id)
         _need_owner(w, viewer)
         if person_id == viewer.person_id:
@@ -171,7 +171,7 @@ def remove_person(store: Store, viewer: Viewer, person_id: str) -> None:
 
 def delete_team(store: Store, viewer: Viewer, name: str) -> None:
     """Removes every row of the team, its log included. This is the one case where events go."""
-    with change(store, viewer.team_id) as w:
+    with change(store, viewer.team_id, viewer) as w:
         _need_owner(w, viewer)
         if name.strip() != w.team.name:
             raise Refused(422, "wrong_name", "Type the team's name exactly to delete it.")
@@ -196,7 +196,7 @@ def new_agent(store: Store, viewer: Viewer, name: str, tool: str, request: str) 
     name = _name(name)
     if tool not in TOOLS:
         raise Refused(422, "bad_tool", "Choose one of the listed tools.")
-    with change(store, viewer.team_id) as w:
+    with change(store, viewer.team_id, viewer) as w:
         agent_id, key = new_id(), _new("a")
         record.once(w, viewer.person_id, request, "new_agent", agent_id)
         w.c.execute(insert(db.agent).values(team_id=viewer.team_id, id=agent_id, owner_id=viewer.person_id, name=name,
@@ -206,7 +206,7 @@ def new_agent(store: Store, viewer: Viewer, name: str, tool: str, request: str) 
 
 
 def stop_agent(store: Store, viewer: Viewer, agent_id: str) -> None:
-    with change(store, viewer.team_id) as w:
+    with change(store, viewer.team_id, viewer) as w:
         agent = access.agent_in(w.c, viewer, agent_id)
         if viewer.person_id not in (agent.owner_id, w.team.owner_id):
             raise Refused(403, "not_yours", "Only the owner of this AI or the team owner can disconnect it.")
@@ -216,7 +216,7 @@ def stop_agent(store: Store, viewer: Viewer, agent_id: str) -> None:
 
 
 def allow_sharing(store: Store, viewer: Viewer, agent_id: str, allowed: bool) -> None:
-    with change(store, viewer.team_id) as w:
+    with change(store, viewer.team_id, viewer) as w:
         agent = access.agent_in(w.c, viewer, agent_id)
         if viewer.person_id != agent.owner_id:
             raise Refused(403, "not_yours", "Only the owner of this AI can change what it may share.")

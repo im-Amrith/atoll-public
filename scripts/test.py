@@ -16,10 +16,12 @@ BIG = ["test_people.py", "test_cards.py", "test_agents.py", "test_log.py"]
 
 
 def main() -> int:
-    rest = sorted(p.name for p in TESTS.glob("test_*.py") if p.name not in BIG)
+    rest = sorted(p.name for p in TESTS.glob("test_*.py") if p.name not in [*BIG, "test_attack.py"])
     start, parts = time.perf_counter(), []
-    for files in [[name] for name in BIG] + [rest]:
-        command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short",
+    jobs = [([name], []) for name in BIG] + [(["test_attack.py"], ["-k", "postgres"]),
+                                             (["test_attack.py"], ["-k", "not postgres"]), (rest, [])]
+    for files, chosen in jobs:
+        command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short", *chosen,
                    *(str(TESTS / name) for name in files)]
         parts.append(subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                       encoding="utf-8", errors="replace"))

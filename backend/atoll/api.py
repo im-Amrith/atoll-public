@@ -23,6 +23,25 @@ SAFE_HEADERS = {
     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}
 
 
+BODY_LIMIT = 1_000_000
+HOOK_BODY_LIMIT = 20_000_000  # hooks send whole tool outputs, which are read past and thrown away
+
+
+def _too_big(headers: Headers, path: str) -> bool:
+    size = headers.get("content-length", "")
+    if "transfer-encoding" in headers:
+        return True  # nothing that talks to Atoll needs to hide how much it sends
+    return bool(size) and (not size.isdecimal() or int(size) > (HOOK_BODY_LIMIT if path == "/hook" else BODY_LIMIT))
+
+
+def _from_our_page(headers: Headers) -> bool:
+    try:
+        origin = urlsplit(headers.get("origin", ""))
+    except ValueError:
+        return False
+    return origin.scheme in ("http", "https") and origin.netloc == headers.get("host")
+
+
 def _refusal(refused: Refused) -> JSONResponse:
     body = {"code": refused.code, "message": refused.message}
     if refused.card:
@@ -50,6 +69,9 @@ class Gate:
                     out["Cache-Control"] = "no-store"
             await send(message)
 
+        if _too_big(headers, path):
+            return await _refusal(Refused(413, "too_big", "That is too much to send at once."))(scope, receive, safe_send)
+
         if path in ("/mcp", "/mcp/"):
             store: Store = self.api.state.store
 
@@ -64,8 +86,7 @@ class Gate:
 
         if path.startswith("/api/") and scope["method"] not in ("GET", "HEAD"):
             # A browser always says which page sent a POST. It must be ours.
-            origin = urlsplit(headers.get("origin", ""))
-            if origin.scheme not in ("http", "https") or origin.netloc != headers.get("host"):
+            if not _from_our_page(headers):
                 refused = _refusal(Refused(403, "other_site", "This request did not come from Atoll's own page."))
                 return await refused(scope, receive, safe_send)
         await self.app(scope, receive, safe_send)

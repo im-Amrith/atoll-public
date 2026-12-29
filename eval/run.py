@@ -106,7 +106,7 @@ def _fill(engine, count: int) -> tuple[str, str]:
             proof="Asha: let us go with this one", source="", salt=secrets.token_hex(16), version=secrets.token_hex(8),
             status="agreed" if shared and agreed else "proposed", in_force=shared and agreed,
             agreed_by=me if shared and agreed else None, agreed_at=now if shared and agreed else None,
-            created_at=now - i, shared_at=now - i if shared else None, changed_at=now - i))
+            search=f"{subject} choice {i % 7}".casefold(), created_at=now - i, shared_at=now - i if shared else None, changed_at=now - i))
     with db.writing(engine) as c:
         c.execute(insert(db.team).values(id=team, name="Speed", owner_id=me, created_at=now, events=0))
         c.execute(insert(db.person), [dict(team_id=team, id=i, name=n, key_hash=None, pin_tries=0, joined_at=now)

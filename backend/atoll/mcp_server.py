@@ -78,10 +78,14 @@ def build(get_store) -> MCPServer:
 
         def work(store, viewer, agent) -> dict:
             card, new = record.add_card(store, viewer, given, agent.may_share and not keep_private,
-                                        request_key[:80] if request_key else None, reuse=True)
+                                        request_key or None, reuse=True)
             clashes = [{"other": views.clash_view(x["other"])} for x in card["clashes"]]
-            if not new:
+            if new == "linked":
+                message = "This was recorded already. The new links were added to it."
+            elif not new:
                 message = "This was recorded already, so nothing was added."
+                if relies_on and not card["mine"]:
+                    message += " It is a teammate's card, so your links were not added to it."
             elif card["shared"]:
                 message = "Shared with the team."
             else:

@@ -30,11 +30,16 @@ async def hook(request: Request) -> dict:
     # The body holds the prompt, file contents or command output. Read the event name and let the rest go.
     try:
         name = json.loads(await request.body()).get("hook_event_name")
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         return {}
     kind = record.ACTIVITIES.get(name) if isinstance(name, str) else None
     if kind is None:
         return {}
+
+    try:
+        store.limits.use("hook " + agent.id)
+    except Refused:
+        return {}  # far too many at once: keep quiet and keep nothing
 
     def save() -> None:
         record.connected(store, agent)

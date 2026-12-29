@@ -15,13 +15,17 @@ class Live:
             self._next += 1
             number = self._next
             self._listeners[number] = (team_id, person_id, send)
-        return lambda: self._listeners.pop(number, None) and None
+
+        def stop() -> None:
+            with self._lock:
+                self._listeners.pop(number, None)
+        return stop
 
     def tell(self, team_id: str, audience: Iterable[str | None]) -> None:
         """audience holds person IDs. None in it means the whole team."""
         people = set(audience)
         with self._lock:
-            sends = [send for team, person, send in self._listeners.values()
-                     if team == team_id and (None in people or person in people)]
+            listeners = list(self._listeners.values())
+        sends = [send for team, person, send in listeners if team == team_id and (None in people or person in people)]
         for send in sends:
             send("changed")
