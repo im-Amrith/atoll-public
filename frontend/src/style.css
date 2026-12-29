@@ -1,0 +1,23 @@
+:root {
+  --deep: #0b3954;
+  --shallow: #d9f4f1;
+  --coral: #b23a2e;
+  --palm: #1f6b45;
+  color: var(--deep);
+  background: var(--shallow);
+  font: 1.125rem/1.5 system-ui, sans-serif;
+}
+
+body { margin: 0; }
+main { max-width: 40rem; margin: 0 auto; padding: 4rem 1.5rem; }
+h1 { margin: 0; font-size: 3rem; line-height: 1.1; }
+
+.health { padding: 0.75rem 1rem; border-left: 4px solid; background: #fff; }
+.health.ok { color: var(--palm); }
+.health.down { color: var(--coral); }
+
+button {
+  margin-top: 1rem; padding: 0.6rem 1.2rem; border: 0; border-radius: 0.4rem;
+  color: #fff; background: var(--deep); font: inherit; cursor: pointer;
+}
+button:focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }

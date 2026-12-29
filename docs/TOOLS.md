@@ -1,0 +1,118 @@
+# Checked facts about the tools
+
+Checked on 29 December 2026. "Tried" means it was run. "Docs" means it comes from documentation and still needs a real test. If something here fails, trust what you see, then correct this file.
+
+## The account limits we have
+
+Claude Pro, Gemini Pro, and Codex on the free ChatGPT plan. The user is in India.
+
+- Custom MCP servers in the Gemini app are listed as US only. Use Antigravity instead. Google moved Pro users from Gemini CLI to Antigravity CLI (`agy`) in June 2026.
+- Free Codex gives a smaller model, with limits.
+- ChatGPT on the web needs a paid plan for custom servers, so it is out of scope for now.
+
+- Codex and Antigravity are being set up by the user. The `codex` and `agy` commands were not on PATH on 29 December 2026. Not tested.
+
+## MCP server (tried, mcp 2.4.1)
+
+- Import `MCPServer` and `Context` from `mcp.server.mcpserver`. The older `FastMCP` name has changed.
+- `ctx.headers` gives the HTTP headers inside a tool, so each AI can use its own bearer key.
+- `streamable_http_app(streamable_http_path="/", stateless_http=True, json_response=True, transport_security=...)` can be mounted in FastAPI. Run `mcp.session_manager.run()` in the app's lifespan.
+- Host checking is on by default and rejects a deployed domain. Set `TransportSecuritySettings` on purpose, and keep the key check in front.
+- Mounting at `/mcp` redirects a call without the final slash (307). Handle `/mcp` and `/mcp/` both.
+- Raise `ToolError` for a message the AI should read.
+
+## Local address (tried, Windows 11)
+
+Use `127.0.0.1`, not `localhost`, in anything a script calls. The server listens on IPv4 only, and Python tries IPv6 first: 2,058 ms per request for `localhost`, 2 ms for `127.0.0.1`. Node took 4 ms and 3 ms.
+
+## Claude Code
+
+Connect (tried, 2.1.358, `claude mcp list` reported Connected):
+
+```
+claude mcp add --transport http atoll http://127.0.0.1:8000/mcp --header "Authorization: Bearer KEY"
+```
+
+Hooks can post straight to a server (docs, <https://code.claude.com/docs/en/hooks>). Put this in `.claude/settings.local.json`:
+
+```json
+{"hooks": {"UserPromptSubmit": [{"hooks": [{
+  "type": "http", "url": "http://127.0.0.1:8000/hook", "timeout": 5,
+  "headers": {"Authorization": "Bearer $ATOLL_CLAUDE_KEY"},
+  "allowedEnvVars": ["ATOLL_CLAUDE_KEY"]}]}]}}
+```
+
+- Useful events: SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd. The docs page did not say plainly that each one supports `http`. Test each one, SessionStart first. Fall back to a command hook if needed.
+- To add context, answer `{"hookSpecificOutput": {"hookEventName": "...", "additionalContext": "..."}}`. The limit is 10,000 characters. The answer must be a JSON object.
+- Write added context as facts. Text that sounds like a system command can be treated as an attack.
+- The hook sends the prompt and tool input. Do not store them, and never make cards from them. Hooks report activity only.
+- Use the SessionStart context to remind the AI to call `share_card`. Put the same reminder in the MCP server's instructions, for tools without hooks. Not tested: which tools show those instructions to the model.
+
+## Codex (docs, <https://learn.chatgpt.com/docs/hooks>)
+
+`%USERPROFILE%\.codex\config.toml`:
+
+```toml
+[mcp_servers.atoll]
+url = "http://127.0.0.1:8000/mcp"
+bearer_token_env_var = "ATOLL_CODEX_KEY"
+```
+
+- Hooks go in `%USERPROFILE%\.codex\hooks.json`. Only `command` and `mcp_tool` types were documented, not `http`, so use a small Python script that reads JSON on stdin and posts the event name and tool name.
+- `commandWindows` replaces `command` on Windows.
+- The user must type `/hooks` and trust the hook. A changed hook must be trusted again.
+- The script must stay silent and exit 0 when Atoll is not running.
+
+## Antigravity (docs, <https://antigravity.google/docs/mcp/>)
+
+```
+agy mcp add --type http -H "Authorization: Bearer KEY" atoll http://127.0.0.1:8000/mcp
+```
+
+Or in `%USERPROFILE%\.gemini\config\mcp_config.json`: `{"mcpServers": {"atoll": {"serverUrl": "...", "headers": {"Authorization": "Bearer KEY"}}}}`. The app's own form asks for an https address, and the docs do not say whether a plain http address on this computer works.
+
+## Claude on the web and desktop (docs)
+
+Custom connectors are reached from Anthropic's servers, so they need a public https address and cannot see this computer. A fixed Authorization header can be set under Request headers.
+
+## GitHub (not tried)
+
+Read-only, chosen repositories only. A fine-grained token goes in `ATOLL_GITHUB_TOKEN`. Public repositories work without one, with lower rate limits. Posting comments needs the user's separate approval.
+
+## Laya (tried, laya 0.7.1)
+
+```python
+import laya
+agent = laya.load("convaiinnovations/laya")          # about 800 MB to download
+agent.system_one({"text": "..."}, {"reason": {"type": "choice", "instructions": "...", "criteria": {"a": "...", "b": "..."}}})
+# answers["reason"] has choice, confidence and probabilities. "noul" is yes/no, "score" is a scale
+```
+
+- About 0.45 s per call on two CPU cores. The server used about 2.5 GB of memory.
+- Measured on our own small sets: 13 of 64 right on Indian name variants, so plain code does that. 22 of 27 on short office replies, with some confident mistakes.
+- Optional. The hosted version must work without it. Measure whether the chosen host can run it.
+- Set `HF_HOME` to a folder on D: before any download. Drive C: is almost full.
+- So: never let one model reading do something that cannot be undone. Check it against a second signal, and ask a person when they differ.
+
+## Jev (docs, typesafe-sdk 0.7.6)
+
+`TypeSafeClient()` reads `TYPESAFE_API_KEY`. Call `client.system_one(state=..., questions=...)` with the same question shape as Laya. Read `response.answers["name"].choice` and `.confidence`. Never called with a real key yet.
+
+## Adaption, the sponsor (docs, adaption 0.21.0)
+
+- `Adaption()` reads `ADAPTION_API_KEY`.
+- Chat: `client.chat.completions.create(model=..., messages=..., max_tokens=...)`. Models: `client.models.list(type="hosted").data`.
+- Data: `client.datasets.upload_file(path, name=..., column_mapping=...)`, then `datasets.adapt(id, estimate=True)` to see the price first.
+- Training: `client.autoscientist.create(dataset_id=..., max_iterations=...)`, then poll `autoscientist.get(id)`.
+- Never called with a real key yet. `sameself/training/adaption_pipeline.py` shows the whole flow.
+
+## Mistakes already made once
+
+An earlier trial build hit these. Write a test for each.
+
+- "our database" and "Database" are the same subject. Match on a cleaned-up key everywhere, including on screen.
+- An AI that repeats a disputed choice must be warned again, not told "already known".
+- Sharing a private card must announce any clash with other shared cards to everyone who can see both. If the other card is still private, tell only that card's owner. If both are private, tell nobody, unless one person owns both.
+- Claude Code and Codex on one computer need separate key variables: `ATOLL_CLAUDE_KEY` and `ATOLL_CODEX_KEY`.
+- An AI without hooks must show as connected after its first use, not "Not connected yet".
+- SQLite needs `BEGIN IMMEDIATE`, or two writers can break the event chain.
