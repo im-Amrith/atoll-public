@@ -1,0 +1,197 @@
+import { useRef, useState } from 'react'
+import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State } from './api'
+import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
+import { ConnectDialog, InviteDialog, PinDialog, SureDialog } from './People'
+
+const STATE: Record<Agent['state'], [string, string]> = {
+  never: ['○', 'Not connected yet'], active: ['●', 'Active'], asleep: ['☾', 'Asleep'],
+  ended: ['◌', 'Finished its session'], stopped: ['✕', 'Disconnected'],
+}
+const DOING: Record<string, string> = {
+  started: 'started a session', working: 'is working on a message', using_tool: 'used a tool',
+  waiting: 'finished its turn', ended: 'ended its session', reading: 'read the team’s decisions',
+}
+
+export function when(at: number, now: number) {
+  const minutes = Math.floor((now - at) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`
+  return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function sentence(e: Happened): string {
+  const about = e.subject ? `“${e.subject}”` : e.card_id ? 'a deleted card' : ''
+  switch (e.kind) {
+    case 'card_added': return `${e.by} added a private card, ${about}`
+    case 'card_shared': return `${e.by} shared ${about}`
+    case 'card_edited': return `${e.by} edited ${about}`
+    case 'card_agreed': return `${e.by} agreed ${about}`
+    case 'card_replaced': return `${e.by} replaced the earlier ${about}`
+    case 'card_objected': return `${e.by} objected to ${about}`
+    case 'card_kept': return `${e.by} settled the objection and kept ${about}`
+    case 'card_dropped': return `${e.by} dropped ${about}`
+    case 'card_deleted': return `${e.by} deleted a card`
+    case 'clash': return `Two cards disagree about ${about}`
+    case 'activity': return `${e.by} ${DOING[e.detail ?? ''] ?? 'was active'}`
+    case 'task_changed': return `${e.by} ${e.detail === 'done' ? 'finished its task' : e.detail === 'blocked' ? 'needs a person' : 'started a task'}`
+    case 'team_created': return `${e.by} started the team`
+    case 'invite_made': return `${e.by} made an invite`
+    case 'person_joined': return `${e.person} joined`
+    case 'person_returned': return `${e.person} came back with a new key`
+    case 'person_left': return `${e.by} removed ${e.person}`
+    case 'key_replaced': return `${e.by} cancelled ${e.person}’s old key`
+    case 'agent_added': return `${e.by} added the AI ${e.agent}`
+    case 'agent_connected': return `${e.agent} connected`
+    case 'agent_stopped': return `${e.by} disconnected ${e.agent}`
+    case 'agent_sharing': return `${e.by} ${e.detail === 'on' ? 'let' : 'stopped letting'} ${e.agent} share directly`
+    default: return `${e.by} changed something`
+  }
+}
+
+type Open =
+  | { kind: 'act'; action: Action; card: Card } | { kind: 'write'; replaces?: Card; edit?: Card }
+  | { kind: 'connect' } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
+  | { kind: 'remove'; id: string; name: string } | { kind: 'stop'; agent: Agent } | { kind: 'team' }
+
+export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
+  const [open, setOpen] = useState<Open | null>(null)
+  const [askPin, setAskPin] = useState(false)
+  const pinAnswer = useRef<(ok: boolean) => void>(() => {})
+  const [log, setLog] = useState<'' | 'checking' | 'intact' | 'broken' | 'failed'>('')
+  const [note, setNote] = useState('')
+
+  /** Sends one action. Asks for the PIN when the server wants it, then sends the same request again. */
+  async function act<T>(path: string, body: object = {}): Promise<T> {
+    const key = newKey()
+    try {
+      return await post<T>(path, body, key)
+    } catch (error) {
+      if (!(error instanceof Refused) || error.code !== 'pin_needed') throw error
+      const ok = await new Promise<boolean>(resolve => { pinAnswer.current = resolve; setAskPin(true) })
+      setAskPin(false)
+      if (!ok) throw new Refused(0, 'no_pin', 'Nothing was changed, because no PIN was entered.')
+      return await post<T>(path, body, key)
+    }
+  }
+  const done = (said = '') => { setOpen(null); setNote(said); void reload() }
+
+  async function checkLog() {
+    setLog('checking')
+    try {
+      setLog((await get<{ intact: boolean }>('/api/log/check')).intact ? 'intact' : 'broken')
+    } catch {
+      setLog('failed')
+    }
+  }
+
+  const cards = state.cards
+  const live = (c: Card) => ['proposed', 'agreed', 'disputed'].includes(c.status)
+  const disputed = cards.filter(c => c.shared && c.status === 'disputed')
+  const proposed = cards.filter(c => c.shared && c.type === 'decision' && c.status === 'proposed')
+  const others = cards.filter(c => c.shared && c.type !== 'decision' && live(c))
+  const mine = cards.filter(c => !c.shared && live(c))
+  const force = cards.filter(c => c.in_force && c.status === 'agreed')
+  const past = cards.filter(c => !live(c))
+  const stuck = state.agents.filter(a => a.task_state === 'blocked' && a.state === 'active')
+  const waiting = disputed.length + proposed.length + stuck.length
+  const list = (some: Card[]) => <ul className="cards">{some.map(c =>
+    <CardItem key={c.id} card={c} now={state.now} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
+      onReplace={card => setOpen({ kind: 'write', replaces: card })} onEdit={card => setOpen({ kind: 'write', edit: card })} />)}</ul>
+
+  return (
+    <div className="board">
+      <header className="top">
+        <div><h1>Atoll</h1><p>{state.team.name}</p></div>
+        <div className="me">
+          <span>{state.me.name}</span>
+          <button className="second" onClick={async () => { await post('/api/signout').catch(() => {}); void reload() }}>Sign out</button>
+        </div>
+      </header>
+      {offline && <p className="problem wide" role="alert">✕ {offline} What you see may be old.</p>}
+      <p className="note" role="status">{note}</p>
+      <main>
+        <section aria-labelledby="h-wait" className="wait">
+          <h2 id="h-wait">Waiting for a person <span className="count">{waiting}</span></h2>
+          {waiting === 0 && <p className="empty">Nothing is waiting. New proposals and disagreements show up here.</p>}
+          {stuck.map(a => <p key={a.id} className="stuck">✋ <b>{a.name}</b> needs {a.mine ? 'you' : a.owner}: {a.task}</p>)}
+          {list([...disputed, ...proposed])}
+        </section>
+        <section aria-labelledby="h-force">
+          <div className="row"><h2 id="h-force">Decisions <span className="count">{force.length}</span></h2>
+            <button onClick={() => setOpen({ kind: 'write' })}>Write a card</button></div>
+          {force.length === 0 && <p className="empty">The team has not agreed anything yet. Write a card, share it, then agree it.</p>}
+          {list(force)}
+        </section>
+        {others.length > 0 && <section aria-labelledby="h-other">
+          <h2 id="h-other">Facts, tasks, questions and limits <span className="count">{others.length}</span></h2>{list(others)}
+        </section>}
+        <section aria-labelledby="h-mine">
+          <h2 id="h-mine">Only you can see these <span className="count">{mine.length}</span></h2>
+          {mine.length === 0 && <p className="empty">Cards your AIs write start here, until you share them.</p>}
+          {list(mine)}
+        </section>
+        {past.length > 0 && <details><summary>Replaced, dropped and deleted ({past.length})</summary>{list(past)}</details>}
+        {state.cards_total > cards.length && <p className="empty">Showing {cards.length} of {state.cards_total} cards.</p>}
+      </main>
+      <aside>
+        <section aria-labelledby="h-ai">
+          <div className="row"><h2 id="h-ai">AIs</h2>
+            <button className="second" onClick={() => setOpen({ kind: 'connect' })}>Connect an AI</button></div>
+          {state.agents.length === 0 && <p className="empty">No AI is connected.</p>}
+          <ul className="plain">{state.agents.map(a => (
+            <li key={a.id} className={`agent ${a.state}`}>
+              <div className="row"><b>{a.name}</b><span className="tag"><span aria-hidden>{STATE[a.state][0]} </span>{STATE[a.state][1]}</span></div>
+              <small>{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}</small>
+              {a.task && a.state !== 'stopped' && <p>{a.task_state === 'done' ? 'Finished: ' : a.task_state === 'blocked' ? 'Needs a person: ' : 'Working on: '}{a.task}</p>}
+              {a.state !== 'stopped' && <div className="actions">
+                {a.mine && <label className="check"><input type="checkbox" checked={!!a.may_share} onChange={async e => {
+                  await post(`/api/agents/${a.id}/sharing`, { allowed: e.target.checked }).catch(error => setNote(error.message))
+                  void reload()
+                }} /> May share cards without asking me</label>}
+                {(a.mine || state.me.owner) && <button className="link" onClick={() => setOpen({ kind: 'stop', agent: a })}
+                  aria-label={`Disconnect ${a.name}`}>Disconnect</button>}
+              </div>}
+            </li>))}</ul>
+        </section>
+        <section aria-labelledby="h-people">
+          <div className="row"><h2 id="h-people">People</h2>
+            {state.me.owner && <button className="second" onClick={() => setOpen({ kind: 'invite' })}>Invite a person</button>}</div>
+          <ul className="plain">{state.people.map(p => (
+            <li key={p.id}><span>{p.name}{p.id === state.me.id && ' (you)'}{p.owner && ', team owner'}{p.left && ', left the team'}</span>
+              {state.me.owner && !p.owner && !p.left && <div className="actions">
+                <button className="link" aria-label={`${p.name} lost their key`} onClick={() => setOpen({ kind: 'again', id: p.id, name: p.name })}>Lost their key</button>
+                <button className="link" aria-label={`Remove ${p.name}`} onClick={() => setOpen({ kind: 'remove', id: p.id, name: p.name })}>Remove</button>
+              </div>}
+            </li>))}</ul>
+        </section>
+        <section aria-labelledby="h-events">
+          <h2 id="h-events">What happened</h2>
+          <ol className="plain events">{state.events.slice(0, 20).map(e => (
+            <li key={e.id}>{sentence(e)}{e.private && <span className="tag">🔒 Only you</span>} <small>{when(e.at, state.now)}</small></li>))}</ol>
+          <button className="link" onClick={checkLog} disabled={log === 'checking'}>Check the log for changes</button>
+          <p role="status">{log === 'checking' ? 'Checking…' : log === 'intact' ? '✓ The log is intact.'
+            : log === 'broken' ? '✕ The log does not add up. Something was changed outside Atoll.'
+              : log === 'failed' ? '✕ The log could not be checked. Try again.' : ''}</p>
+        </section>
+        {state.me.owner && <button className="link stop" onClick={() => setOpen({ kind: 'team' })}>Delete this team</button>}
+      </aside>
+
+      {open?.kind === 'act' && <ActDialog action={open.action} card={open.card} act={act} onClose={() => { setOpen(null); void reload() }} onDone={done} />}
+      {open?.kind === 'write' && <WriteDialog replaces={open.replaces} edit={open.edit} act={act} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.kind === 'connect' && <ConnectDialog agents={state.agents} act={act} reload={reload} onClose={() => done()} />}
+      {open?.kind === 'invite' && <InviteDialog act={act} onClose={() => done()} />}
+      {open?.kind === 'again' && <InviteDialog person={open} act={act} onClose={() => done()} />}
+      {open?.kind === 'remove' && <SureDialog title={`Remove ${open.name}`} button={`Remove ${open.name}`} onClose={() => setOpen(null)}
+        onSure={async () => { await act(`/api/people/${open.id}/remove`); done(`${open.name} was removed.`) }}>
+        <p>They are signed out and their AIs stop at once. Their shared cards stay, and you settle objections to their decisions.</p></SureDialog>}
+      {open?.kind === 'stop' && <SureDialog title={`Disconnect ${open.agent.name}`} button={`Disconnect ${open.agent.name}`} onClose={() => setOpen(null)}
+        onSure={async () => { await act(`/api/agents/${open.agent.id}/stop`); done(`${open.agent.name} was disconnected.`) }}>
+        <p>Its key stops working at once. To use it again, connect it as a new AI.</p></SureDialog>}
+      {open?.kind === 'team' && <SureDialog title="Delete this team" button="Delete the team for ever" type={state.team.name} onClose={() => setOpen(null)}
+        onSure={async name => { await act('/api/team/delete', { name }); done() }}>
+        <p>This removes every card, person, AI and the whole log. It cannot be undone.</p></SureDialog>}
+      {askPin && <PinDialog onAnswer={ok => pinAnswer.current(ok)} />}
+    </div>
+  )
+}

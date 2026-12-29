@@ -1,0 +1,165 @@
+import { useState } from 'react'
+import { Refused, type Brief, type Card } from './api'
+import { when } from './Board'
+import { Dialog, Field, Form, Problem } from './ui'
+
+export type Action = 'agree' | 'object' | 'keep' | 'drop' | 'share' | 'delete'
+type Act = <T>(path: string, body?: object) => Promise<T>
+
+const name = (c: Brief) => c.value || `“${c.subject}”`
+
+function status(c: Card): [string, string] {
+  if (c.status === 'deleted') return ['✕', 'Deleted']
+  if (c.status === 'replaced') return ['↷', 'Replaced']
+  if (c.status === 'dropped') return ['✕', 'Dropped']
+  if (c.status === 'disputed') return ['⚠', c.in_force ? 'Disputed, still in force' : 'Disputed']
+  if (c.status === 'agreed') return ['✓', 'Agreed']
+  if (!c.shared) return ['🔒', 'Private']
+  return c.type === 'decision' ? ['…', 'Proposed'] : ['•', 'Shared']
+}
+
+export function CardItem({ card: c, now, onAct, onReplace, onEdit }: {
+  card: Card; now: number; onAct: (a: Action, c: Card) => void; onReplace: (c: Card) => void; onEdit: (c: Card) => void
+}) {
+  const [icon, word] = status(c)
+  const live = ['proposed', 'agreed', 'disputed'].includes(c.status)
+  const decision = c.type === 'decision'
+  if (c.status === 'deleted') {
+    return <li className="card gone"><span className="tag">✕ Deleted</span> A card by {c.owner}{c.shared_at && `, shared ${when(c.shared_at, now)}`}</li>
+  }
+  return (
+    <li className={`card ${c.status} ${c.shared ? '' : 'private'}`}>
+      <div className="row">
+        <h3>{c.subject}{c.value && <>: <em>{c.value}</em></>}</h3>
+        <span className={`tag s-${c.status}`}><span aria-hidden>{icon} </span>{word}</span>
+      </div>
+      <Words card={c} />
+      <small>
+        {!decision && `${c.type[0].toUpperCase()}${c.type.slice(1)}. `}
+        {c.agent ? `${c.agent}, for ${c.owner}` : c.owner}
+        {c.shared_at ? `, shared ${when(c.shared_at, now)}` : c.created_at ? `, written ${when(c.created_at, now)}` : ''}
+        {c.agreed_by && c.agreed_at && `. Agreed by ${c.agreed_by} ${when(c.agreed_at, now)}`}
+      </small>
+      {c.objections.map((o, i) => <p key={i} className="against">⚠ {o.by} objects: {o.reason}</p>)}
+      {c.status === 'disputed' && !c.can_settle && <small>{c.settler} settles this.</small>}
+      {live && c.clashes.map(x => <p key={x.other.id} className="against">
+        ⚠ Disagrees with {x.other.shared ? `${x.other.owner}’s card` : 'your private card'}: {x.other.value}{x.other.in_force && ', which is in force'}</p>)}
+      {live && <div className="actions">
+        {decision && c.shared && c.status === 'proposed' && <button onClick={() => onAct('agree', c)}>Agree to {name(c)}</button>}
+        {!c.shared && c.mine && <button onClick={() => onAct('share', c)}>Share with the team</button>}
+        {c.status === 'disputed' && c.can_settle && <button onClick={() => onAct('keep', c)}>Keep {name(c)}</button>}
+        {decision && c.shared && <button className="second" onClick={() => onAct('object', c)}>Object</button>}
+        {decision && c.in_force && <button className="second" onClick={() => onReplace(c)}>Change this decision</button>}
+        {c.mine && c.status === 'proposed' && <button className="second" onClick={() => onEdit(c)}>Edit</button>}
+        {(c.status === 'disputed' ? c.can_settle : c.in_force || (decision && c.mine && c.shared)) &&
+          <button className="link" onClick={() => onAct('drop', c)}>Drop</button>}
+        {c.mine && !c.in_force && <button className="link" onClick={() => onAct('delete', c)}>Delete</button>}
+      </div>}
+      {!live && c.mine && <div className="actions"><button className="link" onClick={() => onAct('delete', c)}>Delete</button></div>}
+    </li>
+  )
+}
+
+function Words({ card: c }: { card: Card }) {
+  return <>
+    <p>{c.text}</p>
+    {c.reason && <p><b>Why:</b> {c.reason}</p>}
+    {c.proof && <blockquote>{c.proof}</blockquote>}
+    {c.source && <p><a href={c.source} target="_blank" rel="noreferrer noopener">Open the source</a></p>}
+    {c.relies_on.length > 0 && <p><b>Relies on:</b> {c.relies_on.map(x => `${x.subject}${x.value && `: ${x.value}`}`).join(', ')}</p>}
+  </>
+}
+
+const ACTS: Record<Action, { path: string; title: (c: Card) => string; button: (c: Card) => string; say: string; done: string }> = {
+  agree: { path: 'agree', title: c => `Agree to ${name(c)}?`, button: c => `Agree to ${name(c)}`, done: 'You agreed',
+    say: 'This becomes the team’s decision, with your name on it.' },
+  object: { path: 'object', title: c => `Object to ${name(c)}`, button: () => 'Send my objection', done: 'You objected to',
+    say: 'It becomes a disagreement. A decision in force stays in force until it is settled.' },
+  keep: { path: 'settle', title: c => `Keep ${name(c)}?`, button: c => `Keep ${name(c)}`, done: 'You settled',
+    say: 'This settles the objections. The people who objected can see that you kept it.' },
+  drop: { path: 'drop', title: c => `Drop ${name(c)}?`, button: c => `Drop ${name(c)}`, done: 'You dropped',
+    say: 'It is no longer the team’s decision. The card stays in the record.' },
+  share: { path: 'share', title: c => `Share ${name(c)}?`, button: () => 'Share with the team', done: 'You shared',
+    say: 'Everyone in the team, and their AIs, can read this. They see only the date you shared it.' },
+  delete: { path: 'delete', title: c => `Delete ${name(c)}?`, button: () => 'Delete the text for ever', done: 'You deleted',
+    say: 'The text, proof and source are removed for ever. If it was shared, a marker stays with your name and no text.' },
+}
+
+/** Shows the exact card the person is acting on. If it changed meanwhile, shows the new text and asks again. */
+export function ActDialog({ action, card: first, act, onClose, onDone }: {
+  action: Action; card: Card; act: Act; onClose: () => void; onDone: (said: string) => void
+}) {
+  const [card, setCard] = useState(first)
+  const [changed, setChanged] = useState('')
+  const [reason, setReason] = useState('')
+  const what = ACTS[action]
+  async function send() {
+    const body = {
+      agree: { replacing: card.would_replace.map(x => ({ id: x.id, version: x.version })) },
+      object: { reason }, keep: { keep: true }, drop: {}, share: {}, delete: {},
+    }[action]
+    try {
+      await act(`/api/cards/${card.id}/${what.path}`, { version: card.version, ...body })
+      onDone(`${what.done} “${card.subject}”.`)
+    } catch (error) {
+      if (!(error instanceof Refused) || !error.card) throw error
+      setCard(error.card)
+      setChanged(error.message)
+    }
+  }
+  return (
+    <Dialog title={what.title(card)} onClose={onClose}>
+      <Problem>{changed}</Problem>
+      <div className={changed ? 'exact new' : 'exact'}>
+        <h3>{card.subject}{card.value && <>: <em>{card.value}</em></>}</h3>
+        <Words card={card} />
+        {card.objections.map((o, i) => <p key={i} className="against">⚠ {o.by} objects: {o.reason}</p>)}
+      </div>
+      <p>{what.say}</p>
+      {action === 'agree' && card.would_replace.map(x => <p key={x.id} className="against">↷ It replaces <b>{x.subject}: {x.value}</b>, which is in force now.</p>)}
+      {(action === 'delete' || action === 'drop') && card.relied_on_by.length > 0 &&
+        <p className="against">⚠ These rely on it: {card.relied_on_by.map(x => x.subject).join(', ')}</p>}
+      <Form button={what.button(card)} onSend={send} tone={action === 'delete' || action === 'drop' ? 'stop' : undefined}>
+        {action === 'object' && <Field label="Why do you object?" value={reason} onChange={setReason} max={300} long required focus />}
+      </Form>
+    </Dialog>
+  )
+}
+
+export function WriteDialog({ replaces, edit, act, onClose, onDone }: {
+  replaces?: Card; edit?: Card; act: Act; onClose: () => void; onDone: (said: string) => void
+}) {
+  const from = edit ?? replaces
+  const [type, setType] = useState(edit?.type ?? 'decision')
+  const [subject, setSubject] = useState(from?.subject ?? '')
+  const [value, setValue] = useState(edit?.value ?? '')
+  const [text, setText] = useState(edit?.text ?? '')
+  const [reason, setReason] = useState(edit?.reason ?? '')
+  const [proof, setProof] = useState(edit?.proof ?? '')
+  const [source, setSource] = useState(edit?.source ?? '')
+  const [shared, setShared] = useState(!!replaces)
+  async function send() {
+    const words = { subject, value, text, reason, proof, source }
+    if (edit) await act(`/api/cards/${edit.id}/edit`, { version: edit.version, ...words })
+    else await act('/api/cards', { type, shared, replaces: replaces?.id ?? null, ...words })
+    onDone(edit ? 'Your changes are saved.' : replaces ? 'The change is proposed. The old decision stays in force until someone agrees the new one.' : 'The card is saved.')
+  }
+  return (
+    <Dialog title={edit ? 'Edit this card' : replaces ? `Change “${replaces.subject}”` : 'Write a card'} onClose={onClose}>
+      {replaces && <p>Now in force: <b>{replaces.value || replaces.text}</b>. Agreed text cannot be edited, so this writes a new card that replaces it once someone agrees.</p>}
+      <Form button={edit ? 'Save the changes' : replaces ? 'Propose this change' : shared ? 'Save and share' : 'Save as private'} onSend={send}>
+        {!edit && !replaces && <div className="field"><label htmlFor="type">What is it?</label>
+          <select id="type" value={type} onChange={e => setType(e.target.value)}>
+            <option value="decision">A decision</option><option value="fact">A fact</option><option value="task">A task</option>
+            <option value="question">A question</option><option value="limit">A limit</option></select></div>}
+        <Field label="Subject" hint="A few words, such as Database" value={subject} onChange={setSubject} max={80} required />
+        <Field label={type === 'decision' ? 'What is the choice?' : 'Value, if it has one'} hint="Such as Postgres" value={value} onChange={setValue} max={120} required={type === 'decision'} focus={!!replaces} />
+        <Field label="In one sentence" value={text} onChange={setText} max={500} long required />
+        <Field label="Why? (optional)" value={reason} onChange={setReason} max={500} long />
+        <Field label="Proof (optional)" hint="A short quote of up to 300 characters" value={proof} onChange={setProof} max={300} long />
+        <Field label="Link to the source (optional)" hint="Starts with https://" value={source} onChange={setSource} type="url" />
+        {!edit && !replaces && <label className="check"><input type="checkbox" checked={shared} onChange={e => setShared(e.target.checked)} /> Share it with the team now</label>}
+      </Form>
+    </Dialog>
+  )
+}

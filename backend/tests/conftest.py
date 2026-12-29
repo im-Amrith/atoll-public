@@ -45,6 +45,17 @@ SITE = "http://127.0.0.1:8000"
 PIN = "493817"
 
 
+@pytest.fixture(scope="session")
+def postgres_schema(postgres):
+    """This run's own schema, so several test runs can use the server at once."""
+    name = f"run_{os.getpid()}"
+    with postgres.begin() as c:
+        c.execute(text(f"create schema {name}"))
+    yield postgres.url.update_query_dict({"options": f"-csearch_path={name}"})
+    with postgres.begin() as c:
+        c.execute(text(f"drop schema {name} cascade"))
+
+
 @pytest.fixture(params=["sqlite", "postgres"])
 def engine(request, tmp_path):
     """The same test on both databases. Each test starts with empty tables."""
@@ -53,8 +64,7 @@ def engine(request, tmp_path):
         yield engine
         engine.dispose()
         return
-    url = request.getfixturevalue("postgres").url
-    engine = db.connect(url)
+    engine = db.connect(request.getfixturevalue("postgres_schema"))
     with engine.begin() as c:
         names = ", ".join(f'"{t.name}"' for t in db.metadata.sorted_tables)
         c.execute(text(f"truncate {names}"))
