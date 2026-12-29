@@ -26,6 +26,7 @@ button.second:hover, button.quiet:hover { background: var(--shallow); filter: no
 button.stop:not(.link) { background: var(--coral); border-color: var(--coral); }
 button.link, button.quiet { padding: 0.3rem 0.5rem; border-color: transparent; color: var(--deep); background: transparent; }
 button.link { margin-left: -0.5rem; text-decoration: underline; font-weight: 500; }
+section > .link, aside > .link { justify-self: start; }
 button.link.stop { color: var(--coral); }
 :focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
 

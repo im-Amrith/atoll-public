@@ -92,6 +92,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
   const others = cards.filter(c => c.shared && c.type !== 'decision' && live(c))
   const mine = cards.filter(c => !c.shared && live(c))
   const force = cards.filter(c => c.in_force && c.status === 'agreed')
+  const contested = cards.filter(c => c.in_force && c.status === 'disputed').length
   const past = cards.filter(c => !live(c))
   const stuck = state.agents.filter(a => a.task_state === 'blocked' && a.state === 'active')
   const waiting = disputed.length + proposed.length + stuck.length
@@ -120,7 +121,8 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
         <section aria-labelledby="h-force">
           <div className="row"><h2 id="h-force">Decisions <span className="count">{force.length}</span></h2>
             <button onClick={() => setOpen({ kind: 'write' })}>Write a card</button></div>
-          {force.length === 0 && <p className="empty">The team has not agreed anything yet. Write a card, share it, then agree it.</p>}
+          {contested > 0 && <p className="empty">{contested === 1 ? 'One more is' : `${contested} more are`} in force but disputed. See above.</p>}
+          {force.length === 0 && contested === 0 && <p className="empty">The team has not agreed anything yet. Write a card, share it, then agree it.</p>}
           {list(force)}
         </section>
         {others.length > 0 && <section aria-labelledby="h-other">

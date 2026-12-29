@@ -178,3 +178,8 @@ def test_setup_text_uses_two_key_names_and_the_right_address(team):
     assert "ATOLL_CLAUDE_KEY" in page and "ATOLL_CODEX_KEY" in page
     assert "localhost" not in page
     assert SITE.startswith("http://127.0.0.1")
+
+
+def test_session_start_uses_a_command_because_claude_code_skips_http_there():
+    page = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "connect.ts").read_text(encoding="utf-8")
+    assert "SessionStart: [startHook(site)]" in page and "type: 'command', shell: 'powershell'" in page

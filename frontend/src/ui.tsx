@@ -87,7 +87,7 @@ export function Copy({ text, label }: { text: string; label: string }) {
   return (
     <div className="copy">
       <pre tabIndex={0} aria-label={label}>{text}</pre>
-      <button type="button" className="second" onClick={copy}><span role="status">{said || 'Copy'}</span></button>
+      <div className="row"><button type="button" className="second" onClick={copy}>Copy</button><span role="status">{said}</span></div>
     </div>
   )
 }

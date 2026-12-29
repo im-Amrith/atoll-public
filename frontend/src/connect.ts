@@ -8,6 +8,14 @@ const hook = (site: string) => ({
     headers: { Authorization: 'Bearer $ATOLL_CLAUDE_KEY' }, allowedEnvVars: ['ATOLL_CLAUDE_KEY'],
   }],
 })
+/** Claude Code cannot post a session start by itself, so a small command does it. It stays silent if Atoll is off. */
+const startHook = (site: string) => ({
+  hooks: [{
+    type: 'command', shell: 'powershell', timeout: 10,
+    command: `try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -Method Post -Uri '${site}/hook' `
+      + `-Headers @{ Authorization = "Bearer $env:ATOLL_CLAUDE_KEY" } -Body '{"hook_event_name":"SessionStart"}').Content } catch {}; exit 0`,
+  }],
+})
 const codexHook = (folder: string) => ({
   hooks: [{ type: 'command', command: `python3 "${folder}/connect/codex_hook.py"`,
     commandWindows: `py -3 "${folder}\\connect\\codex_hook.py"`, timeout: 5 }],
@@ -22,8 +30,8 @@ export const TOOLS: Tool[] = [
       { say: 'In your project folder, add Atoll.', copy: `claude mcp add --transport http atoll ${site}/mcp --header "Authorization: Bearer $env:ATOLL_CLAUDE_KEY"` },
       {
         say: 'To show its status too, add this to .claude\\settings.local.json in the same folder. Atoll keeps only the kind of activity, never your prompts.',
-        copy: JSON.stringify({ hooks: Object.fromEntries(
-          ['SessionStart', 'UserPromptSubmit', 'PostToolUse', 'Stop', 'SessionEnd'].map(e => [e, [hook(site)]])) }, null, 2),
+        copy: JSON.stringify({ hooks: { SessionStart: [startHook(site)], ...Object.fromEntries(
+          ['UserPromptSubmit', 'PostToolUse', 'Stop', 'SessionEnd'].map(e => [e, [hook(site)]])) } }, null, 2),
       },
       { say: 'Start claude in that folder and ask: “Use Atoll to tell me what we decided.”' },
     ],

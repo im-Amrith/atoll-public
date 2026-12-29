@@ -37,7 +37,7 @@ Connect (tried, 2.1.358, `claude mcp list` reported Connected):
 claude mcp add --transport http atoll http://127.0.0.1:8000/mcp --header "Authorization: Bearer KEY"
 ```
 
-Hooks can post straight to a server (docs, <https://code.claude.com/docs/en/hooks>). Put this in `.claude/settings.local.json`:
+Hooks can post straight to a server (tried, 2.1.358, 30 December 2026: `UserPromptSubmit`, `PostToolUse`, `Stop` and `SessionEnd` arrived). **`SessionStart` does not support `http`**: it was silently skipped, and the docs allow only `command` and `mcp_tool` there. The app's setup text uses a PowerShell command for it, with `"shell": "powershell"` (tried, works). `claude --init-only` runs the start hooks without starting a conversation, which is a free way to test them. Put this in `.claude/settings.local.json`:
 
 ```json
 {"hooks": {"UserPromptSubmit": [{"hooks": [{
@@ -46,7 +46,8 @@ Hooks can post straight to a server (docs, <https://code.claude.com/docs/en/hook
   "allowedEnvVars": ["ATOLL_CLAUDE_KEY"]}]}]}}
 ```
 
-- Useful events: SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd. The docs page did not say plainly that each one supports `http`. Test each one, SessionStart first. Fall back to a command hook if needed.
+- Useful events: SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd.
+- `--mcp-config FILE --strict-mcp-config --settings FILE` connects one session without touching any settings (tried). `${ATOLL_CLAUDE_KEY}` in that file's headers is filled in (tried).
 - To add context, answer `{"hookSpecificOutput": {"hookEventName": "...", "additionalContext": "..."}}`. The limit is 10,000 characters. The answer must be a JSON object.
 - Write added context as facts. Text that sounds like a system command can be treated as an attack.
 - The hook sends the prompt and tool input. Do not store them, and never make cards from them. Hooks report activity only.
