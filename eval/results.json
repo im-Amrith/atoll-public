@@ -1,6 +1,6 @@
 {
   "step_1": {
-    "date": "2026-12-30T02:06+05:30",
+    "date": "2026-12-30T02:23+05:30",
     "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
     "secrets": {
       "dev": {
@@ -65,52 +65,52 @@
     "speed_sqlite": {
       "100": {
         "get_brief": {
-          "median_ms": 11.8,
-          "slowest_ms": 12.4,
+          "median_ms": 11.3,
+          "slowest_ms": 13.6,
           "calls": 15
         },
         "find_decision": {
-          "median_ms": 6.3,
-          "slowest_ms": 9.1,
+          "median_ms": 5.8,
+          "slowest_ms": 8.5,
           "calls": 15
         },
         "the_page": {
-          "median_ms": 8.2,
-          "slowest_ms": 11.6,
+          "median_ms": 9.1,
+          "slowest_ms": 13.4,
           "calls": 10
         }
       },
       "1000": {
         "get_brief": {
-          "median_ms": 12.9,
-          "slowest_ms": 49.7,
+          "median_ms": 12.7,
+          "slowest_ms": 43.8,
           "calls": 15
         },
         "find_decision": {
-          "median_ms": 8.2,
-          "slowest_ms": 15.1,
+          "median_ms": 8.6,
+          "slowest_ms": 24.2,
           "calls": 15
         },
         "the_page": {
-          "median_ms": 16.6,
-          "slowest_ms": 19.7,
+          "median_ms": 22.8,
+          "slowest_ms": 26.7,
           "calls": 10
         }
       },
       "10000": {
         "get_brief": {
-          "median_ms": 26.3,
-          "slowest_ms": 29.0,
+          "median_ms": 27.1,
+          "slowest_ms": 30.1,
           "calls": 15
         },
         "find_decision": {
-          "median_ms": 21.2,
-          "slowest_ms": 23.4,
+          "median_ms": 25.6,
+          "slowest_ms": 30.1,
           "calls": 15
         },
         "the_page": {
-          "median_ms": 24.5,
-          "slowest_ms": 56.4,
+          "median_ms": 44.7,
+          "slowest_ms": 78.7,
           "calls": 10
         }
       }
@@ -118,71 +118,71 @@
     "speed_postgres": {
       "100": {
         "get_brief": {
-          "median_ms": 23.1,
-          "slowest_ms": 25.2,
+          "median_ms": 22.3,
+          "slowest_ms": 23.6,
           "calls": 15
         },
         "find_decision": {
-          "median_ms": 10.2,
-          "slowest_ms": 13.3,
+          "median_ms": 10.4,
+          "slowest_ms": 12.8,
           "calls": 15
         },
         "the_page": {
-          "median_ms": 15.0,
-          "slowest_ms": 18.0,
+          "median_ms": 17.3,
+          "slowest_ms": 22.2,
           "calls": 10
         }
       },
       "1000": {
         "get_brief": {
-          "median_ms": 25.0,
-          "slowest_ms": 67.4,
+          "median_ms": 24.9,
+          "slowest_ms": 29.2,
           "calls": 15
         },
         "find_decision": {
-          "median_ms": 12.2,
-          "slowest_ms": 20.1,
+          "median_ms": 17.2,
+          "slowest_ms": 28.4,
           "calls": 15
         },
         "the_page": {
-          "median_ms": 29.2,
-          "slowest_ms": 31.7,
+          "median_ms": 37.1,
+          "slowest_ms": 77.3,
           "calls": 10
         }
       },
       "10000": {
         "get_brief": {
-          "median_ms": 36.0,
-          "slowest_ms": 40.8,
+          "median_ms": 35.8,
+          "slowest_ms": 41.4,
           "calls": 15
         },
         "find_decision": {
-          "median_ms": 20.5,
-          "slowest_ms": 29.6,
+          "median_ms": 29.6,
+          "slowest_ms": 32.7,
           "calls": 15
         },
         "the_page": {
-          "median_ms": 37.0,
-          "slowest_ms": 77.9,
+          "median_ms": 55.5,
+          "slowest_ms": 92.1,
           "calls": 10
         }
       }
     },
     "hook_cost": {
       "one_hook_atoll_running": {
-        "median_ms": 3.7,
-        "slowest_ms": 39.7,
+        "median_ms": 4.8,
+        "slowest_ms": 42.4,
         "calls": 30
       },
       "one_hook_atoll_stopped": {
-        "median_ms": 0.9,
-        "slowest_ms": 24.4,
+        "median_ms": 1.0,
+        "slowest_ms": 23.8,
         "calls": 6
       },
       "one_prompt_without_tools": {
         "hooks": 2,
-        "running_ms": 7.4,
-        "stopped_ms": 1.8
+        "running_ms": 9.6,
+        "stopped_ms": 2.0
       },
       "note": "Sent from Node, as Claude Code is a Node program. Each tool the AI uses adds one more hook. Not measured inside a real Claude Code session."
     }

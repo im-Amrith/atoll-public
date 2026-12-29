@@ -52,13 +52,13 @@ export function App() {
     void reload()
   }
 
+  if (fresh) return <ShowKey value={fresh} onSaved={() => setFresh('')} /> // first, because it is shown only once
   if (view === 'loading') {
     return <main className="door"><h1>Atoll</h1>{problem
       ? <><Problem>{problem}</Problem><button onClick={() => void reload()}>Try again</button></>
       : <p role="status">Opening…</p>}</main>
   }
   if (view === 'out' || !state) return <Door onKey={enter} onSignedIn={reload} />
-  if (fresh) return <ShowKey value={fresh} onSaved={() => setFresh('')} />
   if (!state.me.has_pin) return <ChoosePin onDone={reload} />
   return <Board state={state} reload={reload} offline={problem} />
 }

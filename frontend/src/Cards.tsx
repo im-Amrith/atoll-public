@@ -51,7 +51,7 @@ export function CardItem({ card: c, now, onAct, onReplace, onEdit }: {
         {decision && c.shared && <button className="second" onClick={() => onAct('object', c)}>Object</button>}
         {decision && c.in_force && <button className="second" onClick={() => onReplace(c)}>Change this decision</button>}
         {c.mine && c.status === 'proposed' && <button className="second" onClick={() => onEdit(c)}>Edit</button>}
-        {(c.status === 'disputed' ? c.can_settle : c.in_force || (decision && c.mine && c.shared)) &&
+        {(c.status === 'disputed' ? c.can_settle : c.in_force || (c.shared && c.can_settle && (decision || !c.mine))) &&
           <button className="link" onClick={() => onAct('drop', c)}>Drop</button>}
         {c.mine && !c.in_force && <button className="link" onClick={() => onAct('delete', c)}>Delete</button>}
       </div>}
@@ -138,15 +138,27 @@ export function WriteDialog({ replaces, edit, act, onClose, onDone }: {
   const [proof, setProof] = useState(edit?.proof ?? '')
   const [source, setSource] = useState(edit?.source ?? '')
   const [shared, setShared] = useState(!!replaces)
+  const [now, setNow] = useState<Card | null>(null) // the card, if it changed while this was open
+  const [problem, setProblem] = useState('')
   async function send() {
     const words = { subject, value, text, reason, proof, source }
-    if (edit) await act(`/api/cards/${edit.id}/edit`, { version: edit.version, ...words })
-    else await act('/api/cards', { type, shared, replaces: replaces?.id ?? null, ...words })
+    if (edit) {
+      try {
+        await act(`/api/cards/${edit.id}/edit`, { version: (now ?? edit).version, ...words })
+      } catch (error) {
+        if (!(error instanceof Refused) || !error.card) throw error
+        setNow(error.card)
+        setProblem('This card changed after you opened it. Compare it with yours below. Saving now replaces what it says.')
+        return
+      }
+    } else await act('/api/cards', { type, shared, replaces: replaces?.id ?? null, ...words })
     onDone(edit ? 'Your changes are saved.' : replaces ? 'The change is proposed. The old decision stays in force until someone agrees the new one.' : 'The card is saved.')
   }
   return (
     <Dialog title={edit ? 'Edit this card' : replaces ? `Change “${replaces.subject}”` : 'Write a card'} onClose={onClose}>
       {replaces && <p>Now in force: <b>{replaces.value || replaces.text}</b>. Agreed text cannot be edited, so this writes a new card that replaces it once someone agrees.</p>}
+      <Problem>{problem}</Problem>
+      {now && <div className="exact new"><small>It says now:</small><h3>{now.subject}{now.value && <>: <em>{now.value}</em></>}</h3><Words card={now} /></div>}
       <Form button={edit ? 'Save the changes' : replaces ? 'Propose this change' : shared ? 'Save and share' : 'Save as private'} onSend={send}>
         {!edit && !replaces && <div className="field"><label htmlFor="type">What is it?</label>
           <select id="type" value={type} onChange={e => setType(e.target.value)}>

@@ -50,11 +50,33 @@ It does not stop someone with full control of the database. They could change th
 
 ## Results for step 1
 
-RESULTS
+Measured on 30 December 2026 on one Windows 11 laptop. Full numbers are in `eval/results.json`. The hidden examples were written by a separate AI agent before the code existed, and were not used to tune it. They are made up, not taken from real teams.
+
+| Question, on hidden examples | Atoll | Simple baseline |
+| --- | --- | --- |
+| Secrets missed, of 60 | **6** | 45 |
+| Ordinary sentences wrongly changed, of 60 | 3 | 5 |
+| Different subjects wrongly joined, of 50 | 0 | 0 |
+| Same subject not recognised, of 50 | **24** | 49 |
+
+The baseline is a few well-known key shapes for secrets, and ignoring capital letters for subjects. **Each missed secret would have been saved and could have been shared.** An unrecognised subject means that two cards about the same thing do not warn about each other. Better matching is planned for step 3.
+
+| Typical time for one request | 100 cards | 1,000 cards | 10,000 cards |
+| --- | --- | --- | --- |
+| `get_brief`, SQLite / Postgres | 11 / 22 ms | 13 / 25 ms | 27 / 36 ms |
+| `find_decision`, SQLite / Postgres | 6 / 10 ms | 9 / 17 ms | 26 / 30 ms |
+
+One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured from Node and not inside a real session. The hook at the start of a Claude Code session is slower, because it has to start PowerShell.
 
 ## Tested, and not tested
 
-TESTED
+| | |
+| --- | --- |
+| Claude Code | One short real session (version 2.1.358) read a decision and added a card, and nothing of its prompt was stored. All five hook events arrived, the session start one in a separate run |
+| Codex and Antigravity | **Not tested.** A scripted client used the same address. Their setup steps come from their documentation |
+| Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
+| Databases | Every database test runs on SQLite and on Postgres 18 |
+| Hosting | **Not tested.** It has run only on one laptop, without https |
 
 ## Tests
 

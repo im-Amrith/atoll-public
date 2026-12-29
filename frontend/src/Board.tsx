@@ -35,6 +35,7 @@ function sentence(e: Happened): string {
     case 'clash': return `Two cards disagree about ${about}`
     case 'activity': return `${e.by} ${DOING[e.detail ?? ''] ?? 'was active'}`
     case 'task_changed': return `${e.by} ${e.detail === 'done' ? 'finished its task' : e.detail === 'blocked' ? 'needs a person' : 'started a task'}`
+    case 'link_added': return e.card_id ? `${e.by} added what ${about} relies on` : `${e.by} added what its task relies on`
     case 'team_created': return `${e.by} started the team`
     case 'invite_made': return `${e.by} made an invite`
     case 'person_joined': return `${e.person} joined`
@@ -57,21 +58,37 @@ type Open =
 export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
   const [open, setOpen] = useState<Open | null>(null)
   const [askPin, setAskPin] = useState(false)
+  const unanswered = useRef(new Map<string, string>())
   const pinAnswer = useRef<(ok: boolean) => void>(() => {})
   const [log, setLog] = useState<'' | 'checking' | 'intact' | 'broken' | 'failed'>('')
   const [note, setNote] = useState('')
 
-  /** Sends one action. Asks for the PIN when the server wants it, then sends the same request again. */
+  /**
+   * Sends one action. Asks for the PIN when the server wants it, then sends the same request again.
+   * If the answer got lost, sending the same thing again uses the same key, so it cannot act twice.
+   */
   async function act<T>(path: string, body: object = {}): Promise<T> {
-    const key = newKey()
+    const what = path + JSON.stringify(body)
+    const key = unanswered.current.get(what) ?? newKey()
+    unanswered.current.set(what, key)
+    const send = async () => {
+      try {
+        const answer = await post<T>(path, body, key)
+        unanswered.current.delete(what)
+        return answer
+      } catch (error) {
+        if (error instanceof Refused && error.status >= 400 && error.status < 500) unanswered.current.delete(what)
+        throw error
+      }
+    }
     try {
-      return await post<T>(path, body, key)
+      return await send()
     } catch (error) {
       if (!(error instanceof Refused) || error.code !== 'pin_needed') throw error
       const ok = await new Promise<boolean>(resolve => { pinAnswer.current = resolve; setAskPin(true) })
       setAskPin(false)
       if (!ok) throw new Refused(0, 'no_pin', 'Nothing was changed, because no PIN was entered.')
-      return await post<T>(path, body, key)
+      return await send()
     }
   }
   const done = (said = '') => { setOpen(null); setNote(said); void reload() }
@@ -169,7 +186,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
         </section>
         <section aria-labelledby="h-events">
           <h2 id="h-events">What happened</h2>
-          <ol className="plain events">{state.events.slice(0, 20).map(e => (
+          <ol className="plain events">{state.events.slice(0, 30).map(e => (
             <li key={e.id}>{sentence(e)}{e.private && <span className="tag">🔒 Only you</span>} <small>{when(e.at, state.now)}</small></li>))}</ol>
           <button className="link" onClick={checkLog} disabled={log === 'checking'}>Check the log for changes</button>
           <p role="status">{log === 'checking' ? 'Checking…' : log === 'intact' ? '✓ The log is intact.'

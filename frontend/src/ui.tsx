@@ -1,9 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Refused } from './api'
 
-export function Dialog({ title, onClose, children, locked }: {
-  title: string; onClose: () => void; children: ReactNode; locked?: boolean
-}) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -12,10 +10,11 @@ export function Dialog({ title, onClose, children, locked }: {
     return () => dialog.close()
   }, [])
   return (
-    <dialog ref={ref} aria-labelledby={id} onCancel={e => { e.preventDefault(); if (!locked) onClose() }}>
+    <dialog ref={ref} aria-labelledby={id} onCancel={e => { e.preventDefault(); onClose() }}
+      onClose={() => { if (ref.current && !ref.current.open) onClose() }}>
       <header>
         <h2 id={id}>{title}</h2>
-        {!locked && <button type="button" className="quiet" onClick={onClose} aria-label="Close">✕</button>}
+        <button type="button" className="quiet" onClick={onClose} aria-label="Close">✕</button>
       </header>
       {children}
     </dialog>
