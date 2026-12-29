@@ -50,7 +50,7 @@ call npm --prefix frontend run build || (set "MSG=Could not build the page. The 
 echo Starting Atoll at http://127.0.0.1:8000. Close this window to stop it.
 rem Open the browser once the server answers, for up to 30 seconds.
 start "" /b powershell -NoProfile -Command "foreach ($i in 1..60) { try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://127.0.0.1:8000/api/health | Out-Null; Start-Process http://127.0.0.1:8000; break } catch { Start-Sleep -Milliseconds 500 } }"
-.venv\Scripts\python -m uvicorn atoll.api:app --app-dir backend --port 8000
+.venv\Scripts\python -m uvicorn atoll.api:app --app-dir backend --port 8000 --timeout-graceful-shutdown 3
 if errorlevel 1 (set "MSG=The server stopped with an error. It is shown above." & goto fail)
 exit /b 0
 

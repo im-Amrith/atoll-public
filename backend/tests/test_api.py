@@ -20,3 +20,10 @@ def test_built_page_does_not_hide_the_api(tmp_path):
     client = TestClient(create_app(tmp_path))
     assert "Atoll" in client.get("/").text
     assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_start_bat_keeps_windows_line_endings():
+    # Without them, Windows cannot find the labels in the file and it stops without a word.
+    from pathlib import Path
+    data = (Path(__file__).resolve().parents[2] / "start.bat").read_bytes()
+    assert data.count(b"\r\n") == data.count(b"\n") > 0 and b"\r\r" not in data
