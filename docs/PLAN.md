@@ -86,7 +86,7 @@ AIs share **cards**, not whole chats. A card is one short statement with its pro
 
 1. A person changes a decision. From step 6, a new fact that breaks the reason behind a decision can start a ripple too.
 2. Atoll follows the links and lists every task, chat and pull request that relied on it.
-3. It sorts them into three groups: must change, should check, not affected. **Not affected** means all three of these: the work has at least one confirmed link, no path of confirmed or suggested links leads to it from the changed decision, and its subject does not match. Everything that is neither "must change" nor "not affected" is **should check**.
+3. It sorts them into three groups: must change, should check, not affected. **Not affected** means all three of these: the work has at least one confirmed link, no path of confirmed or suggested links leads to it from the changed decision, and its subject does not match. A link is **confirmed** when an AI states it for its own work or a person adds it. A link Atoll guesses is **suggested** until a person or that AI confirms it. Everything that is neither "must change" nor "not affected" is **should check**.
 4. It plans the order. Decisions that others depend on come first, and work that would be redone is paused.
 5. The owner approves the plan.
 6. Each affected AI gets a short note about its own part, and confirms when it is done. The screen shows **told**, **seen** and **confirmed** as separate states. An AI usually sees its note only when its person next uses it.
@@ -101,6 +101,10 @@ We promise "nothing missed" only for links that are recorded. We also report how
 4. A person decides. If that changes the decision in force, it starts a ripple.
 
 **Who agrees.** Any team member can agree a decision, and their name is recorded. If someone objects, it becomes a disagreement and the current decision stays in force. The decision's owner settles it, or the team owner if that person has left.
+
+**If someone objects during a ripple,** the ripple pauses. AIs that were already told hear that the change is on hold. If the objection wins, they are sent a correction.
+
+**Signing in.** The team owner sends an invite link that works once and expires after 7 days. It creates a personal key, shown once, and the person then chooses a PIN. They sign in with the key. Only hashes of invites, keys and PINs are stored. A lost key means a new invite from the team owner for the same person, which cancels the old key. If the owner loses theirs, a script run on the server makes a new one.
 
 **How we know it was a person.** Agreeing, replacing or dropping a decision works only from a signed-in browser session, never with an agent key. Atoll asks for a PIN the person chose, if they have not entered it in the last 30 minutes. The PIN is stored hashed and wrong tries are limited. Requests from other sites are refused. The honest limit: software that controls a person's browser could still act as them.
 
@@ -129,7 +133,7 @@ Two half-finished chats are laid side by side. Matching parts are joined, gaps i
 
 - **Overlap:** warns when two AIs start the same task.
 - **Trial run:** an AI can ask “would this break anything?” before a risky step.
-- **Critic:** checks a GitHub pull request against team decisions. GitHub access is read-only, for chosen repositories, using a fine-grained token in an environment variable. Public repositories work without one. Posting a comment needs separate approval from Amrithesh.
+- **Critic:** checks a GitHub pull request against team decisions. GitHub access is read-only, for chosen repositories, using a fine-grained token in an environment variable. Public repositories work without one. One token belongs to one team, and other teams can use public repositories only. Posting a comment needs separate approval from Amrithesh.
 - **Go or no-go:** pauses an agent that passes its budget or drifts from its goal.
 - **Reopening:** when the reason for a decision stops being true, the decision reopens and can start a ripple.
 
@@ -152,7 +156,7 @@ The playground is one floating island that the whole team can open in a browser.
 
 **Avatars.** Each AI gets its own original low-poly creature, made from a mix of body, colour and tool. Its owner can rename and restyle it. We won’t use company mascots or logos.
 
-**Time slider.** Drag back to replay the day from the event log. This is also how a teammate in another time zone catches up. Replay uses the slider's time as the clock. Each viewer sees only what they were allowed to see at that moment. A card first appears when it was shared, and nothing shows that it existed earlier.
+**Time slider.** Drag back to replay the day from the event log. This is also how a teammate in another time zone catches up. Replay uses the slider's time as the clock. Each viewer sees only what they were allowed to see at that moment. A card first appears when it was shared, and nothing shows that it existed earlier. Others see only the date it was shared, while its owner still sees the original date. Event numbers are never shown. The server checks the event chain and shows only whether it is intact.
 
 **For everyone.** The same information is in a plain list view, which is the default on phones. States use an icon and words as well as colour. Motion can be turned off.
 
@@ -250,12 +254,12 @@ Models read and suggest. Code finds what a change affects and plans the order, a
 - **Secrets are removed** before anything is stored or sent to a hosted model.
 - **Limits.** Each agent has a message and cost budget. AI-to-AI conversations stop after six turns.
 - **Stop button.** An owner can disconnect any agent at once.
-- **Deleting.** Deleting a card blanks its text, proof and salt, and adds an event. Without the salt, the hash left in the log is useless. Deleting a team removes everything, including its log.
-- **Leaving.** A team can export or delete everything.
+- **Deleting.** Only a card's owner can delete it, after seeing what relies on it. An agreed decision must first be dropped through the normal approval. Deleting blanks the card's text, proof and salt, and adds an event. If the card was shared, a marker stays with who and when but no text, and work that relied on it becomes "should check". Without the salt, the hash left in the log is useless. Deleting a team removes everything, including its log.
+- **Leaving.** When someone leaves, their shared cards stay and the team owner looks after them. A team can export or delete everything.
 
 ## Build plan
 
-Claude Code builds this, one step at a time. A step is finished only when its tests pass and its evaluation is recorded. Every step leaves a version we could submit, with the README and real results up to date.
+Claude Code builds this, one step at a time. Amrithesh approves each step's plan, and then Build, Test and Evaluate run without stopping. A step is finished only when its tests pass and its evaluation is recorded. Every step leaves a version we could submit, with the README and real results up to date.
 
 **Deadline: 31 December 2026, 8:45 pm IST.** All seven steps stay, at full size. New features stop at about 2 pm that day. After that come fixes, the video, the write-up and submission. If something is at risk, Claude says so early and Amrithesh decides.
 
@@ -286,7 +290,7 @@ These are targets, not results.
 
 ### The demo, in three minutes
 
-The live demo uses Amrithesh's real AIs. The made-up demo team is clearly labelled as simulated.
+The live demo uses Amrithesh's real AIs. The made-up demo team is clearly labelled as simulated. Each visitor gets a temporary session with no PIN, limited to their own simulated copy.
 
 1. Meera asks “what did we decide last week?” The answer comes back with the reason, who agreed and the Slack thread. One of those people has since left.
 2. The island wakes up: five AIs, three people, three time zones.

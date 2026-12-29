@@ -10,7 +10,11 @@ Claude Pro, Gemini Pro, and Codex on the free ChatGPT plan. The user is in India
 - Free Codex gives a smaller model, with limits.
 - ChatGPT on the web needs a paid plan for custom servers, so it is out of scope for now.
 
-- Codex and Antigravity are being set up by the user. The `codex` and `agy` commands were not on PATH on 29 December 2026. Not tested.
+- Codex and Antigravity are not set up yet. Until they are, test with a scripted MCP client and mark the real tools as not tested.
+
+## Postgres for tests (tried, PostgreSQL 18.0 on Windows)
+
+`scripts/testdb.py` runs a separate server on 127.0.0.1:5433 from the installed programs. No administrator rights were needed. Do not capture the output of `pg_ctl start`: the server keeps the pipe open and the caller hangs.
 
 ## MCP server (tried, mcp 2.4.1)
 
@@ -77,7 +81,7 @@ Custom connectors are reached from Anthropic's servers, so they need a public ht
 
 ## GitHub (not tried)
 
-Read-only, chosen repositories only. A fine-grained token goes in `ATOLL_GITHUB_TOKEN`. Public repositories work without one, with lower rate limits. Posting comments needs the user's separate approval.
+Read-only, chosen repositories only. A fine-grained token goes in `ATOLL_GITHUB_TOKEN`. Public repositories work without one, with lower rate limits. One token belongs to one team. Other teams use public repositories only. Posting comments needs the user's separate approval.
 
 ## Laya (tried, laya 0.7.1)
 
