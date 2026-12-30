@@ -135,6 +135,35 @@ def decisions(ask, before: str, new: str) -> list[dict]:
     return out
 
 
+AROUND = _object(items={"type": "array", "items": _object(kind={"type": "string", "enum": ["why", "ruled_out", "open"]}, quote=TEXT, about=TEXT)})
+AROUND_RULES = (
+    "You read a chat or notes of a team. <decisions> lists what they settled, each with an id. Collect what someone who continues the work would "
+    "otherwise lose, in three kinds. why: the reason for one of the decisions, or what went wrong with the earlier choice; about is the id of that "
+    "decision. ruled_out: an idea, offer or option they turned down or put off; about names it in 1 to 4 words. open: a matter that they leave "
+    "undecided at the end; about names it in 1 to 4 words. quote: copy one sentence from inside <new> that says it, letter for letter, without the "
+    "speaker's name, at most 300 characters. For why, quote the sentence that holds the reason, not the decision again. Leave out small talk, "
+    "questions that were answered later, and advice nobody reacted to. An empty list is a good answer.")
+
+
+def around(ask, before: str, new: str, found: list[dict]) -> list[dict]:
+    """The reasons, what was ruled out and what is open. Again only with a quote that is in the source, word for word."""
+    ids = {f"d{n}": n for n in range(len(found))}
+    lines = "\n".join(_inside({"id": i, "subject": found[n]["subject"], "choice": found[n]["value"]}) for i, n in ids.items())
+    said = ask(AROUND_RULES, f"<before>\n{before[-1500:]}\n</before>\n<new>\n{new}\n</new>\n<decisions>\n{lines}\n</decisions>", AROUND, 2500).get("items")
+    if not isinstance(said, list):
+        raise Failed("another shape")
+    out, have = [], set()
+    for x in said[:40]:
+        if not isinstance(x, dict) or not all(isinstance(x.get(k), str) for k in ("kind", "quote", "about")):
+            continue
+        place, about = where(new, x["quote"]), " ".join(x["about"].split())
+        if not place or (x["kind"], place) in have or not about or x["kind"] not in ("why", "ruled_out", "open") or x["kind"] == "why" and about not in ids:
+            continue
+        have.add((x["kind"], place))
+        out.append({"kind": x["kind"], "start": place[0], "quote": new[place[0]:place[1]], "about": ids[about] if x["kind"] == "why" else about})
+    return out
+
+
 def where(source: str, quote: str) -> tuple[int, int] | None:
     """Where the quote stands in the source. Only spaces and line breaks may differ."""
     words = quote[:400].split()

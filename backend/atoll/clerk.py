@@ -105,6 +105,7 @@ class Find:
     turn: int = 0
     reason: str = ""
     flags: list[str] = field(default_factory=list)
+    type: str = "decision"
 
 
 def _lines(text: str):
@@ -355,18 +356,26 @@ def find(text: str) -> list[Find]:
     return read(text)[0]
 
 
-def together(text: str, start_at: int, told: list[dict], ours: list[Find]) -> list[Find]:
+def together(text: str, start_at: int, told: list[dict], ours: list[Find], more: list[dict] = ()) -> list[Find]:
     """What the hosted model found, with who said it and when. What only the rules found comes as "maybe"."""
     talk, out = said(text), []
-    for x in told:
+    who = lambda start: next((s for s in reversed(talk) if s.start <= start), None)
+    for n, x in enumerate(told):
         start = start_at + x["start"]
-        by = next((s for s in reversed(talk) if s.start <= start), None)
-        reason = _choice(x["quote"])[1]
+        by = who(start)
+        why = [y["quote"] for y in more if y["kind"] == "why" and y["about"] == n and y["quote"] != x["quote"]]
+        reason = _short(" ".join(why), 400) or _choice(x["quote"])[1]
         out.append(Find(x["subject"], x["value"], x["quote"], by.who if by else "", by.at if by else "", start, 1.0, reason=reason))
     apart = lambda f: all(f.start + len(f.quote) <= x.start or x.start + len(x.quote) <= f.start for x in out)
     rest = [f for f in ours if apart(f) and "maybe" not in f.flags]
     for f in rest:
         f.flags.append("maybe")
+    for x in more:
+        if x["kind"] != "why" and all(x["quote"] != f.quote for f in out):
+            by = who(start_at + x["start"])
+            subject = _short(("Ruled out: " if x["kind"] == "ruled_out" else "") + x["about"], 80)
+            out.append(Find(subject, "", x["quote"], by.who if by else "", by.at if by else "", start_at + x["start"], 1.0,
+                            type="fact" if x["kind"] == "ruled_out" else "question"))
     return sorted(out + rest, key=lambda f: f.start)
 
 

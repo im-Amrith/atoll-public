@@ -45,8 +45,9 @@ def _cards(ask, chat: dict) -> list:
     text = chat["text"]
     rules = clerk.read(text)[0]
     rules += clerk.maybe(text, 0, [x.quote for x in rules])
-    found = clerk.together(text, 0, hosted.decisions(ask, "", text), rules)
-    return [_card(n, x.subject[:80], x.value[:120], x.quote, x.reason) for n, x in enumerate(found) if "maybe" not in x.flags]
+    said = hosted.decisions(ask, "", text)
+    found = clerk.together(text, 0, said, rules, hosted.around(ask, "", text, said))
+    return [_card(n, x.subject[:80], x.value[:120], x.quote, x.reason, x.type) for n, x in enumerate(found) if "maybe" not in x.flags]
 
 
 def _card(n: int, subject: str, value: str, text: str, reason: str, type: str = "decision"):

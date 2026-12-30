@@ -260,3 +260,39 @@ def test_quotes_are_found_word_for_word():
     text = "Ravi: We ship on\n  Friday, ok?"
     assert text[slice(*hosted.where(text, "We ship on Friday"))] == "We ship on\n  Friday"
     assert hosted.where(text, "we ship on friday") is None and hosted.where(text, "a") is None and hosted.where(text, ".*") is None
+
+
+TALK = ("Asha: Let's use Postgres for the database.\nRavi: MongoDB lost our data twice in June.\nAsha: Kafka is too heavy, no.\n"
+        "Ravi: Who pays for the server is still not clear.\n")
+
+
+def around(words, shape):
+    if "decisions" in shape:
+        return {"decisions": [{"quote": "Let's use Postgres for the database.", "subject": "Database", "choice": "Postgres"}]}
+    return {"items": [{"kind": "why", "quote": "MongoDB lost our data twice in June.", "about": "d0"},
+                      {"kind": "ruled_out", "quote": "Kafka is too heavy, no.", "about": "Kafka"},
+                      {"kind": "open", "quote": "Who pays for the server is still not clear.", "about": "Server costs"},
+                      {"kind": "open", "quote": "INVENTED words that nobody said.", "about": "Rent"}, {"kind": "why", "quote": "Kafka is too heavy, no.", "about": "d9"}]}
+
+
+def test_an_import_keeps_reasons_ruled_out_ideas_and_open_questions(ready):
+    from test_imports import look, send
+    ready.use(Pretend(around))
+    ready.asha.ok("/api/helper/private", {"allowed": True})
+    finds = {f["subject"]: f for f in look(ready.asha, send(ready.asha, TALK))["finds"]}
+    assert finds["Database"]["reason"] == "MongoDB lost our data twice in June." and finds["Database"]["type"] == "decision"
+    assert finds["Ruled out: Kafka"]["type"] == "fact" and finds["Server costs"]["type"] == "question"
+    assert "Rent" not in finds and "INVENTED" not in ready.everything()
+
+
+def test_when_the_second_question_fails_the_decisions_stay(ready):
+    from test_imports import look, send
+    ready.use(Pretend(lambda words, shape: around(words, shape) if "decisions" in shape else "nonsense"))
+    ready.asha.ok("/api/helper/private", {"allowed": True})
+    assert "Database" in {f["subject"] for f in look(ready.asha, send(ready.asha, TALK))["finds"]}
+
+
+def test_a_ruled_out_idea_disagrees_with_nothing(team):
+    team.asha.card("Message system", "Postgres queue")
+    team.asha.card("Ruled out: Kafka message system", "", type="fact", text="Kafka is too heavy as a message system, no.")
+    assert not [c for c in team.asha.state()["cards"] if c["clashes"]]

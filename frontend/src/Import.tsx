@@ -71,6 +71,9 @@ function Start({ token, onStarted }: { token: boolean; onStarted: (id: string) =
   </div>
 }
 
+const GROUPS: [string, (f: Find) => boolean][] = [
+  ['Likely decisions', f => !f.maybe && f.type === 'decision'], ['Open questions and ruled-out ideas', f => !f.maybe && f.type !== 'decision'], ['Maybe', f => f.maybe]]
+
 function Review({ id, act, tick, reload, onBack }: { id: string; act: Act; tick: number; reload: () => Promise<void>; onBack: (move?: Partial<ToMove>) => void }) {
   const [mine, setMine] = useState(0)
   const [found, problem] = useFresh<{ import: Job; finds: Find[] }>(`/api/imports/${id}`, tick + mine)
@@ -91,9 +94,9 @@ function Review({ id, act, tick, reload, onBack }: { id: string; act: Act; tick:
       {busy(job) && <progress value={job.read} max={job.parts || 1} aria-label="Parts read" />}
       {job.used_model && <small>{job.used_model} helped to find doubtful ones. Every quote is checked against the text.</small>}
       <Problem>{job.problem}</Problem>
-      {[false, true].map(maybe => { const some = waiting.filter(f => f.maybe === maybe); return some.length > 0 && <div key={String(maybe)}>
-        <h3>{maybe ? 'Maybe' : 'Likely decisions'} <span className="count">{some.length}</span></h3>
-        {maybe && <p>Nobody said clearly that these are settled. About half of them are not decisions, so skip those.</p>}
+      {GROUPS.map(([title, fits]) => { const some = waiting.filter(fits); return some.length > 0 && <div key={title}>
+        <h3>{title} <span className="count">{some.length}</span></h3>
+        {title === 'Maybe' && <p>Nobody said clearly that these are settled. About half of them are not decisions, so skip those.</p>}
         <ul className="cards">{some.map(f => <Proposal key={f.id} find={f} job={id} act={act} onDone={() => { again(); void reload() }} />)}</ul></div> })}
       {skipped.length > 0 && <details><summary>Skipped ({skipped.length})</summary><ul className="plain">{skipped.map(f => (
         <li key={f.id}>“{f.proof}” <button className="link" onClick={() => act(`/api/imports/${id}/finds/${f.id}/skip?back=true`).then(again, again)}>Bring back</button></li>))}</ul></details>}

@@ -421,11 +421,16 @@ def read_part(store: Store, job_id: str, number: int) -> None:
     viewer = Viewer(job.team_id, job.owner_id)
     if helper.own_text(store, viewer):
         try:
-            said = hosted.decisions(helper.of(store).asker(viewer, 40), context, part.text)
+            ask, more = helper.of(store).asker(viewer, 40), []
+            said = hosted.decisions(ask, context, part.text)
+            try:
+                more = hosted.around(ask, context, part.text, said)
+            except hosted.Failed:
+                pass  # the decisions alone are worth having
         except hosted.Failed:
             pass  # the plain rules are enough to go on
         else:
-            helped, found = hosted.COMPANY, clerk.together(whole, len(context), said, found)
+            helped, found = hosted.COMPANY, clerk.together(whole, len(context), said, found, more)
     for x in clerk.doubtful(whole, len(context))[:20] if models.of(store) and not helped else []:
         said = models.settles(models.of(store), whole[max(0, x.start - 600):x.start], x.quote, whole[x.start + len(x.quote):][:300], 30)
         if said is None:
@@ -443,7 +448,7 @@ def read_part(store: Store, job_id: str, number: int) -> None:
             if x.quote not in part.text:
                 continue  # never a quote that is not in its source, word for word
             c.execute(insert(db.import_find).values(
-                team_id=job.team_id, id=new_id(), job_id=job_id, part=number, place=x.start - len(context), type="decision",
+                team_id=job.team_id, id=new_id(), job_id=job_id, part=number, place=x.start - len(context), type=x.type,
                 subject=x.subject[:80], value=x.value[:120], text=x.quote, reason=x.reason[:500], proof=x.quote, source=part.source,
                 said_by=x.who[:120], said_at=x.at[:20], state="waiting", maybe="maybe" in x.flags))
         c.execute(update(db.import_part).where(p.id == part.id).values(read_at=store.clock()))
