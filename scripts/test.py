@@ -32,6 +32,7 @@ def main() -> int:
     every = sorted(p.name for p in TESTS.glob("test_*.py"))
     rest, start = [n for n in every if n not in [*BIG, *BOTH]], time.perf_counter()
     jobs = [([name], half) for name in BOTH for half in ("postgres", "not postgres")] + [([name], "") for name in BIG] + [(rest, "")]
+    (ROOT / ".cache" / "tests").mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(AT_ONCE) as pool:
         parts = list(pool.map(lambda x: run(x[0], x[1][0], ["-m", "not alone", *(["-k", x[1][1]] if x[1][1] else [])]), enumerate(jobs)))
     print("Now the speed tests, with nothing else running:", flush=True)
