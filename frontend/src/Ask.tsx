@@ -60,6 +60,7 @@ export function Ask({ list, tick }: { list: List; tick: number }) {
       <Problem>{problem}</Problem>
       <div role="status">{answer && <>
         <p className={`answer ${answer.sure}`}><span className="tag"><span aria-hidden>{SURE[answer.sure][0]} </span>{SURE[answer.sure][1]}</span> {answer.say}</p>
+        {answer.helped && <small>{answer.helped} matched your question to this card. The words are the card’s own.</small>}
         {answer.sure === 'nothing' && <p className="empty">Try other words, or write it down once you decide.</p>}
       </>}</div>
       {answer && answer.cards.length > 0 && list(answer.cards)}

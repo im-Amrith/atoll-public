@@ -72,6 +72,9 @@ TAKES_BACK = re.compile(r"(?i)\b(?:instead|actually|wait|on second thought|chang
 FILLER_START = re.compile(r"(?i)^\W*(?:(?:ok(?:ay)?|so|then|and|but|also|next|last one|great|nice|hmm+|fine|alright|btw|toh|enna|appo|about|one more|oru karyam|achha|yes|morning|hi all)\b[\s,:-]*)+")
 
 
+ENOUGH, MAYBE = 0.95, 0.4  # scores: a proposal, and worth asking a model about
+
+
 @dataclass
 class Said:
     """One thing that someone said, and where it is in the text."""
@@ -280,6 +283,11 @@ def find(text: str) -> list[Find]:
     return read(text)[0]
 
 
+def doubtful(text: str, start_at: int = 0) -> list[Find]:
+    """Sentences that may settle something, but not clearly enough for plain rules. Only a model looks at them."""
+    return [f for f in _every(text, MAYBE) if f.score < ENOUGH and f.start >= start_at]
+
+
 def read(text: str, start_at: int = 0) -> tuple[list[Find], list[str]]:
     """What the text settles from start_at on. What is before that is only context. Also the quotes in the context that
     are no longer true, because people changed their mind after it."""
@@ -288,7 +296,7 @@ def read(text: str, start_at: int = 0) -> tuple[list[Find], list[str]]:
     return [f for f in last if f.start >= start_at], [f.quote for f in every if f.start < start_at and f not in last]
 
 
-def _every(text: str) -> list[Find]:
+def _every(text: str, least: float = ENOUGH) -> list[Find]:
     talk = said(text)
     chat = any(s.who for s in talk)
     found: list[Find] = []
@@ -312,7 +320,7 @@ def _every(text: str) -> list[Find]:
                     score += 0.35
             elif not chat and score > 0 and s.heading:
                 score += 0.1
-            if score < 0.95:
+            if score < least:
                 continue
             value, reason = _choice(part)
             if s.heading and not chat:

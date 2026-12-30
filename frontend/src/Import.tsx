@@ -85,6 +85,7 @@ function Review({ id, act, tick, reload, onBack }: { id: string; act: Act; tick:
           : job.state === 'review' ? finds.length ? `${waiting.length} of ${finds.length} proposals left to review.` : 'Atoll found nothing that sounds like a decision. It uses simple rules, so it can miss some. You can write a card yourself.'
             : job.state === 'done' ? `This review is finished. You kept ${job.kept}.` : ''}</p>
       {busy(job) && <progress value={job.read} max={job.parts || 1} aria-label="Parts read" />}
+      {job.used_model && <small>{job.used_model} helped to find doubtful ones. Every quote is checked against the text.</small>}
       <Problem>{job.problem}</Problem>
       <ul className="cards">{waiting.map(f => <Proposal key={f.id} find={f} job={id} act={act} onDone={() => { again(); void reload() }} />)}</ul>
       {skipped.length > 0 && <details><summary>Skipped ({skipped.length})</summary><ul className="plain">{skipped.map(f => (

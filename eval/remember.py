@@ -87,16 +87,18 @@ def judge(question: dict, answer: dict) -> str:
     return "unsure" if want & set(got) else "missed"
 
 
-def questions(engine, split: str, show=False) -> dict:
+def questions(engine, split: str, show=False, helper=None) -> dict:
     team, out = Team(engine, json.loads((DATA / "dev" / "history.json").read_text(encoding="utf-8"))), {}
     asked = rows(DATA / split / "questions.jsonl")
-    for who, work in (("atoll", team.ask), ("baseline", team.simple)):
+    if helper:
+        team.store.models = helper
+    for who, work in (("with_model" if helper else "atoll", team.ask), *([] if helper else [("baseline", team.simple)])):
         counts, start = dict.fromkeys(("right", "unsure", "part", "missed", "wrong"), 0), time.perf_counter()
         for q in asked:
             answer = work(q)
             verdict = judge(q, answer)
             counts[verdict] += 1
-            if show and who == "atoll" and verdict != "right":
+            if show and who != "baseline" and verdict != "right":
                 print(f"{verdict:7}{q['mode']:5}{q['question']}  [{q['asked_by']}, {q['asked_at']}]  want {q['answer']} got "
                       f"{[c['id'] for c in answer['cards']]} {answer['sure']} {answer['time'] or ''} {answer['names'] or ''}")
         out[who] = {"questions": len(asked), **counts, "ms_each": round((time.perf_counter() - start) * 1000 / len(asked), 1)}
@@ -123,7 +125,7 @@ def subjects(split: str, show=False) -> dict:
 SIMPLE = re.compile(r"(?i)\b(?:decided|let'?s go with|we(?:'| wi)ll (?:use|go)|final|agreed|confirmed)\b")
 
 
-def chats(split: str, show=False) -> dict:
+def chats(split: str, show=False, helper=None) -> dict:
     """A decision counts as found when a proposal quotes the sentence that settled it."""
     from atoll import clerk
     data, out = rows(DATA / split / "chats.jsonl"), {}
@@ -131,7 +133,17 @@ def chats(split: str, show=False) -> dict:
     def simple(text):
         return [line for line in text.splitlines() if SIMPLE.search(line)]
 
-    for who, work in (("atoll", lambda t: [f.quote for f in clerk.find(t)]), ("baseline", simple)):
+    def helped(text):
+        from atoll import models
+        more = []
+        for x in clerk.doubtful(text)[:20]:
+            said = models.settles(helper, text[max(0, x.start - 600):x.start], x.quote, text[x.start + len(x.quote):][:300], 60)
+            if said and said[1] and said[2] >= models.SURE:
+                more.append(x.quote)
+        return [f.quote for f in clerk.find(text)] + more
+
+    ways = [("with_model", helped)] if helper else [("atoll", lambda t: [f.quote for f in clerk.find(t)]), ("baseline", simple)]
+    for who, work in ways:
         found = proposals = right = 0
         for chat in data:
             quotes = work(chat["text"])
@@ -140,7 +152,7 @@ def chats(split: str, show=False) -> dict:
             hits = {q for q in quotes if any(q in w or w in q for w in want)}
             got = [w for w in want if any(q in w or w in q for q in quotes)]
             found, proposals, right = found + len(got), proposals + len(quotes), right + len(hits)
-            if show and who == "atoll":
+            if show and who != "baseline":
                 for w in want:
                     if w not in got:
                         print("MISSED ", chat["id"], w)
@@ -152,9 +164,22 @@ def chats(split: str, show=False) -> dict:
     return out
 
 
-if __name__ == "__main__":
+def new_engine():
     from atoll import db
+    return db.connect(f"sqlite:///{(ROOT / '.cache' / 'try' / ('q' + secrets.token_hex(4) + '.db')).as_posix()}")
+
+
+if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    print(json.dumps(questions(db.connect(f"sqlite:///{ROOT / '.cache' / 'try' / ('q' + secrets.token_hex(4) + '.db')}"), "dev", True)))
-    print(json.dumps(subjects("dev", True)))
-    print(json.dumps(chats("dev", True)))
+    helper = None
+    if "--laya" in sys.argv:  # with the Python in ATOLL_LAYA_PYTHON
+        import os
+        from atoll.models import Laya, Models
+        helper = Models([lambda: Laya(os.environ["ATOLL_LAYA_PYTHON"])], 60)
+        helper.ask({"text": "ok"}, {"d": {"type": "choice", "instructions": "Pick a", "criteria": {"a": "a", "b": "b"}}}, 300)
+    print(json.dumps(questions(new_engine(), "dev", True, helper)))
+    print(json.dumps(chats("dev", True, helper)))
+    if helper:
+        helper.close()
+    else:
+        print(json.dumps(subjects("dev", True)))

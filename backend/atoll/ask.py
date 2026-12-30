@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_, select
 
-from . import access, db, record, when
+from . import access, db, models, record, when
 from .access import Viewer
 from .joins import Joined
 from .matcher import GENERIC, close, ideas
@@ -205,7 +205,15 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
             found = sorted((r for r in rows if r.in_force), key=lambda r: -(r.agreed_at or 0))[:20]
             sure = "recorded" if found else "nothing"
         cards = record.show(c, viewer, found)
-    return {"sure": sure, "say": _say(sure, cards, span, topic.words, where), "cards": cards,
+    helped = ""
+    if sure == "unsure" and models.of(store):
+        for card in cards:
+            note = f"{card['subject']}: {card['value']}. {card['text']} {card['reason']}"
+            said = models.answers(models.of(store), question, note, 2)
+            if said and said[1] and said[2] >= models.SURE:
+                helped, sure, cards = said[0], "recorded", [card]
+                break
+    return {"helped": helped, "sure": sure, "say": _say(sure, cards, span, topic.words, where), "cards": cards,
             "time": span.label if span else None, "names": [p.name for p in named]}
 
 

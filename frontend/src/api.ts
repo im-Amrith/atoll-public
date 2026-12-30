@@ -95,7 +95,7 @@ export const upload = <T,>(path: string, file: File) => read<T>(() => fetch(path
 }))
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || ''
 
-export type Answer = { sure: 'recorded' | 'unsure' | 'nothing'; say: string; cards: Card[]; time: string | null; names: string[] }
+export type Answer = { sure: 'recorded' | 'unsure' | 'nothing'; say: string; cards: Card[]; time: string | null; names: string[]; helped: string }
 type End = { id: string; subject: string; value: string; owner: string; shared: boolean; in_force: boolean; status: string }
 export type Subjects = {
   suggested: { a: End; b: End }[]
@@ -105,7 +105,7 @@ export type Week = { from: number; to: number; back: number; decided: Card[]; ch
 export type Leaving = { person: { id: string; name: string }; total: number; cards: { card: Card; missing: string[] }[] }
 export type Import = {
   id: string; kind: string; name: string; state: 'cleaning' | 'reading' | 'review' | 'done' | 'stopped' | 'failed'; parts: number; read: number
-  problem: string; waiting: number; kept: number; keep_text: boolean; created_at: number; delete_at: number | null; finished_at: number | null
+  problem: string; waiting: number; kept: number; used_model: string; keep_text: boolean; created_at: number; delete_at: number | null; finished_at: number | null
 }
 export type Find = {
   id: string; type: string; subject: string; value: string; text: string; reason: string; proof: string; source: string

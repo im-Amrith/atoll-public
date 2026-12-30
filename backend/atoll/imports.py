@@ -21,7 +21,7 @@ from datetime import datetime
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import and_, delete, func, insert, or_, select, update
 
-from . import access, clerk, db, record, when
+from . import access, clerk, db, models, record, when
 from .access import Refused, Viewer
 from .record import Store, change, keyed, new_id
 from .redact import MARK, hide, redact
@@ -373,7 +373,16 @@ def read_part(store: Store, job_id: str, number: int) -> None:
         return
     part, before = near[number], near.get(number - 1)
     context = before.text if before and before.source == part.source else ""
-    found, taken_back = clerk.read(context + part.text, len(context))
+    whole = context + part.text
+    found, taken_back = clerk.read(whole, len(context))
+    helped = ""
+    for x in clerk.doubtful(whole, len(context))[:20] if models.of(store) else []:
+        said = models.settles(models.of(store), whole[max(0, x.start - 600):x.start], x.quote, whole[x.start + len(x.quote):][:300], 30)
+        if said is None:
+            break  # none works now. The plain rules are enough to go on
+        helped = said[0]
+        if said[1] and said[2] >= models.SURE:
+            found.append(x)
     with db.writing(store.engine) as c:
         if _state(c, job_id) != "reading":
             return
@@ -388,6 +397,8 @@ def read_part(store: Store, job_id: str, number: int) -> None:
                 subject=x.subject[:80], value=x.value[:120], text=x.quote, reason=x.reason[:500], proof=x.quote, source=part.source,
                 said_by=x.who[:120], said_at=x.at[:20], state="waiting"))
         c.execute(update(db.import_part).where(p.id == part.id).values(read_at=store.clock()))
+        if helped:
+            c.execute(update(db.import_job).where(db.import_job.c.id == job_id).values(used_model=helped))
     _tell(store, job)
 
 

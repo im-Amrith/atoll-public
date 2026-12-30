@@ -173,6 +173,8 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
             await sweeping
         if reader := getattr(app.state.store, "reader", None):
             await run_in_threadpool(reader.stop)
+        if used := getattr(app.state.store, "models", None):
+            await run_in_threadpool(used.close)
         if opening:
             opening.cancel()
             with suppress(asyncio.CancelledError):
