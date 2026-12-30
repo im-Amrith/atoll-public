@@ -35,7 +35,7 @@ Then tell Claude the site's address, and nothing else. Claude runs the checks be
 | Render memory and CPU | 512 MB, 0.1 CPU | Measured in `eval/results.json` under `small_server` |
 | Render hours | 750 a month for the whole account | One service awake all month uses 744. A second one would stop both before the month ends |
 | Render sleep | After 15 minutes without a visitor | The next visit waits about a minute |
-| Render traffic | 5 GB a month | A first visit with the island loads about 3 MB, later ones much less. That is roughly 1,500 first visits |
+| Render traffic | 5 GB a month | Measured on 31 December: a first visit with the island loads 1.8 MB, later ones much less. That is roughly 2,500 first visits |
 | Render builds | 500 minutes a month | Then new versions wait until the next month. The site stays online |
 | Render files | Lost on every restart | Atoll refuses to start there without Postgres |
 | Neon computing | 100 hours a month at full size, 400 at the smallest | It rests after 5 quiet minutes. The health check and an idle open page never wake it |
