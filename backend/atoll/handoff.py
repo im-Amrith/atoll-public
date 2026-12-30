@@ -10,28 +10,29 @@ from sqlalchemy import delete, func, insert, or_, select, update
 
 from . import access, db, helper, hosted, pack
 from .access import Refused, Viewer, digest
+from .joins import Joined
 from .record import Store, change, new_id, once, show, tidy
 
 DAY = 86_400_000
 ROUNDS = 3
 
 
-def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list[str], key: str) -> dict:
+def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list[str], key: str, open_: list[tuple[str, str]] = ()) -> dict:
     """The code is shown once. Only its hash is saved."""
     from .keys import _new
     goal, next_step, code = tidy("goal", goal, 300), tidy("next step", next_step, 300), _new("m")
     if not goal or not next_step:
         raise Refused(422, "empty", "Write the goal and the next step first.")
     ids = list(dict.fromkeys(card_ids))
-    if not ids:
+    if not ids and not open_:
         raise Refused(422, "empty", "Choose at least one card.")
     with change(store, viewer.team_id, viewer) as w:
-        for card_id in ids:
+        for card_id in dict.fromkeys([*ids, *(i for pair in open_ for i in pair)]):
             access.find_card(w.c, viewer, card_id)
         made = new_id()
         once(w, viewer.person_id, key, "handoff", made)
         w.c.execute(insert(db.handoff).values(team_id=viewer.team_id, id=made, owner_id=viewer.person_id, code_hash=digest(code), goal=goal,
-                                              next_step=next_step, cards=json.dumps(ids), state="open", round=1, questions=0, created_at=w.now))
+                                              next_step=next_step, cards=json.dumps({"cards": ids, "open": [list(x) for x in open_]}), state="open", round=1, questions=0, created_at=w.now))
         w.event("handoff_made", viewer.actor, only_for=viewer.person_id)
     return {"id": made, "code": code}
 
@@ -48,15 +49,24 @@ def _mine(c, viewer: Viewer, handoff_id: str):
 
 def _pack(c, viewer: Viewer, row) -> pack.Pack:
     """From the cards as they are now, so that a change in the middle is not missed."""
-    k, ids = db.card.c, json.loads(row.cards)
-    rows = {r.id: r for r in c.execute(access.cards(viewer, k.id.in_(ids), k.status != "deleted"))}
+    k, kept = db.card.c, json.loads(row.cards)
+    ids, pairs = list(kept.get("cards", [])), kept.get("open", [])
+    rows = {r.id: r for r in c.execute(access.cards(viewer, k.id.in_({*ids, *(i for x in pairs for i in x)}), k.status != "deleted"))}
+    still_open = []
+    for a, b in pairs:
+        force = [i for i in (a, b) if i in rows and rows[i].in_force]
+        if a in rows and b in rows and not force:
+            still_open.append((rows[a], rows[b]))
+        else:  # the team decided it meanwhile, or one of the two is gone
+            ids += force or [i for i in (a, b) if i in rows]
+    ids = list(dict.fromkeys(ids))
     instead = {}
-    for card in show(c, viewer, list(rows.values())):
+    for card in show(c, viewer, [rows[i] for i in ids if i in rows]):
         force = next((x["other"]["id"] for x in card["clashes"] if x["other"]["in_force"]), None)
         if force and not card["in_force"]:
             instead[card["id"]] = force
     force = {r.id: r for r in c.execute(access.cards(viewer, k.id.in_(instead.values())))} if instead else {}
-    return pack.build(row.goal, row.next_step, [rows[i] for i in ids if i in rows], {a: force[b] for a, b in instead.items() if b in force})
+    return pack.build(row.goal, row.next_step, [rows[i] for i in ids if i in rows], {a: force[b] for a, b in instead.items() if b in force}, still_open)
 
 
 def _right(c, handoff_id: str) -> dict[str, int]:
@@ -142,12 +152,24 @@ def listed(store: Store, viewer: Viewer) -> list[dict]:
     return out
 
 
+def side_by_side(store: Store, viewer: Viewer, first: list[str], second: list[str]) -> list[dict]:
+    """Two sets of cards that this person can see. It only shows. Nothing is saved, and no card changes."""
+    with db.reading(store.engine) as c:
+        joined, rows = Joined(c, viewer.team_id), {}
+        for card_id in dict.fromkeys([*first, *second]):
+            rows[card_id] = access.find_card(c, viewer, card_id)
+        same = lambda a, b: bool(a.subject_key) and b.subject_key in joined.group(viewer.person_id, a.subject_key)
+        short = lambda r: r and {"id": r.id, "subject": r.subject, "value": r.value, "text": r.text, "in_force": r.in_force}
+        return [{"kind": kind, "first": short(a), "second": short(b)} for kind, a, b in
+                pack.merge([rows[i] for i in dict.fromkeys(first)], [rows[i] for i in dict.fromkeys(second)], same)]
+
+
 def end(store: Store, viewer: Viewer, handoff_id: str) -> None:
     """Its words go now."""
     with change(store, viewer.team_id, viewer) as w:
         row = _mine(w.c, viewer, handoff_id)
         if row.state != "ended":
-            w.c.execute(update(db.handoff).where(db.handoff.c.id == row.id).values(state="ended", goal="", next_step="", cards="[]"))
+            w.c.execute(update(db.handoff).where(db.handoff.c.id == row.id).values(state="ended", goal="", next_step="", cards="{}"))
             w.event("handoff_ended", viewer.actor, only_for=viewer.person_id)
 
 

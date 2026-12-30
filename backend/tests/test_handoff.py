@@ -136,3 +136,42 @@ def test_deleting_the_team_deletes_it(moved):
     moved.asha.ok("/api/team/delete", {"name": "Coconut"})
     with moved.engine.connect() as c:
         assert not c.execute(db.handoff.select()).all()
+
+
+def side(person, first, second):
+    pairs = person.ok("/api/handoffs/compare", {"first": [c["id"] for c in first], "second": [c["id"] for c in second]})["pairs"]
+    return {(x["kind"], (x["first"] or {}).get("value"), (x["second"] or {}).get("value")) for x in pairs}
+
+
+def test_two_chats_side_by_side(team):
+    a, card = team.asha, lambda s, v: team.asha.card(s, v, shared=False)
+    first = [card("Database", "Postgres"), card("Refund time", "14 days"), card("Main font", "Inter")]
+    second = [card("our database", "PostgreSQL"), card("Refund time", "30 days"), card("Office lunch", "Rice")]
+    before = a.state()["cards"]
+    assert side(a, first, second) == {("both", "Postgres", "PostgreSQL"), ("disagree", "14 days", "30 days"), ("first", "Inter", None), ("second", None, "Rice")}
+    assert a.state()["cards"] == before
+
+
+def test_what_is_left_open_never_looks_decided(team):
+    x, y = (team.asha.card("Refund time", v, shared=False) for v in ("14 days", "30 days"))
+    made = team.asha.ok("/api/handoffs", {"goal": "g", "next_step": "n", "cards": [], "open": [[x["id"], y["id"]]]})
+    said = start(team.asha.agent(), made["code"])
+    line = next(w for w in said["pack"].splitlines() if "14 days" in w)
+    assert line.startswith("- Still open") and "30 days" in line and not [q for q in said["questions"] if "Refund" in q["question"]]
+    assert {c["status"] for c in team.asha.state()["cards"]} == {"proposed"}
+
+
+def test_the_team_can_decide_it_meanwhile(team):
+    x, y = team.asha.card("Refund time", "14 days"), team.asha.card("Refund time", "30 days")
+    made = team.asha.ok("/api/handoffs", {"goal": "g", "next_step": "n", "cards": [], "open": [[x["id"], y["id"]]]})
+    assert team.ravi.agree(team.ravi.see(y["id"]).json()["card"]).status_code == 200
+    said = start(team.asha.agent(), made["code"])
+    assert "Still open" not in said["pack"] and "30 days (agreed by the team)" in said["pack"]
+
+
+def test_merging_shows_nothing_that_the_person_may_not_see(team):
+    mine, secret = team.asha.card("Database", "Postgres"), team.ravi.card("Salary", "SECRETVALUE", shared=False)
+    for path, body in (("/api/handoffs/compare", {"first": [mine["id"]], "second": [secret["id"]]}),
+                       ("/api/handoffs", {"goal": "g", "next_step": "n", "cards": [], "open": [[mine["id"], secret["id"]]]})):
+        reply = team.asha.post(path, body)
+        assert reply.status_code == 404 and "SECRETVALUE" not in reply.text

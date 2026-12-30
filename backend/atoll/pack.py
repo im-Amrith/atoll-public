@@ -6,7 +6,7 @@ An answer counts only when it is clearly right. "unclear" is for a model or a pe
 import re
 from dataclasses import dataclass, field
 
-from .clash import MONTH, _inside, amounts, content
+from .clash import MONTH, _inside, amounts, compare, content, near
 from .subjects import _words, value_key
 
 MOST_CARDS, MOST_QUESTIONS, PASS = 30, 10, 0.8
@@ -24,6 +24,7 @@ class Pack:
     cards: list  # what holds now
     old: list[tuple] = field(default_factory=list)  # (the chat's card, the team's decision in its place)
     left_out: int = 0
+    open: list[tuple] = field(default_factory=list)  # two chats say different things, and the person has not chosen
 
 
 @dataclass
@@ -33,12 +34,40 @@ class Asked:
     answer: str
 
 
-def build(goal: str, next_step: str, cards: list, replaced: dict) -> Pack:
+def build(goal: str, next_step: str, cards: list, replaced: dict, open_: list[tuple] = ()) -> Pack:
     """replaced: the chat's card ID and the team's decision in force that says something else."""
     old = [(c, replaced[c.id]) for c in cards if c.id in replaced]
     now = {c.id: c for c in [replaced.get(c.id, c) for c in cards]}
     ranked = sorted(now.values(), key=lambda c: (not c.in_force, c.type not in ("decision", "limit"), -(c.changed_at or 0), c.id))
-    return Pack(goal, next_step, ranked[:MOST_CARDS], old, max(0, len(ranked) - MOST_CARDS))
+    return Pack(goal, next_step, ranked[:MOST_CARDS], old, max(0, len(ranked) - MOST_CARDS), list(open_)[:MOST_CARDS])
+
+
+def merge(first: list, second: list, same) -> list[tuple]:
+    """Lays two chats side by side: ("both" | "disagree" | "first" | "second", card or None, card or None).
+    same(a, b): one subject, by name or because the person joined them. Doubt is shown as a disagreement, for the person."""
+    left, right, out = {c.id: c for c in first}, {c.id: c for c in second}, []
+
+    def pair(kind: str, a, b) -> None:
+        out.append((kind, a, b))
+        left.pop(a.id, None), right.pop(b.id, None)
+    for i in [i for i in left if i in right]:
+        pair("both", left[i], right[i])
+    for by_subject in (True, False):  # a card with the same subject comes before one that is only close
+        for a in list(left.values()):
+            for b in list(right.values()):
+                if same(a, b) != by_subject:
+                    continue
+                equal = value_key(a.value or a.text) == value_key(b.value or b.text)
+                if equal and (by_subject or near(a, b)):
+                    pair("both", a, b)
+                elif compare(a, b, by_subject):
+                    pair("disagree", a, b)
+                elif by_subject and a.type == b.type:
+                    pair("both", a, b) if a.value and b.value and mark(a.value, b.value) == "right" else pair("disagree", a, b)
+                else:
+                    continue
+                break
+    return out + [("first", c, None) for c in left.values()] + [("second", None, c) for c in right.values()]
 
 
 def _line(text: str) -> str:
@@ -52,6 +81,8 @@ def words(pack: Pack) -> str:
         return f"- {_line(c.subject)}: {_line(c.value or c.text)} ({state})" + (f" {_line(c.text)}" if c.value and c.text else "") + (f" Why: {_line(c.reason)}" if c.reason else "")
     out = ["# Starter pack", NOTE, "", "# Goal", "Goal: " + _line(pack.goal), "", "# Decisions and rules", *map(one, pack.cards)]
     out += [f"- Out of date: {_line(a.subject)} was {_line(a.value or a.text)} in the chat. The team decided {_line(b.value or b.text)}." for a, b in pack.old]
+    out += [f"- Still open: {_line(a.subject)} is {_line(a.value or a.text)} in one chat and {_line(b.value or b.text)} in the other. Ask your person. Do not choose."
+            for a, b in pack.open]
     if pack.left_out:
         out.append(f"- {pack.left_out} more are not in this pack. Ask Atoll for them.")
     return "\n".join([*out, "", "# Next step", "Next: " + _line(pack.next_step)])

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { get, type Card } from './api'
 import { message } from './Ask'
 import { Copy, Field, Form, NoPasswords, Problem } from './ui'
@@ -9,6 +9,9 @@ type Moved = {
   questions: number; scores: number[]; missing: { id: string; question: string }[]
 }
 
+type Brief = { id: string; subject: string; value: string; text: string; in_force: boolean }
+type Pair = { kind: 'both' | 'disagree' | 'first' | 'second'; first: Brief | null; second: Brief | null }
+
 /** Moving a chat: choose what goes, hand it over, and watch how much of it arrived. */
 export function Move({ act, tick, cards, me }: { act: Act; tick: number; cards: Card[]; me: string }) {
   const [moves, setMoves] = useState<Moved[] | null>(null)
@@ -17,6 +20,7 @@ export function Move({ act, tick, cards, me }: { act: Act; tick: number; cards: 
   const [next, setNext] = useState('')
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [code, setCode] = useState('')
+  const [open, setOpen] = useState<[Brief, Brief][]>([])
   const load = () => get<{ handoffs: Moved[] }>('/api/handoffs').then(x => { setMoves(x.handoffs); setProblem('') }, e => setProblem(message(e)))
   useEffect(() => { void load() }, [tick])
   const live = cards.filter(c => ['proposed', 'agreed', 'disputed'].includes(c.status))
@@ -37,25 +41,87 @@ export function Move({ act, tick, cards, me }: { act: Act; tick: number; cards: 
         </div>}
         {!code && (live.length === 0 ? <p className="empty">There are no cards yet. Import the old chat first.</p>
           : <Form button={picked.length ? `Make a starter pack from ${picked.length} ${picked.length === 1 ? 'card' : 'cards'}` : 'Make the starter pack'} onSend={async () => {
-            const made = await act<{ code: string }>('/api/handoffs', { goal, next_step: next, cards: picked.map(c => c.id) })
-            setCode(made.code); setGoal(''); setNext(''); setChosen(new Set()); await load()
+            const made = await act<{ code: string }>('/api/handoffs', { goal, next_step: next, cards: picked.map(c => c.id), open: open.map(([a, b]) => [a.id, b.id]) })
+            setCode(made.code); setGoal(''); setNext(''); setChosen(new Set()); setOpen([]); await load()
           }}>
             <Field label="What is the goal?" value={goal} onChange={setGoal} max={300} required />
             <Field label="What should happen next?" value={next} onChange={setNext} max={300} required />
             <NoPasswords />
             <fieldset className="choose"><legend>Which cards go along?</legend>
               <button type="button" className="second" onClick={() => setChosen(new Set(live.filter(c => c.owner === me).map(c => c.id)))}>Choose all of mine</button>
+              {open.map(([a, b]) => <p key={a.id + b.id}><b>? {a.subject}</b>: {a.value || a.text} or {b.value || b.text} <small>goes along as still open</small>{' '}
+                <button type="button" className="link" onClick={() => setOpen(open.filter(x => x[0].id !== a.id || x[1].id !== b.id))}>Leave out</button></p>)}
               {live.map(c => <label key={c.id} className="check"><input type="checkbox" checked={chosen.has(c.id)} onChange={e => pick(c.id, e.target.checked)} />
                 <span><b>{c.subject}</b>{c.value && `: ${c.value}`} <small>{c.shared ? c.in_force ? 'agreed' : 'shared' : 'only you'}</small></span></label>)}
             </fieldset>
           </Form>)}
         <Problem>{problem}</Problem>
       </section>
+      {live.length > 1 && <Merge act={act} cards={live} onUse={(ids, pairs) => {
+        setChosen(new Set(ids)); setOpen(pairs); setCode(''); document.getElementById('h-move')?.scrollIntoView()
+      }} />}
       {moves && moves.length > 0 && <section aria-labelledby="h-moves">
         <h2 id="h-moves">Your moves <span className="count">{moves.length}</span></h2>
         {moves.map(m => <One key={m.id} move={m} act={act} load={load} />)}
       </section>}
     </>
+  )
+}
+
+const GROUPS: [Pair['kind'], string][] = [['disagree', 'They disagree'], ['both', 'In both'], ['first', 'Only in the first'], ['second', 'Only in the second']]
+const said = (c: Brief) => c.value || c.text
+
+/** Two chats side by side. A disagreement stays open unless the person picks. Nothing here changes a card. */
+function Merge({ act, cards, onUse }: { act: Act; cards: Card[]; onUse: (ids: string[], open: [Brief, Brief][]) => void }) {
+  const id = useId()
+  const [sides, setSides] = useState<[Set<string>, Set<string>]>([new Set(), new Set()])
+  const [pairs, setPairs] = useState<Pair[] | null>(null)
+  const [picks, setPicks] = useState<Record<number, 'first' | 'second'>>({})
+  const sources = [...new Set(cards.map(c => c.source).filter(Boolean))]
+  const change = (side: 0 | 1, now: Set<string>) => { setSides(side ? [sides[0], now] : [now, sides[1]]); setPairs(null); setPicks({}) }
+  const use = () => {
+    const ids: string[] = [], open: [Brief, Brief][] = []
+    pairs!.forEach((p, i) => {
+      if (p.kind !== 'disagree') ids.push((p.first?.in_force ? p.first : p.second?.in_force ? p.second : p.first ?? p.second)!.id)
+      else if (picks[i]) ids.push(p[picks[i]]!.id)
+      else open.push([p.first!, p.second!])
+    })
+    onUse([...new Set(ids)], open)
+  }
+  return (
+    <section aria-labelledby="h-merge">
+      <h2 id="h-merge">Merge two chats</h2>
+      <p>Lay the cards of two chats side by side, then make one starter pack from both. No card is changed, and only the team can agree a decision.</p>
+      <Form button="Compare them" onSend={async () => {
+        setPicks({}); setPairs((await act<{ pairs: Pair[] }>('/api/handoffs/compare', { first: [...sides[0]], second: [...sides[1]] })).pairs)
+      }}>
+        {([0, 1] as const).map(side => <details key={side}>
+          <summary>{side ? 'Second' : 'First'} chat, {sides[side].size} {sides[side].size === 1 ? 'card' : 'cards'}</summary>
+          <fieldset className="choose"><legend>Cards of the {side ? 'second' : 'first'} chat</legend>
+            {sources.length > 0 && <div className="field"><label htmlFor={id + side}>Choose every card from</label>
+              <select id={id + side} value="" onChange={e => change(side, new Set(cards.filter(c => c.source === e.target.value).map(c => c.id)))}>
+                <option value="" disabled>Choose a source</option>{sources.map(s => <option key={s}>{s}</option>)}</select></div>}
+            {cards.map(c => <label key={c.id} className="check"><input type="checkbox" checked={sides[side].has(c.id)} onChange={e => {
+              const now = new Set(sides[side]); if (e.target.checked) now.add(c.id); else now.delete(c.id); change(side, now)
+            }} /><span><b>{c.subject}</b>{c.value && `: ${c.value}`}</span></label>)}
+          </fieldset>
+        </details>)}
+      </Form>
+      {pairs && <div role="group" aria-label="The two chats side by side">
+        {GROUPS.map(([kind, title]) => {
+          const some = pairs.map((p, i) => [p, i] as const).filter(([p]) => p.kind === kind)
+          return some.length > 0 && <div key={kind}><h3>{title} <span className="count">{some.length}</span></h3>
+            <ul className="plain">{some.map(([p, i]) => <li key={i}>{kind === 'disagree'
+              ? <fieldset className="choose"><legend><b>{p.first!.subject}</b></legend>
+                {([['first', `First: ${said(p.first!)}`], ['second', `Second: ${said(p.second!)}`], [undefined, 'Leave it open']] as const).map(([value, label]) =>
+                  <label key={label} className="check"><input type="radio" name={`${id}p${i}`} checked={picks[i] === value} onChange={() => {
+                    const now = { ...picks }; if (value) now[i] = value; else delete now[i]; setPicks(now)
+                  }} /><span>{label}{value && p[value]!.in_force && ' (agreed by the team)'}</span></label>)}</fieldset>
+              : <><b>{(p.first ?? p.second)!.subject}</b>: {said((p.first ?? p.second)!)}</>}</li>)}</ul></div>
+        })}
+        <button type="button" onClick={use}>Use these for a starter pack</button>
+      </div>}
+    </section>
   )
 }
 

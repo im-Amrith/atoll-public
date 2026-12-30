@@ -573,6 +573,12 @@ class Move(BaseModel):
     goal: Text
     next_step: Text
     cards: Annotated[list[Id], Field(max_length=200)]
+    open: Annotated[list[tuple[Id, Id]], Field(max_length=50)] = []
+
+
+class Sides(BaseModel):
+    first: Annotated[list[Id], Field(min_length=1, max_length=100)]
+    second: Annotated[list[Id], Field(min_length=1, max_length=100)]
 
 
 class Answers(BaseModel):
@@ -587,7 +593,13 @@ def handoffs(person: PersonIn, store: StoreIn) -> dict:
 
 @router.post("/handoffs")
 def make_handoff(person: PersonIn, body: Move, store: StoreIn, key: Key) -> dict:
-    return handoff.make(store, person.viewer, body.goal, body.next_step, body.cards, key)
+    return handoff.make(store, person.viewer, body.goal, body.next_step, body.cards, key, body.open)
+
+
+@router.post("/handoffs/compare")
+def compare_chats(person: PersonIn, body: Sides, store: StoreIn) -> dict:
+    """A POST only because the list can be long. It changes nothing."""
+    return {"pairs": handoff.side_by_side(store, person.viewer, body.first, body.second)}
 
 
 @router.post("/handoffs/{handoff_id}/answer")
