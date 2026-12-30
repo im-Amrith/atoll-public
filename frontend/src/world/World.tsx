@@ -20,7 +20,8 @@ export class Safe extends Component<{ onList: () => void; children: ReactNode },
 }
 
 /** The island with the team's real state. It only draws what the server gave this viewer. */
-export default function World({ state, onAct, onReplace, onPlan, onConnect, onList, onImport, onMove, onTalk, post: mail }: {
+export default function World({ state, onAct, onReplace, onPlan, onConnect, onList, onImport, onMove, onTalk, post: mail, replay }: {
+  replay: number
   post: Post | null; onTalk: (id: string) => void
   onImport: (id: string) => void; onMove: (id: string) => void
   state: State; onAct: (action: Action, card: Card) => void; onReplace: (card: Card) => void; onPlan: () => void; onConnect: () => void; onList: () => void
@@ -52,6 +53,7 @@ export default function World({ state, onAct, onReplace, onPlan, onConnect, onLi
       set(past.from, 0); setFilm({ past, beats: all, week }); setPlaying(false); setJump(n => n + 1); setWait('')
     } catch (e) { setWait(`✕ The replay could not be loaded. ${e instanceof Error ? e.message : ''}`) }
   }
+  useEffect(() => { if (replay) void open(false) }, [replay])
   const move = (at: number) => { set(at, playing ? speed : 0); setJump(n => n + 1) }
   const play = () => { if (!film) return; const at = time.now(), from = at >= film.past.to ? film.past.from : at; if (from !== at) setJump(n => n + 1); set(from, playing ? 0 : speed); setPlaying(!playing) }
   const live_ = () => { setFilm(null); setPlaying(false); setJump(n => n + 1) }

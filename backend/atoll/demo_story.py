@@ -177,7 +177,7 @@ def tell(store, then: Then) -> str:
     s.says("Ravi", "double", "fact", "Double bookings", "Three in November", "Three rooms were booked twice in November, because two requests came at the same moment.")
     then.ago(hours=2)
     s.says("Asha’s Claude", "postgres", "decision", "Database", "Postgres", "We keep all bookings in Postgres.",
-           "It can lock a room while somebody books it, so no room is booked twice.", "Ravi: Mongo let two people book the same room again.", on=["double"], replaces="mongo")
+           "It can lock a room while somebody books it, so no room is booked twice.", "Ravi: Mongo let two people book the same room again.", on=["double"])
     then.ago(hours=1)
     s.works("Asha’s Claude", "Import the old bookings", on=["mongo", "shape"])
 

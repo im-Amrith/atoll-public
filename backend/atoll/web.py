@@ -238,7 +238,10 @@ def demo_take(handoff_id: str, person: PersonIn, store: StoreIn) -> dict:
 
 @router.post("/signout")
 def sign_out(person: PersonIn, response: Response, store: StoreIn) -> dict:
-    keys.sign_out(store, person.token)
+    if person.demo:
+        keys.wipe(store, person.viewer.team_id)  # nobody can come back to it, and somebody else may need the place
+    else:
+        keys.sign_out(store, person.token)
     response.delete_cookie(COOKIE, path="/")
     return {}
 

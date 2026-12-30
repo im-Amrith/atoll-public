@@ -174,3 +174,23 @@ pre { width: 100%; max-height: 14rem; margin: 0; padding: 0.7rem 0.8rem; overflo
 .reopened { background: #fff4d6; border: 1px solid #f3cf6b; border-radius: 12px; padding: 12px 16px; margin: 0 0 16px }
 .reopened h3, .reopened p { margin: 0 0 8px }
 .reopened .act { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 }
+/* The first page, and the demo */
+.door.first { max-width: 46rem; padding-top: 5vh; }
+.door.first > form { padding: 1.1rem 1.25rem; max-width: 24rem; }
+.door.first > form h2 { font-size: 1.05rem; }
+.lead { font-size: 1.35rem; line-height: 1.35; }
+.try { display: grid; gap: 0.7rem; justify-items: start; }
+.try .big { min-height: 3.6rem; padding: 0.7rem 2rem; font-size: 1.3rem; }
+.try img { width: 100%; height: auto; border-radius: 1rem; background: #bfe6f2; }
+.notice { padding: 0.6rem 0.9rem; border-radius: 0.7rem; background: var(--sun-pale); border: 1.5px solid var(--sun); }
+.demo { grid-column: 1 / -1; display: grid; gap: 0.5rem; }
+.demo .real { font-size: 0.9rem; }
+.demo .link { min-height: 0; padding: 0 0.3rem; margin: 0; }
+.guide { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; align-items: center; padding: 0.7rem 1rem; border-radius: 0.9rem; background: var(--sun-pale); border: 1.5px solid var(--sun); }
+.guide p { flex: 1 1 26rem; outline: none; }
+@media (max-width: 60rem) { .guide p { flex-basis: 100%; } .board.wide:has(.demo) { height: auto; min-height: 100dvh; } .board.wide:has(.demo) > main.world { flex: none; height: 32rem; } }
+/* The list of what a change touches can be long. The button stays in sight. */
+dialog:has(.touched) > form { position: sticky; bottom: -1.4rem; margin: 0 -1.4rem -1.4rem; padding: 0.8rem 1.4rem 1.2rem; background: var(--paper); border-top: 1px solid var(--line); }
+@media (max-width: 60rem) { .board:has(.demo) > nav { flex-wrap: nowrap; overflow-x: auto; margin: 0 -1rem; padding: 0.25rem 1rem; } .board:has(.demo) > nav button { flex: none; } .demo .real { font-size: 0.82rem; line-height: 1.4; } }
+.try img { min-width: 0; max-width: 100%; }
+.door.first > * { min-width: 0; }

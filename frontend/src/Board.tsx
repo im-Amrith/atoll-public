@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { DemoBar, hadDemo } from './Demo'
 import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State, type ToMove } from './api'
 import { useFresh } from './Ask'
 import { Looks } from './Looks'
@@ -132,7 +133,8 @@ const first = (): View => {
 
 export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
   const [open, setOpen] = useState<Open | null>(null)
-  const [view, setView] = useState<View>(first)
+  const [view, setView] = useState<View>(state.demo ? 'island' : first)
+  const [replay, setReplay] = useState(0) // the guide asks the island to play the night
   const [fromIsland, setFromIsland] = useState(false)
   const [letters, lost] = useFresh<Post>('/api/messages', state.now), letterCount = drafts(letters).length + (letters?.reminders.length ?? 0)
   const [ship, setShip] = useState('') // the import or the move that was opened from the island
@@ -168,6 +170,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
         return answer
       } catch (error) {
         if (error instanceof Refused && error.status >= 400 && error.status < 500) unanswered.current.delete(what)
+        if (error instanceof Refused && error.status === 401) void reload() // the sign-in or the demo copy ended
         throw error
       }
     }
@@ -215,9 +218,10 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
         <div><h1>Atoll</h1><p>{state.team.name}</p></div>
         <div className="me">
           <span>{state.me.name}</span>
-          <button className="second" onClick={async () => { await post('/api/signout').catch(() => {}); void reload() }}>Sign out</button>
+          <button className="second" onClick={async () => { await post('/api/signout').then(() => hadDemo(false), () => {}); void reload() }}>{state.demo ? 'Leave the demo' : 'Sign out'}</button>
         </div>
       </header>
+      {state.demo && <DemoBar state={state} view={view} act={act} reload={reload} go={go} say={setNote} onAgree={card => setOpen({ kind: 'act', action: 'agree', card })} onReplay={() => { go('island'); setReplay(n => n + 1) }} />}
       {offline && <p className="problem wide" role="alert">✕ {offline} What you see may be old.</p>}
       <p className="note" role="status" tabIndex={-1} ref={noteAt}>{note}</p>
       {cutOff.length > 0 && <section className="reconnect" aria-labelledby="h-again">
@@ -235,7 +239,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       {!!state.reopened?.length && <Changed list={state.reopened} cards={cards} act={act} done={reload} say={setNote} onReplace={card => setOpen({ kind: 'write', replaces: card })} />}
       <nav aria-label="Pages">{VIEWS.map(([v, label]) => <button key={v} className={view === v ? '' : 'second'}
         aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}>{label}{v === 'talk' && letterCount > 0 && ` (${letterCount})`}</button>)}</nav>
-      {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
+      {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World replay={replay} state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
         onReplace={card => setOpen({ kind: 'write', replaces: card })} onPlan={() => { setFromIsland(true); setView('ripple') }} onConnect={() => setOpen({ kind: 'connect' })} onList={() => go('board')}
         onImport={id => { setShip(id); setView('import') }} onMove={id => { setShip(id); setView('move') }} post={letters} onTalk={id => { setShip(id); setView('talk') }} /></Suspense></main>}
       {view === 'pull' && <main><Pull act={act} tick={state.now} now={state.now} say={setNote} helper={!!state.helper?.on} /></main>}
@@ -243,9 +247,9 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
       {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} onTold={fromIsland ? () => { setView('island'); setFromIsland(false) } : undefined} /></main>}
       {view === 'import' && <main><Imports first={ship} act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
-      {view === 'move' && <main><Move first={ship} act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
+      {view === 'move' && <main><Move demo={!!state.demo} first={ship} act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
       <main hidden={view !== 'board'}>
-        <Ask list={list} tick={state.now} />
+        <Ask list={list} tick={state.now} offer={!!state.demo} />
         <section aria-labelledby="h-wait" className="wait">
           <h2 id="h-wait">Waiting for a person <span className="count">{waiting}</span></h2>
           {waiting === 0 && <p className="empty">Nothing is waiting. New proposals and disagreements show up here.</p>}
@@ -282,7 +286,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
           <ul className="plain">{state.agents.map(a => (
             <li key={a.id} className={`agent ${a.state}`}>
               <div className="row"><b>{a.name}</b><span className="tag"><span aria-hidden>{STATE[a.state][0]} </span>{STATE[a.state][1]}</span></div>
-              <small>{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
+              <small>{state.demo && <b>Simulated. </b>}{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
               {!a.mine && (a.task_state === 'blocked' || a.paused) && a.state !== 'stopped' && <button className="second" onClick={async () => { await act(`/api/agents/${a.id}/remind`).then(() => setNote(`${a.owner} sees your reminder in Atoll.`), e => setNote(e.message)); void reload() }}>Remind {a.owner}</button>}
               <Paused a={a} act={act} done={reload} say={setNote} />
               <Twice agent={a.id} state={state} act={act} done={reload} />

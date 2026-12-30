@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { get, post, Refused, zone, type Answer, type Card, type Leaving, type Subjects, type Week } from './api'
+import { QUESTIONS } from './questions'
 import { Problem } from './ui'
 
 type Act = <T>(path: string, body?: object) => Promise<T>
@@ -19,7 +20,7 @@ export function useFresh<T>(path: string, tick: number): [T | null, string] {
   return [found?.path === path ? found.data : null, problem]
 }
 
-export function Ask({ list, tick }: { list: List; tick: number }) {
+export function Ask({ list, tick, offer }: { list: List; tick: number; offer?: boolean }) {
   const [words, setWords] = useState('')
   const [asked, setAsked] = useState('')
   const [answer, setAnswer] = useState<Answer | null>(null)
@@ -41,13 +42,13 @@ export function Ask({ list, tick }: { list: List; tick: number }) {
   again.current = () => { if (asked) void ask(asked) }
   useEffect(() => again.current(), [tick]) // the cards in the answer may have changed
 
-  function send(e: FormEvent) {
-    e.preventDefault()
-    if (!words.trim()) return
+  function start(question: string) {
+    if (!question) return
     setAnswer(null)
-    setAsked(words.trim())
-    void ask(words.trim())
+    setAsked(question)
+    void ask(question)
   }
+  const send = (e: FormEvent) => { e.preventDefault(); start(words.trim()) }
   const clear = () => { turn.current++; setAsked(''); setAnswer(null); setWords(''); setProblem(''); setBusy(false) }
   return (
     <section className="ask" aria-labelledby="h-ask">
@@ -57,6 +58,8 @@ export function Ask({ list, tick }: { list: List; tick: number }) {
           placeholder="Why did we choose Postgres?" />
         <button disabled={busy && !answer}>{busy && !answer ? 'Looking…' : 'Ask'}</button>
       </form>
+      {offer && <div className="actions" role="group" aria-label="Questions to try">{QUESTIONS.map(([q]) =>
+        <button key={q} className="second" onClick={() => { setWords(q); start(q) }}>{q}</button>)}</div>}
       <Problem>{problem}</Problem>
       <div role="status">{answer && <>
         <p className={`answer ${answer.sure}`}><span className="tag"><span aria-hidden>{SURE[answer.sure][0]} </span>{SURE[answer.sure][1]}</span> {answer.say}</p>

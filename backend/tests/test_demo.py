@@ -408,6 +408,18 @@ def offered():
 def test_every_offered_question_works_without_the_model(stage, day):
     stage.clock.forward(days=day)
     asha = visitor(stage)
-    for question, right in offered():
-        said = asha.ok("/api/ask", {"question": question, "zone": "Asia/Kolkata"})
-        assert said["sure"] == "recorded" and right in [c["value"] for c in said["cards"]][:3], (question, said["say"])
+    for changed in (False, True):  # the guide offers them after the visitor changed the database
+        if changed:
+            asha.agree(find(asha, "Postgres"))
+            plan = asha.get("/api/ripples").json()["ripples"][0]
+            asha.ok(f"/api/ripples/{plan['id']}/tell", {"seen": plan["seen"], "include": []})
+            play(stage, asha)
+        for question, right in offered():
+            said = asha.ok("/api/ask", {"question": question, "zone": "Asia/Kolkata"})
+            assert said["sure"] == "recorded" and right in [c["value"] for c in said["cards"]][:3], (question, changed, said["say"])
+
+
+def test_leaving_deletes_the_copy(stage):
+    asha = visitor(stage)
+    asha.ok("/api/signout")
+    assert teams(stage) == [] and asha.get("/api/state").status_code == 401

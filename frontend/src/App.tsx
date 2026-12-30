@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { get, newKey, post, Refused, whenWaking, type State } from './api'
 import { Board } from './Board'
+import { hadDemo, TryDemo } from './Demo'
 import { Copy, Field, Form, Problem } from './ui'
 
 const inviteInAddress = () => new URLSearchParams(location.hash.slice(1)).get('invite') ?? ''
@@ -33,6 +34,7 @@ function Pages() {
       const next = await get<State>('/api/state')
       if (mine !== newest.current) return // a later request already answered
       setState(next)
+      hadDemo(!!next.demo)
       setView('in')
       setProblem('')
     } catch (error) {
@@ -69,6 +71,14 @@ function Pages() {
     return () => { live.close(); clearTimeout(wait); clearTimeout(again) }
   }, [view, reload])
 
+  // A demo copy ends by itself. Then the first page offers a new one.
+  const left = state?.demo ? state.demo.until - state.now : 0
+  useEffect(() => {
+    if (left <= 0) return
+    const end = window.setTimeout(() => void reload(), left + 1500)
+    return () => clearTimeout(end)
+  }, [left, reload])
+
   // An active AI turns to "asleep" by the clock alone, so look again. Otherwise stay quiet, so that a free server
   // and its database can rest.
   const active = view === 'in' && !!state?.agents.some(a => a.state === 'active')
@@ -94,7 +104,7 @@ function Pages() {
   }
   if (view === 'out' || !state) return <Door onKey={enter} onSignedIn={reload} />
   if (!state.me.has_pin) return <ChoosePin onDone={reload} />
-  return <Board state={state} reload={reload} offline={problem} />
+  return <Board key={state.team.id} state={state} reload={reload} offline={problem} />
 }
 
 function Door({ onKey, onSignedIn }: { onKey: (key: string) => void; onSignedIn: () => Promise<void> }) {
@@ -115,9 +125,10 @@ function Door({ onKey, onSignedIn }: { onKey: (key: string) => void; onSignedIn:
   }, [])
 
   return (
-    <main className="door">
+    <main className={invite ? 'door' : 'door first'}>
       <h1>Atoll</h1>
-      <p>Atoll remembers what your team decided and keeps every AI working from it.</p>
+      <p className="lead">Atoll remembers what your team decided and keeps every AI working from it.</p>
+      {!invite && <TryDemo onIn={onSignedIn} />}
       {invite ? (
         <Form button="Join the team" onSend={async () => onKey((await post<{ key: string }>('/api/join', { invite })).key)}>
           <h2>You are invited to a team</h2>
@@ -126,7 +137,7 @@ function Door({ onKey, onSignedIn }: { onKey: (key: string) => void; onSignedIn:
       ) : mode === 'signin' ? (
         <>
           <Form button="Sign in" onSend={async () => { await post('/api/signin', { key }); await onSignedIn() }}>
-            <h2>Sign in</h2>
+            <h2>Already in a team? Sign in</h2>
             <Field label="Personal key" hint="It starts with atl_p_" type="password" auto="current-password"
               value={key} onChange={setKey} required />
           </Form>

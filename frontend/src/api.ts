@@ -37,6 +37,8 @@ export type State = {
   agents: Agent[]; cards: Card[]; cards_total: number
   clashes: { card_id: string; other_id: string }[]; events: Happened[]; same_work?: SameWork[]; reopened?: Reopened[]
   helper: { company: string; on: boolean; private: boolean } | null
+  /** Only in a demo copy: when it ends, and how many calls of the hosted model it has left. */
+  demo?: { until: number; calls: number; left: number; day_over: boolean } | null
 }
 
 export class Refused extends Error {

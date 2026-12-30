@@ -60,7 +60,7 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
     <aside className="panel" aria-label={title}>
       <header><h2 tabIndex={-1} ref={top}>{title}</h2><button className="quiet" onClick={onClose} aria-label="Close and go back">✕</button></header>
       {being && <>
-        <p className="who">{being.kind === 'ai' ? `${being.owner}’s AI` : 'Teammate'}</p>
+        <p className="who">{being.kind === 'ai' ? `${state.demo ? 'Simulated. ' : ''}${being.owner}’s AI` : 'Teammate'}</p>
         <p className={`now ${being.pose}`}><b>{being.word}</b><small>{being.since ? `Since ${clock(being.since)} (${when(being.since, now)})` : ''}{on_the_way ? ' · on the way' : ''}</small></p>
         {agent && being.pose === 'work' && !being.busy && <p className="who">Quiet at the moment. {agent.activity_at ? `Its last sign of work was ${when(agent.activity_at, now)}.` : ''}</p>}
         {agent && being.pose === 'needs' && <div className="act">{agent.paused && agent.mine && <><p>Atoll paused it: {agent.paused_why}. It can only read now.</p><button onClick={() => onAct('goon', agent.id)}>Let it go on</button></>}<p hidden={agent.paused && agent.mine}>It waits for {agent.mine ? 'you. Answer it in its own window' : agent.paused ? agent.owner + ', because it reached a limit that they set' : `${agent.owner}, who can answer in its own window`}.</p>{!agent.mine && <><button onClick={() => { void Promise.resolve(onAct('remind', agent.id)).then(() => setReminded(`${agent.owner} sees your reminder in Atoll.`), e => setReminded(e.message)).then(() => setTold(agent.id)) }}>Remind {agent.owner}</button><p role="status">{told === agent.id && reminded}</p></>}</div>}

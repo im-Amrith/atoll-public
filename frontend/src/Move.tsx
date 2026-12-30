@@ -13,7 +13,7 @@ type Brief = { id: string; subject: string; value: string; text: string; in_forc
 type Pair = { kind: 'both' | 'disagree' | 'first' | 'second'; first: Brief | null; second: Brief | null }
 
 /** Moving a chat: choose what goes, hand it over, and watch how much of it arrived. */
-export function Move({ act, tick, cards, me, from, onUsed, first }: { first: string; act: Act; tick: number; cards: Card[]; me: string; from: ToMove | null; onUsed: () => void }) {
+export function Move({ act, tick, cards, me, from, onUsed, first, demo }: { demo: boolean; first: string; act: Act; tick: number; cards: Card[]; me: string; from: ToMove | null; onUsed: () => void }) {
   const [moves, setMoves] = useState<Moved[] | null>(null)
   const [problem, setProblem] = useState('')
   const [goal, setGoal] = useState(from?.goal ?? '')
@@ -71,7 +71,7 @@ export function Move({ act, tick, cards, me, from, onUsed, first }: { first: str
       }} />}
       {moves && moves.length > 0 && <section aria-labelledby="h-moves">
         <h2 id="h-moves">Your moves <span className="count">{moves.length}</span></h2>
-        {moves.map(m => <One key={m.id} move={m} act={act} load={load} />)}
+        {moves.map(m => <One key={m.id} move={m} act={act} load={load} demo={demo} />)}
       </section>}
     </>
   )
@@ -134,7 +134,7 @@ function Merge({ act, cards, onUse }: { act: Act; cards: Card[]; onUse: (ids: st
   )
 }
 
-function One({ move: m, act, load }: { move: Moved; act: Act; load: () => Promise<void> }) {
+function One({ move: m, act, load, demo }: { demo: boolean; move: Moved; act: Act; load: () => Promise<void> }) {
   const [said, setSaid] = useState<Record<string, string>>({})
   const last = m.scores.at(-1) ?? 0
   const passed = m.state === 'done' && last >= 0.8 * m.questions
@@ -146,6 +146,8 @@ function One({ move: m, act, load }: { move: Moved; act: Act; load: () => Promis
       {m.scores.length > 0 && <ol className="plain" aria-label="Score in each round">{m.scores.map((s, i) => <li key={i}>Round {i + 1}: <b>{s} of {m.questions}</b> right</li>)}</ol>}
       {m.scores.length > 0 && m.missing.length > 0 && <><p>{m.state === 'done' ? 'Still missing. Tell the new chat yourself:' : 'Missing so far:'}</p>
         <ul>{m.missing.map(q => <li key={q.id}>{q.question}</li>)}</ul></>}
+      {demo && m.state === 'open' && <Form button="Let a simulated AI take it" onSend={async () => { await act(`/api/demo/take/${m.id}`); await load() }}>
+        <p>Simulated: a script answers the quiz here, not a model. It leaves two answers out in the first round, so you see how Atoll finds what did not arrive.</p></Form>}
       <details><summary>Read the starter pack{m.state === 'done' ? '' : ', or do it by hand'}</summary>
         {m.private && <p className="careful"><b aria-hidden>! </b>It holds cards that only you can see. Paste it only where that is fine.</p>}
         <Copy label="Starter pack" text={m.pack} />

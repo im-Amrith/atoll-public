@@ -64,6 +64,16 @@ def _waking() -> Refused:
     return Refused(503, "waking", "Atoll is waking up. This can take about a minute.")
 
 
+class Files(StaticFiles):
+    """Built files have their content in their name, so a browser may keep them. The free host sends only 5 GB a month."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        answer = super().file_response(full_path, stat_result, scope, status_code)
+        at = scope["path"]
+        answer.headers["cache-control"] = "public, max-age=31536000, immutable" if at.startswith("/assets/") else "public, max-age=86400" if at.startswith("/world/") or at == "/island.jpg" else "no-cache"
+        return answer
+
+
 class Gate:
     """Runs before everything else: safe headers, no requests from other sites, no AI tools without a key."""
 
@@ -241,7 +251,7 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
     app.include_router(hooks.router)
 
     if (dist / "index.html").is_file():
-        app.mount("/", StaticFiles(directory=dist, html=True), name="web")
+        app.mount("/", Files(directory=dist, html=True), name="web")
     else:
 
         @app.get("/", response_class=PlainTextResponse, status_code=503)
