@@ -1,6 +1,11 @@
-/** Setup steps for each AI tool, ready to copy. For Windows PowerShell. */
+/** How to connect each AI tool: one line for Windows PowerShell, and the same by hand. */
 export type Step = { say: string; copy?: string }
-export type Tool = { id: string; name: string; tested: string; steps: (site: string, key: string) => Step[] }
+export type Tool = { id: string; name: string; tested: string; easy: boolean; after: string; steps: (site: string, key: string) => Step[] }
+
+/** Fetches backend/atoll/connect.ps1 from this Atoll and runs it. One line, so that nothing is lost when it is pasted. */
+export const line = (tool: string, site: string, key: string) =>
+  `$atoll = '${site}'; $setup = try { irm "$atoll/connect.ps1" -TimeoutSec 120 } catch { Write-Host "Not connected. Atoll did not answer at $atoll. Check that it is running, then paste this again." -ForegroundColor Red }; `
+  + `if ($setup) { & ([scriptblock]::Create($setup)) -Site $atoll -Tool '${tool}' -Token '${key}' }`
 
 const hook = (site: string) => ({
   hooks: [{
@@ -20,47 +25,49 @@ const codexHook = (folder: string) => ({
   hooks: [{ type: 'command', command: `python3 "${folder}/connect/codex_hook.py"`,
     commandWindows: `py -3 "${folder}\\connect\\codex_hook.py"`, timeout: 5 }],
 })
-const save = (name: string, key: string) => `[Environment]::SetEnvironmentVariable("${name}", "${key}", "User")`
+const ADD = 'If the file is there already, add only the new parts and keep the rest.'
+const FIRST = 'ask: “Use Atoll to tell me what we decided.”'
 
 export const TOOLS: Tool[] = [
   {
-    id: 'claude-code', name: 'Claude Code', tested: '',
+    id: 'claude-code', name: 'Claude Code', tested: '', easy: true, after: `Start claude in your project folder and ${FIRST}`,
     steps: (site, key) => [
-      { say: 'In PowerShell, save the key. Then close that window and open a new one.', copy: save('ATOLL_CLAUDE_KEY', key) },
-      { say: 'In your project folder, add Atoll.', copy: `claude mcp add --transport http atoll ${site}/mcp --header "Authorization: Bearer $env:ATOLL_CLAUDE_KEY"` },
+      { say: 'Open PowerShell in your project folder and add Atoll.', copy: `claude mcp add --transport http atoll ${site}/mcp --header "Authorization: Bearer ${key}"` },
       {
-        say: 'To show its status too, add this to .claude\\settings.local.json in the same folder. Atoll keeps only the kind of activity, never your prompts.',
-        copy: JSON.stringify({ hooks: { SessionStart: [startHook(site)], ...Object.fromEntries(
+        say: `To show its status too, put this in .claude\\settings.local.json in the same folder. ${ADD} It holds your key, so never share that file or add it to git.`,
+        copy: JSON.stringify({ env: { ATOLL_CLAUDE_KEY: key }, hooks: { SessionStart: [startHook(site)], ...Object.fromEntries(
           ['UserPromptSubmit', 'PostToolUse', 'Stop', 'SessionEnd'].map(e => [e, [hook(site)]])) } }, null, 2),
       },
-      { say: 'Start claude in that folder and ask: “Use Atoll to tell me what we decided.”' },
+      { say: `Start claude in that folder and ${FIRST}` },
     ],
   },
   {
-    id: 'codex', name: 'Codex', tested: 'These steps follow the Codex documentation. They have not been tried with a real Codex yet.',
+    id: 'codex', name: 'Codex', tested: 'This follows the Codex documentation. It has not been tried with a real Codex yet.', easy: true,
+    after: 'The window tells you what to do in Codex: trust the folder, then type /hooks and trust the ones from Atoll.',
     steps: (site, key) => [
-      { say: 'In PowerShell, save the key. Then close Codex and open it again.', copy: save('ATOLL_CODEX_KEY', key) },
-      { say: 'Add this to %USERPROFILE%\\.codex\\config.toml.', copy: `[mcp_servers.atoll]\nurl = "${site}/mcp"\nbearer_token_env_var = "ATOLL_CODEX_KEY"` },
+      { say: 'In PowerShell, save the key. Then close Codex and open it again.', copy: `[Environment]::SetEnvironmentVariable("ATOLL_CODEX_KEY", "${key}", "User")` },
+      { say: `Put this in .codex\\config.toml in your project folder. ${ADD}`, copy: `[mcp_servers.atoll]\nurl = "${site}/mcp"\nbearer_token_env_var = "ATOLL_CODEX_KEY"` },
       {
-        say: 'To show its status too, add this to %USERPROFILE%\\.codex\\hooks.json. Change C:\\atoll to the folder where Atoll is.',
+        say: `To show its status too, put this in .codex\\hooks.json in the same folder. ${ADD} It needs Python and a copy of Atoll: change C:\\atoll to where that is.`,
         copy: JSON.stringify({ hooks: Object.fromEntries(
           ['SessionStart', 'UserPromptSubmit', 'PostToolUse', 'Stop'].map(e => [e, [codexHook('C:\\atoll')]])) }, null, 2),
       },
-      { say: 'In Codex, type /hooks and trust the new hook. Do this again whenever the hook changes.' },
+      { say: 'Open Codex in that folder and trust the folder. Type /hooks and trust the new ones. Do this again whenever they change.' },
     ],
   },
   {
-    id: 'antigravity', name: 'Antigravity', tested: 'These steps follow the Antigravity documentation. They have not been tried with a real Antigravity yet.',
+    id: 'antigravity', name: 'Antigravity', tested: 'This follows the Antigravity documentation. It has not been tried with a real Antigravity yet.', easy: true,
+    after: `Open your project folder in Antigravity, trust it, and ${FIRST}`,
     steps: (site, key) => [
       {
-        say: 'Add this to %USERPROFILE%\\.gemini\\config\\mcp_config.json. If the file already lists servers, add only the atoll part.',
+        say: `Put this in .agents\\mcp_config.json in your project folder. ${ADD} It holds your key, so never share that file or add it to git.`,
         copy: JSON.stringify({ mcpServers: { atoll: { serverUrl: `${site}/mcp`, headers: { Authorization: `Bearer ${key}` } } } }, null, 2),
       },
-      { say: 'Restart Antigravity and ask: “Use Atoll to tell me what we decided.” It shows as connected after its first use.' },
+      { say: `Close Antigravity, open that folder in it, and ${FIRST}` },
     ],
   },
   {
-    id: 'other', name: 'Another MCP tool', tested: '',
+    id: 'other', name: 'Another MCP tool', tested: '', easy: false, after: '',
     steps: (site, key) => [
       { say: 'Choose “Streamable HTTP” if the tool asks for a type. This is the address.', copy: `${site}/mcp` },
       { say: 'Add this as a request header.', copy: `Authorization: Bearer ${key}` },

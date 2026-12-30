@@ -13,15 +13,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "backend" / "tests"
 BIG = ["test_people.py", "test_hosting.py", "test_upgrades.py", "test_cards.py", "test_agents.py", "test_log.py"]
+BOTH = ["test_attack.py", "test_attack_1b.py", "test_connect.py"]  # split in two: one half for each database
 
 
 def main() -> int:
-    rest = sorted(p.name for p in TESTS.glob("test_*.py") if p.name not in [*BIG, "test_attack.py", "test_attack_1b.py"])
+    rest = sorted(p.name for p in TESTS.glob("test_*.py") if p.name not in [*BIG, *BOTH])
     start, parts = time.perf_counter(), []
-    jobs = [([name], []) for name in BIG] + [(["test_attack.py"], ["-k", "postgres"]),
-                                             (["test_attack.py"], ["-k", "not postgres"]), (["test_attack_1b.py"], ["-k", "postgres"]),
-                                             (["test_attack_1b.py"], ["-k", "not postgres"]), (rest, [])]
-    for files, chosen in jobs:
+    jobs = [([name], []) for name in BIG] + [([name], ["-k", half]) for name in BOTH for half in ("postgres", "not postgres")]
+    for number, (files, chosen) in enumerate([*jobs, (rest, [])]):
+        # A folder of its own, because pytest cleans up the shared one while other parts still use it.
+        chosen = [*chosen, "--basetemp", str(ROOT / ".cache" / "tests" / str(number))]
         command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short", *chosen,
                    *(str(TESTS / name) for name in files)]
         parts.append(subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,

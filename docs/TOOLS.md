@@ -53,6 +53,15 @@ Hooks can post straight to a server (tried, 2.1.358, 30 December 2026: `UserProm
 - The hook sends the prompt and tool input. Do not store them, and never make cards from them. Hooks report activity only.
 - Use the SessionStart context to remind the AI to call `share_card`. Put the same reminder in the MCP server's instructions, for tools without hooks. Not tested: which tools show those instructions to the model.
 
+- `env` in `.claude/settings.local.json` reaches command hooks and http hooks, and wins over a variable of the same name saved in Windows (tried, 2.1.358). So each folder can have its own key.
+
+## Settings for one folder only (docs, read again on 30 December 2026)
+
+- Codex: `.codex/config.toml` and `.codex/hooks.json` in the project, only when the project is trusted. Hooks must also be trusted with `/hooks`. `http` hooks are still not documented.
+- Antigravity: `.agents/mcp_config.json` in the project, only when the workspace is trusted. Same shape as the file for the whole computer. Variables in headers are not documented, so the key goes in the file.
+
+`backend/atoll/connect.ps1` uses these. The older notes below are for the whole computer.
+
 ## Codex (docs, <https://learn.chatgpt.com/docs/hooks>)
 
 `%USERPROFILE%\.codex\config.toml`:

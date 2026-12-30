@@ -17,7 +17,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as PoolTimeout
 from starlette.datastructures import Headers, MutableHeaders
 
-from . import access, hooks, mcp_server, settings, web
+from . import access, hooks, mcp_server, record, settings, web
 from .access import Refused
 from .record import Store
 
@@ -91,7 +91,14 @@ class Gate:
 
             def known() -> bool:
                 with store.engine.connect() as c:
-                    return access.agent(c, mcp_server.bearer(headers)) is not None
+                    agent = access.agent(c, mcp_server.bearer(headers))
+                if agent is None:
+                    return False
+                try:
+                    record.connected(store, agent)  # opening the tool is enough, so its person sees at once that it works
+                except Refused:
+                    return False
+                return True
 
             try:
                 refused = None if await run_in_threadpool(known) else Refused(401, "bad_key", "This key does not work.")

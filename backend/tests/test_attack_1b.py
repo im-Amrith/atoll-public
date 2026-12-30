@@ -14,7 +14,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-import uvicorn
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import OperationalError
@@ -23,34 +22,11 @@ from atoll import api, db, keys, record, settings, upgrades
 from atoll.access import Refused, Viewer
 from atoll.api import create_app
 from atoll.redact import hide, redact
-from conftest import PIN, SITE, Person
+from conftest import PIN, SITE, Person, free_port, serving
 
 BACKEND = Path(__file__).resolve().parents[1]
 NEW = {"team": "Coconut", "name": "Asha"}
 ADDRESS = "db.secret-host.example"
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-@contextlib.contextmanager
-def serving(app):
-    """The app in a real uvicorn, where all requests share one set of threads. Its start code already ran."""
-    port = free_port()
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error", lifespan="off",
-                                           timeout_graceful_shutdown=1))
-    thread = threading.Thread(target=server.run)
-    thread.start()
-    try:
-        while not server.started and thread.is_alive():
-            time.sleep(0.02)
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        server.should_exit = True
-        thread.join(30)
 
 
 def quiet(person):

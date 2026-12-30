@@ -175,7 +175,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
           <ul className="plain">{state.agents.map(a => (
             <li key={a.id} className={`agent ${a.state}`}>
               <div className="row"><b>{a.name}</b><span className="tag"><span aria-hidden>{STATE[a.state][0]} </span>{STATE[a.state][1]}</span></div>
-              <small>{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}</small>
+              <small>{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
               {a.task && a.state !== 'stopped' && <p>{a.task_state === 'done' ? 'Finished: ' : a.task_state === 'blocked' ? 'Needs a person: ' : 'Working on: '}{a.task}</p>}
               {a.state !== 'stopped' && <div className="actions">
                 {a.mine && <label className="check"><input type="checkbox" checked={!!a.may_share} onChange={async e => {

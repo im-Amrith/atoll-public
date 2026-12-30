@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { address, post, type Agent } from './api'
-import { TOOLS } from './connect'
+import { line, TOOLS } from './connect'
 import { Copy, Dialog, Field, Form } from './ui'
 
 type Act = <T>(path: string, body?: object) => Promise<T>
@@ -66,23 +66,33 @@ export function ConnectDialog({ agents, again, act, reload, onClose }: {
   const [tool, setTool] = useState(TOOLS.find(t => t.id === again?.tool) ?? TOOLS[0])
   const [name, setName] = useState(again?.name ?? '')
   const [made, setMade] = useState<{ id: string; key: string } | null>(null)
-  const state = made && agents.find(a => a.id === made.id)?.state
+  const since = made && agents.find(a => a.id === made.id)?.connected_at
   if (made) {
+    const byHand = <ol className="steps">{tool.steps(address(), made.key).map((s, i) => (
+      <li key={i}><p>{s.say}</p>{s.copy && <Copy text={s.copy} label={`Step ${i + 1}`} />}</li>))}</ol>
     return (
       <Dialog title={`Connect ${name || tool.name}`} onClose={onClose}>
-        <p className={state === 'never' || !state ? 'waiting' : 'connected'} role="status">
-          {state === 'never' || !state ? '… Waiting for its first message' : '✓ Connected'}</p>
+        <p className={since ? 'connected' : 'waiting'} role="status">
+          {since ? `✓ Connected at ${new Date(since).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : '… Waiting for its first message'}</p>
         <p>The key is shown only now. Anyone with it can read what you can read in Atoll.</p>
         {tool.tested && <p className="against">⚠ {tool.tested}</p>}
-        <ol className="steps">{tool.steps(address(), made.key).map((s, i) => (
-          <li key={i}><p>{s.say}</p>{s.copy && <Copy text={s.copy} label={`Step ${i + 1}`} />}</li>))}</ol>
+        {tool.easy ? <>
+          <ol className="steps">
+            <li><p>Copy this line.</p><Copy text={line(tool.id, address(), made.key)} label="The line for PowerShell" /></li>
+            <li><p>Open PowerShell from the Start menu, paste it with Ctrl+V and press Enter.</p></li>
+            <li><p>It asks which folder your project is in. Atoll works only when you open {tool.name} in that folder.</p></li>
+            <li><p>Wait for “Connected”. If something is wrong, it says what to do. {tool.after}</p></li>
+          </ol>
+          <p><small>It adds to your settings and never replaces them. It keeps a copy of each file it changes.</small></p>
+          <details><summary>Do it by hand</summary>{byHand}</details>
+        </> : byHand}
         <button onClick={onClose}>Done</button>
       </Dialog>
     )
   }
   return (
     <Dialog title={again ? `Connect ${again.name} again` : 'Connect an AI'} onClose={onClose}>
-      {again && <p>It gets a new key. Put the new key where the old one was.</p>}
+      {again && <p>It gets a new key. Paste the new line for the same folder, and it takes the place of the old one.</p>}
       <Form button="Make its key" onSend={async () => {
         const reply = await act<{ agent: { id: string }; key: string }>('/api/agents', { name: name || tool.name, tool: tool.id, again: again?.id })
         setMade({ id: reply.agent.id, key: reply.key })

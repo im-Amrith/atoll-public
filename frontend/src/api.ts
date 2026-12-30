@@ -11,7 +11,7 @@ export type Card = Brief & {
 }
 export type Agent = {
   id: string; name: string; tool: string; owner: string; mine: boolean
-  state: 'never' | 'active' | 'asleep' | 'ended' | 'stopped'; activity: string | null; last_at: number | null
+  state: 'never' | 'active' | 'asleep' | 'ended' | 'stopped'; activity: string | null; last_at: number | null; connected_at: number | null
   task: string | null; task_state: string | null; may_share: boolean | null
   reconnect: boolean
 }

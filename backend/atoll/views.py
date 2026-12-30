@@ -34,7 +34,7 @@ def agents(c: Connection, viewer: Viewer, now: int) -> list[dict]:
                  if now - last > ASLEEP_AFTER else "ended" if activity == "ended" else "active")
         mine = r.owner_id == viewer.person_id
         out.append({"id": r.id, "name": r.name, "tool": r.tool, "owner": people[r.owner_id], "mine": mine,
-                    "state": state, "activity": activity, "last_at": last, "task": task.text if task else None,
+                    "state": state, "activity": activity, "last_at": last, "connected_at": r.connected_at, "task": task.text if task else None,
                     "task_state": task.state if task else None, "may_share": r.may_share if mine else None,
                     "reconnect": mine and r.reconnect})
     return out

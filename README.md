@@ -10,7 +10,7 @@ You need Python 3.12 and Node 22 or newer. Double-click `start.bat`. It installs
 
 1. Choose **Start a new team**, save your key and choose a PIN.
 2. Choose **Write a card**, share it, then **Agree to** it.
-3. Choose **Connect an AI** and copy the steps for your tool.
+3. Choose **Connect an AI**, copy one line and paste it into PowerShell. It asks for your project folder, sets everything up and says "Connected". Atoll works only in that folder.
 4. Choose **Invite a person** and open the link in a private window to see a teammate's side.
 
 ## The hosted site
@@ -103,7 +103,8 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 | | |
 | --- | --- |
 | Claude Code | One short real session (version 2.1.358) read a decision and added a card, and nothing of its prompt was stored. All five hook events arrived, the session start one in a separate run |
-| Codex and Antigravity | **Not tested.** A scripted client used the same address. Their setup steps come from their documentation |
+| Connecting | One pasted line connected the real Claude Code in a temporary folder in 5 seconds. Existing settings stayed |
+| Codex and Antigravity | **Not tested.** Their setup was tried against stand-ins, and follows their documentation |
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
 | Databases | Every database test runs on SQLite and on Postgres 18 |
 | Hosting | **Not tested.** It has run only on one laptop, without https. Docker cannot run here, so the Dockerfile was never built |
