@@ -1128,5 +1128,27 @@
         }
       }
     }
+  },
+  "secrets_measured_once_step7": {
+    "date": "2026-12-31",
+    "set": "held_out_11, written by a separate agent that did not see the rules or older sets",
+    "atoll": {
+      "secrets": 60,
+      "missed": 2,
+      "ordinary": 60,
+      "wrongly_changed": 2
+    },
+    "atoll_in_imports": {
+      "secrets": 60,
+      "missed": 0,
+      "ordinary": 60,
+      "wrongly_changed": 3
+    },
+    "baseline": {
+      "secrets": 60,
+      "missed": 48,
+      "ordinary": 60,
+      "wrongly_changed": 4
+    }
   }
 }

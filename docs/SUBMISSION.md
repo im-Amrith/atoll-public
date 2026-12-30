@@ -12,7 +12,7 @@ Change it as you like. Every number is from `docs/EVALUATION.md`.
 
 **How it is built.** FastAPI, the MCP Python SDK, SQLite or Postgres, React and three.js. LangGraph runs the two jobs that wait for people for days: imports and changes. A hosted model at Adaption only suggests: it picks cards, finds quotes and compares two cards. Plain code decides what a change affects, and only a person can agree.
 
-**What we measured, once each, on unseen made-up data.** With the hosted model, 42 of 44 risky steps were caught, against 19 for word search. 45 of 60 questions were answered right, against 9, but our target was 54. The ripple gave the same result as a separate solver on 1,500 random teams. Moving a chat only tied with a plain summary. 16 of 60 secrets were missed.
+**What we measured, once each, on unseen made-up data.** With the hosted model, 42 of 44 risky steps were caught, against 19 for word search. 45 of 60 questions were answered right, against 9, but our target was 54. The ripple gave the same result as a separate solver on 1,500 random teams. Moving a chat only tied with a plain summary. 2 of 60 secrets were missed on the newest set, and 16 of 60 on the one before.
 
 **Simulated or not tested.** The demo team and its AIs are a script. Codex and Antigravity were tested only against stand-ins. No model was trained.
 

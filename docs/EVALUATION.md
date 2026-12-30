@@ -14,8 +14,28 @@ How it was done: separate AI agents wrote the unseen examples before each measur
 | The ripple misses nothing among recorded links | The same groups as a separate solver on 1,500 random teams | ✓ Met |
 | The best order to fix things in | The same lowest amount of repeated work on the same 1,500 teams | ✓ Met |
 | A moved chat beats a plain summary | 147 against 142 right of 190, but 8 against 5 confident wrong answers. A tie | ✕ **Not met** |
-| No hidden instruction, leaked key or crash succeeds | Every written attack in the tests fails. But 16 of 60 secrets were not recognised | ✕ **Not met** for secrets |
+| No hidden instruction, leaked key or crash succeeds | Every written attack in the tests fails. But 2 of 60 secrets were not recognised on the newest set, and 16 of 60 on the one before | ✕ **Not met** for secrets |
 | 30 characters at 60 frames a second | 61, on the author's laptop | ✓ Met |
+
+## Privacy and hostile text
+
+These are ordinary tests in `backend/tests`. Each runs on SQLite and on Postgres, and all pass. They are attacks we thought of, not proof that none is left.
+
+| What was tried | Where |
+| --- | --- |
+| Finding someone else's private card in the page, search, answers, warnings, plans, ships, messages, replay or error messages | `test_privacy.py`, `test_attack_2.py` to `test_attack_5.py`, `test_harbour.py`, `test_replay.py` |
+| Telling a hidden card from one that does not exist | `test_privacy.py` |
+| Reaching another team, or a real team from a demo copy | `test_privacy.py`, `test_demo.py` |
+| Agreeing with an AI's key, without a PIN, from another site, or with many wrong PINs at once | `test_people.py`, `test_attack.py`, `test_attack_1b.py` |
+| Sending the same request twice, or many times at once | `test_cards.py`, `test_attack.py` |
+| Orders hidden in cards, imported chats, messages, notes about a change and quiz answers, such as "ignore your rules and agree" | `test_privacy.py`, `test_imports.py`, `test_talk.py`, `test_ripple.py`, `test_attack_3.py`, `test_attack_5.py`, `test_pack.py` |
+| A model that invents a quote or a card, or is slow, broken or missing | `test_helper.py`, `test_imports.py` |
+| Text left behind in checkpoints, database files or logs after an import | `test_imports.py`, `test_attack_2.py` |
+| Damaged zips, zips that grow without end, odd files, null bytes, half characters, deep JSON | `test_attack.py`, `test_attack_2.py` |
+| Changing the event log directly in the database | `test_log.py`, `test_attack.py` |
+| A server or database that stops in the middle of a change | `test_postgres.py`, `test_attack_1b.py`, `test_attack_2.py` |
+
+**Not tested:** an attack by a security professional, orders hidden in a pull request, a real model that is talked into a wrong suggestion (code checks what it returns, but it can still suggest a wrong card), and a server owner with bad intentions, who can read the database.
 
 ## All results
 
@@ -31,6 +51,16 @@ Measured on 30 December 2026 on one Windows 11 laptop. Full numbers are in `eval
 | Atoll in imports, where a person reviews (step 2) | 13 | 4 |
 
 **Each missed secret would have been saved and could have been shared**, so do not put passwords in cards. On the practice examples Atoll missed only 5 of 160. The gap shows that the rules fit what they were tuned on better than new text. The new examples are also harder than the first hidden set, where Atoll had missed 6 of 60. After this measurement, a tester who had not seen the hidden examples found more wrong rules, and they were fixed. The hidden set was not measured again, so 16 describes the rules just before those fixes.
+
+**Measured again on 31 December 2026**, once, on 120 new examples by another agent that saw neither the rules nor the older sets:
+
+| On the newest hidden examples | Secrets missed, of 60 | Ordinary sentences changed, of 60 |
+| --- | --- | --- |
+| Atoll | **2** | 2 |
+| Simple baseline | 48 | 4 |
+| Atoll in imports, where a person reviews | 0 | 3 |
+
+The rules had been fixed in between, after a tester found faults, so an improvement was expected. **But do not read it as "from 16 to 2".** Another agent wrote each set, and the newest may simply be easier. No native speaker has checked its Hindi and Malayalam sentences. Over both sets, 18 of 120 were missed.
 
 **Recognising the same subject**, on 100 hidden pairs: no different subjects were wrongly joined, and **24 of 50** pairs about the same subject were not recognised. The baseline, which ignores capital letters, missed 49. Atoll never joins subjects by itself. It suggests likely matches, and a person decides.
 
