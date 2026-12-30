@@ -56,53 +56,88 @@ def _card(n: int, subject: str, value: str, text: str, reason: str, type: str = 
     return SimpleNamespace(id=f"{n:03}", type=type, subject=subject, value=value, text=text, reason=reason, in_force=False, status="proposed", changed_at=0)
 
 
-def compare(ask, split: str, show: bool = False) -> dict:
-    """The same model answers the same questions from each text. Then code marks, and the model judges only what code cannot tell."""
+def answered(ask, text: str, qs: list[dict]) -> tuple[list[str], list[bool], list[bool]]:
+    """A new chat answers from this text. (what it said, was it right, did it say that it does not know). Raises hosted.Failed."""
     from atoll import hosted, pack
-    line = hosted._object(text=hosted.TEXT)
+    asked = "\n".join(f"q{i}: {q['q']}" for i, q in enumerate(qs, 1))
+    shape = hosted._object(**{f"q{i}": hosted.TEXT for i in range(1, len(qs) + 1)})
+    said = ask(ANSWER_RULES, f"<known>\n{text}\n</known>\n<questions>\n{asked}\n</questions>", shape, 700)
+    got = [str(said.get(f"q{i}", "")) for i in range(1, len(qs) + 1)]
+    none = [not g.strip() or g.strip(" .!").casefold() in pack.MISSING for g in got]
+    right = [not no and any(pack.mark(x, g) == "right" for x in [q["a"], *q["accept"]]) for q, g, no in zip(qs, got, none)]
+    left = [i for i in range(len(qs)) if not right[i] and not none[i]]
+    if left:
+        for i in hosted.same_answers(ask, [(qs[i]["q"], " / ".join([qs[i]["a"], *qs[i]["accept"]]), got[i]) for i in left]):
+            right[left[i]] = True
+    return got, right, none
+
+
+def after_quiz(ask, made, text: str) -> str:
+    """What the new chat has read once it took the pack's own quiz: the pack, what it got wrong, and the pack again."""
+    from atoll import pack
+    quiz = pack.questions(made)
+    _, right, _ = answered(ask, text, [{"q": q.words, "a": q.answer, "accept": []} for q in quiz])
+    wrong = [f"{q.words} {q.answer}" for q, ok in zip(quiz, right) if not ok]
+    return text + ("\n\n# You got these wrong. Read them again\n" + "\n".join(wrong) + "\n\n" + text if wrong else "")
+
+
+def ways(ask, chat: dict) -> dict:
+    """What a new chat gets from Atoll, before and after the quiz, beside the whole chat and a plain summary of the same length."""
+    from atoll import hosted, pack
+    made = pack.build(chat["goal"], chat["next_step"], _cards(ask, chat), {})
+    without = pack.words(made)
+    try:
+        made.summary = hosted.summary(ask, chat["text"])
+    except hosted.Failed:
+        pass  # as in Atoll: the pack goes without one
+    ours = pack.words(made)
+    for n in (len(ours.split()), len(ours.split()) + 10, len(ours.split()) + 20):  # now and then an answer never ends. The same question would fail again
+        try:
+            plain = ask(SUMMARY_RULES.format(n=n), f"<chat>\n{chat['text']}\n</chat>", hosted._object(text=hosted.TEXT), 2500)["text"]
+            break
+        except hosted.Failed:
+            plain = None
+    if plain is None:
+        raise hosted.Failed("no plain summary")
+    lead = f"Goal: {chat['goal']}\nNext: {chat['next_step']}\n"
+    return {"full_chat": chat["text"], "summary": lead + plain, "summary_careful": pack.CAREFUL + "\n\n" + lead + plain,
+            "pack_without_summary": without, "pack_before_quiz": ours, "pack_after_quiz": after_quiz(ask, made, ours)}
+
+
+def compare(ask, chats: list[dict], show: bool = False) -> dict:
+    """The same model answers the same questions from each text. Then code marks, and the model judges only what code cannot tell."""
+    from atoll import hosted
 
     def one(chat):
-        lead = f"Goal: {chat['goal']}\nNext: {chat['next_step']}\n"
-        made = pack.build(chat["goal"], chat["next_step"], _cards(ask, chat), {})
-        made.summary = hosted.summary(ask, chat["text"])
-        ours = pack.words(made)
-        checked = [_card(n, d["subject"], d["value"], d["evidence"], d["reason"]) for n, d in enumerate(chat["decisions"])]
-        checked += [_card(90 + n, o, "", o, "", "question") for n, o in enumerate(chat["open"])]
-        n = len(ours.split())
-        summary = ask(SUMMARY_RULES.format(n=n), f"<chat>\n{chat['text']}\n</chat>", line, 1200)["text"]
-        texts = {"full_chat": chat["text"], "summary": lead + summary, "pack_as_found": ours,
-                 "pack_as_reviewed": pack.words(pack.build(chat["goal"], chat["next_step"], checked, {}))}
-        qs, out = chat["questions"], {}
-        shape = hosted._object(**{f"q{i}": hosted.TEXT for i in range(1, len(qs) + 1)})
+        out, qs = {}, chat["questions"]
+        try:
+            texts = ways(ask, chat)
+        except hosted.Failed as error:
+            if show:
+                print("LEFT OUT", chat["id"], error)
+            return None  # left out for every way alike, and counted
         for name, text in texts.items():
-            asked = "\n".join(f"q{i}: {q['q']}" for i, q in enumerate(qs, 1))
             try:
-                said = ask(ANSWER_RULES, f"<known>\n{text}\n</known>\n<questions>\n{asked}\n</questions>", shape, 600)
-                got = [str(said.get(f"q{i}", "")) for i in range(1, len(qs) + 1)]
-                none = [not g.strip() or g.strip(" .").casefold() == "unknown" for g in got]
-                right = [not no and any(pack.mark(x, g) == "right" for x in [q["a"], *q["accept"]]) for q, g, no in zip(qs, got, none)]
-                left = [i for i in range(len(qs)) if not right[i] and not none[i]]
-                for i in hosted.same_answers(ask, [(qs[i]["q"], " / ".join([qs[i]["a"], *qs[i]["accept"]]), got[i]) for i in left]) if left else []:
-                    right[left[i]] = True
+                got, right, none = answered(ask, text, qs)
             except hosted.Failed:
-                out[name] = {"failed": 1}
-                continue
+                return None
             out[name] = {"right": sum(right), "said_unknown": sum(none), "confident_wrong": len(qs) - sum(right) - sum(none), "words": len(text.split())}
             if show:
-                for q, g, ok in zip(qs, got, right):
+                for q, g, ok, no in zip(qs, got, right, none):
                     if not ok:
-                        print(f"{name:17}{chat['id']:12}{q['about']:9}{q['q']}  [{q['a']}]  <-  {g}")
+                        print(f"{'MISS ' if no else 'WRONG'} | {name} | {chat['id']} | {q['about']} | {q['q']}  [{q['a']}]  <-  {g}")
         return out
-    with ThreadPoolExecutor(4) as pool:
-        done = list(pool.map(one, rows(split)))
+    with ThreadPoolExecutor(6) as pool:
+        done = list(pool.map(one, chats))
     total = {}
-    for chat in done:
+    for chat in filter(None, done):
         for name, n in chat.items():
             total.setdefault(name, Counter()).update(n)
-    return {"chats": len(done), "questions": sum(len(c["questions"]) for c in rows(split)), **{k: dict(v) for k, v in total.items()}}
+    used = [c for c, n in zip(chats, done) if n is not None]
+    return {"chats": len(used), "chats_failed": len(chats) - len(used), "questions": sum(len(c["questions"]) for c in used), **{k: dict(v) for k, v in total.items()}}
 
 
-def once(split: str = "held_out_7") -> None:
+def once(split: str = "held_out_9") -> None:
     """Chats that nobody has looked at. Only totals, and only one time."""
     import subprocess
     import time
@@ -111,18 +146,20 @@ def once(split: str = "held_out_7") -> None:
     import run
 
     from atoll import helper, hosted
-    file = ROOT / "eval" / "results.json"
-    results = json.loads(file.read_text(encoding="utf-8"))
-    if "moving_a_chat" in results:
+    file, name = ROOT / "eval" / "results.json", "moving_a_chat_2"
+    if name in json.loads(file.read_text(encoding="utf-8")):
         raise SystemExit("This was measured already. The set is spent. Write a new one for a new measurement.")
+    chats = rows(split)
+    for chat in chats:  # says which line is wrong before anything is spent, and prints none of its words
+        assert {"id", "text", "goal", "next_step", "questions"} <= set(chat) and all({"q", "a", "accept", "wrong", "about"} <= set(q) for q in chat["questions"]), "a line has another shape"
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    ask = paid.Asker(helper.MODEL, "unseen moves, once")
-    found = compare(ask, split)
-    results = json.loads(file.read_text(encoding="utf-8")) | {"moving_a_chat": {
+    ask = paid.Asker(helper.MODEL, "unseen moves, second time")
+    found = compare(ask, chats)
+    results = json.loads(file.read_text(encoding="utf-8")) | {name: {
         "date": time.strftime("%Y-%m-%d %H:%M"), "machine": run.machine(), "commit": commit, "model": helper.MODEL, "company": hosted.COMPANY,
         "calls": ask.about(), "answers": found, "marking_without_the_model": marking(split)}}
     file.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(results["moving_a_chat"], indent=1))
+    print(json.dumps(results[name], indent=1))
 
 
 if __name__ == "__main__":
@@ -134,7 +171,9 @@ if __name__ == "__main__":
 
         from atoll import helper
         asker = paid.Asker(helper.MODEL, "moves")
-        print(json.dumps(compare(asker, "dev", "--show" in sys.argv), indent=1))
+        more = ROOT / "eval" / "data" / "dev" / "handoffs_2.jsonl"
+        chats = rows("dev") + ([json.loads(x) for x in more.read_text(encoding="utf-8").splitlines()] if more.exists() else [])
+        print(json.dumps(compare(asker, chats, "--show" in sys.argv), indent=1))
         print(json.dumps(asker.about()), "spent in all:", round(paid.spent(), 4))
     else:
         print(json.dumps(marking("dev", "--show" in sys.argv), indent=1))

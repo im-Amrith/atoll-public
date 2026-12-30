@@ -115,7 +115,7 @@ def test_ending_it_deletes_its_words_and_so_do_seven_days(moved):
 def test_the_model_judges_only_unclear_answers_and_only_with_both_permissions(moved, monkeypatch):
     monkeypatch.setenv("ATOLL_HOSTED_MODELS", "adaption")
     monkeypatch.setenv("ADAPTION_API_KEY", KEY)
-    pretend = Pretend(lambda words, _: {"right": ["a1", "a99"]})
+    pretend = Pretend(lambda words, _: {"answers": [{"id": "a1", "same": "yes"}, {"id": "a99", "same": "yes"}]})
     moved.store.helper = helper.Helper(moved.store, httpx.Client(transport=httpx.MockTransport(pretend)))
     said = start(moved.new, moved.made["code"])
     said = answer(moved.new, said, goal="Get the store running")

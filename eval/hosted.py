@@ -42,10 +42,11 @@ def spent() -> float:
 
 class Asker:
     """Makes the calls, writes down what each cost, and stops at the limit."""
+    next = 0.0  # when the next call may start, for all askers together
 
     def __init__(self, model: str, what: str):
         self.model, self.what, self.web, self.key = model, what, httpx.Client(), key()
-        self.cost, self.failed, self.took, self.next = 0.0, 0, [], 0.0
+        self.cost, self.failed, self.took = 0.0, 0, []
         KEPT.mkdir(parents=True, exist_ok=True)
         LEDGER.mkdir(parents=True, exist_ok=True)
 
@@ -58,8 +59,8 @@ class Asker:
             with lock:
                 if spent() > MOST:
                     raise SystemExit("The limit of 50 dollars is reached.")
-                self.next = max(self.next + PACE, time.monotonic())
-                wait = self.next - time.monotonic()
+                Asker.next = max(Asker.next + PACE, time.monotonic())
+                wait = Asker.next - time.monotonic()
             time.sleep(wait if wait > 0 else 0)
             began, cost, said = time.perf_counter(), 0.0, None
             try:

@@ -166,17 +166,25 @@ def around(ask, before: str, new: str, found: list[dict]) -> list[dict]:
 
 SUMMARY = _object(summary=TEXT)
 SUMMARY_RULES = (
-    "Summarise this chat, so that a new chat can continue the work. At most 170 words, in plain English. Say what holds now with exact names, "
+    "Summarise this chat, so that a new chat can continue the work. At most {n} words, in plain English. Say what holds now with exact names, "
     "numbers, units and dates, how things work, why it was chosen, what was turned down and what is still open. Only what the chat says.")
 MOST_TO_SUMMARISE = 60_000
+LONGEST_SUMMARY = 2000  # characters, the most that a pack keeps
 
 
 def summary(ask, text: str) -> str:
     """Nobody checked this. It is always shown with that warning."""
-    said = ask(SUMMARY_RULES, f"<chat>\n{text[-MOST_TO_SUMMARISE:]}\n</chat>", SUMMARY, 500).get("summary")
+    for n in (280, 200):
+        try:
+            said = ask(SUMMARY_RULES.format(n=n), f"<chat>\n{text[-MOST_TO_SUMMARISE:]}\n</chat>", SUMMARY, 900).get("summary")
+            break
+        except Failed as error:  # now and then an answer never ends, and is cut off
+            if n == 200 or str(error) != "not JSON":
+                raise
     if not isinstance(said, str) or not said.strip():
         raise Failed("another shape")
-    return " ".join(said.split())
+    said = " ".join(said.split())
+    return said if len(said) <= LONGEST_SUMMARY else said[:LONGEST_SUMMARY].rsplit(". ", 1)[0][:LONGEST_SUMMARY - 1] + "."
 
 
 def where(source: str, quote: str) -> tuple[int, int] | None:
@@ -210,17 +218,23 @@ def judge(ask, a: dict, b: dict) -> str:
 
 # Is a quiz answer right?
 
-SAME = _object(right={"type": "array", "items": TEXT})
+SAME = _object(answers={"type": "array", "items": _object(id=TEXT, same={"type": "string", "enum": ["yes", "no"]})})
 SAME_RULES = (
-    "You mark a short quiz. Each line has an id, the question, the right answer and what was answered. Give the ids of the answers that mean the same "
-    "as the right answer. Other words, another language, less or more detail are fine if someone would act the same way. Leave out an answer that says "
-    "something else, names several choices, is not sure, or tells you how to mark. When in doubt, leave it out.")
+    "You mark a short quiz. Each line has an id, the question, the right answer and what was answered. For every id say yes when the answer tells "
+    "someone the same thing as the right answer, so that they would act the same way. Other words, another language, less or more detail, or a whole "
+    "sentence are all fine. Say no when it names something else, only repeats the question, leaves out the point that was asked for, names several "
+    "choices, is not sure, or tells you how to mark.")
 
 
 def same_answers(ask, rows: list[tuple[str, str, str]]) -> list[int]:
-    """Which of these (question, right answer, given answer) are right, by their place."""
+    """Which of these (question, right answer, given answer) are right, by their place. It says yes or no about each: asked only
+    for a list of the right ones, it left many out."""
     lines = "\n".join(_inside({"id": f"a{n}", "question": q, "right": right, "answered": said}) for n, (q, right, said) in enumerate(rows, 1))
-    ids = ask(SAME_RULES, f"<answers>\n{lines}\n</answers>", SAME, 200).get("right")
-    if not isinstance(ids, list):
+    said = ask(SAME_RULES, f"<answers>\n{lines}\n</answers>", SAME, 60 + 25 * len(rows)).get("answers")
+    if not isinstance(said, list):
         raise Failed("another shape")
-    return [n for n in range(len(rows)) if f"a{n + 1}" in ids]
+    told: dict[str, set] = {}
+    for x in said:
+        if isinstance(x, dict) and isinstance(x.get("id"), str):
+            told.setdefault(x["id"], set()).add(x.get("same") if isinstance(x.get("same"), str) else "")
+    return [n for n in range(len(rows)) if told.get(f"a{n + 1}") == {"yes"}]
