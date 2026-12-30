@@ -145,7 +145,7 @@ def test_should_check_can_be_added_and_is_told_last(scene):
     change(scene.asha)
     got = parts(scene.asha)
     assert got["Tune the database"]["group"] == "check" and got["Tune the database"]["because"] == "suggested"
-    assert got["Database backups: Every night"]["because"] == "unknown"
+    assert got["Database backups: Every night"]["because"] == "suggested"
     assert tell(scene.asha, include=["made-up"]).status_code == 409
     assert tell(scene.asha, include=[got["Tune the database"]["id"], note["id"]]).status_code == 200
     assert one(scene.cursor)["your_part"] == "Tune the database"
