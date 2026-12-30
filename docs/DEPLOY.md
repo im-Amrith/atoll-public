@@ -53,7 +53,15 @@ If the hours of either run out, the site stops until the next month. Nothing is 
 ## If something goes wrong
 
 - **The deploy never turns green:** open **Logs**. "DATABASE_URL cannot be read" means that the address was not copied whole. "The database is not answering" means that Neon cannot be reached, or that the address or password is wrong. A message about an upgrade means that the old version stays online and no data was changed.
-- **You lost your own key:** the free plan has no shell. On your computer, set `DATABASE_URL` and `ATOLL_SECRET` in `.env` to the same values as on Render, run `.venv\Scripts\python scripts\new_owner_key.py`, then remove them again.
+- **You lost your own key:** the free plan has no shell. On your computer, open PowerShell in this folder and type these for that window only. Never put them in `.env`, where tests could find them:
+
+  ```powershell
+  $env:DATABASE_URL = Read-Host "The address from Render"
+  $env:ATOLL_SECRET = Read-Host "ATOLL_SECRET from Render"
+  .venv\Scripts\python scripts\new_owner_key.py
+  ```
+
+  Then close the window.
 
 ## After the deployment
 
