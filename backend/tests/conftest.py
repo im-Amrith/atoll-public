@@ -105,7 +105,7 @@ class Person:
 
     def __init__(self, world, name):
         self.world, self.name = world, name
-        self.http = TestClient(world.app, base_url=SITE, headers={"Origin": SITE}, client=("127.0.0.1", 50000))
+        self.http = world.client(headers={"Origin": SITE}, client=("127.0.0.1", 50000))
         self.key = self.id = None
 
     def get(self, path):
@@ -162,7 +162,7 @@ class Agent:
 
     def __init__(self, world, key, agent_id):
         self.key, self.id = key, agent_id
-        self.http = TestClient(world.app, base_url=SITE)
+        self.http = world.client()
         self.headers = {"Authorization": f"Bearer {key}",
                         "Accept": "application/json, text/event-stream"}
 
@@ -200,6 +200,12 @@ class World:
         self.app = create_app(engine=engine, secret="test-only-server-secret", clock=self.clock)
         self.store = self.app.state.store
 
+    def client(self, **more) -> TestClient:
+        """Shares one event loop for the whole test. A new one for each request uses up the local ports of Windows."""
+        client = TestClient(self.app, base_url=SITE, **more)
+        client.portal = getattr(self, "portal", None)
+        return client
+
     def owner(self, name="Asha", team="Coconut"):
         person = Person(self, name)
         return person.enter(person.ok("/api/teams", {"team": team, "name": name}))
@@ -219,7 +225,8 @@ class World:
 @pytest.fixture
 def world(engine):
     world = World(engine)
-    with TestClient(world.app):  # runs the app's start and stop code once
+    with TestClient(world.app) as main:  # runs the app's start and stop code once
+        world.portal = main.portal
         yield world
 
 

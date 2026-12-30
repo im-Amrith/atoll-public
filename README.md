@@ -2,7 +2,7 @@
 
 Atoll remembers what a small remote team decided, and keeps every person's AI working from it.
 
-**Where it stands:** step 1 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN and see it all in a live list. Asking in plain words, the ripple and the 3D island are not built yet. See `docs/PLAN.md`.
+**Where it stands:** step 2 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, and import old chats. The ripple is being built. The 3D island is not built yet. See `docs/PLAN.md`.
 
 ## Try it on Windows
 
@@ -11,7 +11,8 @@ You need Python 3.12 and Node 22 or newer. Double-click `start.bat`. It installs
 1. Choose **Start a new team**, save your key and choose a PIN.
 2. Choose **Write a card**, share it, then **Agree to** it.
 3. Choose **Connect an AI**, copy one line and paste it into PowerShell. It asks for your project folder, sets everything up and says "Connected". Atoll works only in that folder.
-4. Choose **Invite a person** and open the link in a private window to see a teammate's side.
+4. Type a question under **Ask**, or choose **Import** to read an old chat, a Slack export, notes or a GitHub repository. You review every proposal.
+5. Choose **Invite a person** and open the link in a private window to see a teammate's side.
 
 ## The hosted site
 
@@ -25,7 +26,7 @@ It runs on free servers. **The first load can take about a minute**, because the
 
 ```
 Claude Code, Codex, other AIs          People in a browser
-   4 MCP tools, status hooks          personal key, session, PIN
+   5 MCP tools, status hooks          personal key, session, PIN
               \                          /
         access.py: who is asking, and what they may see
                           |
@@ -34,10 +35,11 @@ Claude Code, Codex, other AIs          People in a browser
               SQLite here, Postgres when hosted
 ```
 
-An AI gets four tools: `get_brief`, `find_decision`, `share_card` and `update_status`. It can propose a decision. Only a signed-in person with a PIN can agree, replace or drop one.
+An AI gets five tools: `get_brief`, `find_decision`, `share_card`, `update_status` and `confirm_change`. It can propose a decision. Only a signed-in person with a PIN can agree, replace or drop one.
 
 - **You agree to exactly what you saw.** If a card changed after you opened it, Atoll refuses and shows the new text. The text of an agreed card is never edited. A change is a new card that replaces it.
 - **Cards start private.** Nobody else can see them, or that they exist. Asking for a private card gives the same answer as asking for one that does not exist.
+- **Imports are private and do not linger.** Secrets are removed before the text is saved. The text is deleted when the review ends, or after 7 days, unless you keep it. Every proposal is an exact quote.
 - **Live updates say only "something changed"**, and only to people who can see that change.
 - **Hooks keep only the kind of activity**, such as "used a tool". Prompts, files and command output are thrown away.
 - **What an AI reports with `update_status` is visible to the team.** Secrets are removed and it is cut to 200 characters.
@@ -75,7 +77,23 @@ Measured on 30 December 2026 on one Windows 11 laptop. Full numbers are in `eval
 
 **Each missed secret would have been saved and could have been shared**, so do not put passwords in cards. On the practice examples Atoll missed only 5 of 160. The gap shows that the rules fit what they were tuned on better than new text. The new examples are also harder than the first hidden set, where Atoll had missed 6 of 60. After this measurement, a tester who had not seen the hidden examples found more wrong rules, and they were fixed. The hidden set was not measured again, so 16 describes the rules just before those fixes.
 
-**Recognising the same subject**, on 100 hidden pairs: no different subjects were wrongly joined, and **24 of 50** pairs about the same subject were not recognised. The baseline, which ignores capital letters, missed 49. Step 2 will suggest likely matches to a person.
+**Recognising the same subject**, on 100 hidden pairs: no different subjects were wrongly joined, and **24 of 50** pairs about the same subject were not recognised. The baseline, which ignores capital letters, missed 49. Atoll never joins subjects by itself. It suggests likely matches, and a person decides.
+
+**Answering questions and reading chats.** Another agent wrote each unseen set before it was measured, and each was measured once. The first result was much worse than on practice data, because the rules had been fitted to it. So the first set became practice data, the rules were made more general, and a new set was written.
+
+| On unseen data | First set | Second set, the current rules | Simple word search |
+| --- | --- | --- | --- |
+| Questions answered right | 8 of 30 | **7 of 40** | 10 of 40 |
+| "Not sure", with up to three cards | 8 | 17 | 0 |
+| Said nothing is recorded, though it is | 10 | 14 | 6 |
+| **Wrong answer given as if it were sure** | 4 | **1** | 23 |
+| Decisions found in chats | 4 of 29 | **24 of 42** | 2 of 42 |
+| Proposals that are not decisions | 4 of 8 | 20 of 43 | 0 of 2 |
+| Same subject suggested | 9 of 50 | 10 of 50 | 0 of 50 |
+
+**These are far below the plan's targets** of 90% for questions and 85% for chats. Atoll is careful, not clever: it rarely gives a wrong answer, and often says that it is not sure. Of the 24 decisions found, 13 came as "Likely" with 1 wrong beside them. The rest are under "Maybe", where most are wrong and a person skips them. An AI that asks through `find_decision` also gets the list of subjects, so that it can match other words itself. How much that helps was not measured.
+
+Models that were tried on practice data and not used: Laya (one more right answer of 30, no more decisions, 2 GB of memory) and two small word-meaning models (more wrong pairs than right ones). Jev and Adaption were never called.
 
 | Typical time for one request | 100 cards | 1,000 cards | 10,000 cards |
 | --- | --- | --- | --- |
@@ -92,7 +110,7 @@ Measured on 30 December 2026 on one Windows 11 laptop. Full numbers are in `eval
 | PIN check | 574 to 1172 ms | 1193 ms |
 | Someone else's request, quiet | 15 to 32 ms | 561 ms |
 | Someone else's request, during nonstop PIN checks | 20 to 611 ms | 1186 ms |
-| Most memory used | 111 MB of 512 | |
+| Most memory used | 113 MB of 512 | |
 
 The second run was about twice as fast, probably because the laptop was on mains power, and on battery the first time. Expect the slower numbers. The PIN check is slow on purpose, runs apart from everything else, and at most 20 requests may wait for it, so it cannot take every place on the server.
 
@@ -121,4 +139,4 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 
 ## Credits
 
-Built with FastAPI, SQLAlchemy, psycopg, the MCP Python SDK, React and Vite. The code was written with Claude Code, working from a plan by the project's author.
+Built with FastAPI, SQLAlchemy, psycopg, LangGraph, the MCP Python SDK, React and Vite. The code was written with Claude Code, working from a plan by the project's author.

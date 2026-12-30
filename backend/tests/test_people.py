@@ -44,7 +44,7 @@ def test_an_agent_key_is_refused_wherever_a_person_is_needed(team, method, path)
 def test_no_tool_lets_an_ai_agree(team):
     agent = team.asha.agent(may_share=True)
     names = {t["name"] for t in agent.rpc("tools/list").json()["result"]["tools"]}
-    assert names == {"get_brief", "share_card", "find_decision", "update_status"}
+    assert names == {"get_brief", "share_card", "find_decision", "update_status", "confirm_change"}
     made = agent.share(status="agreed", in_force=True, agreed_by="Asha")
     card = team.asha.see(made["card"]["id"]).json()["card"]
     assert (card["status"], card["in_force"]) == ("proposed", False)

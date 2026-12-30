@@ -1,6 +1,6 @@
 # Step 2 plan: "What did we decide?"
 
-Status: **waiting for a yes.** Nothing here is built. Written on 30 December 2026.
+Status: **approved and built** on 30 December 2026. The results are in the README. They are below the targets here.
 
 ## What you will be able to do
 

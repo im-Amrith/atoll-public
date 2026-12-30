@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, inspect, text
 
 from atoll import db, upgrades
 from atoll.api import create_app
-from conftest import PIN, SITE, Clock, Person
+from conftest import PIN, SITE, Clock, Person, World
 
 OLD = Path(__file__).parent / "step1"
 
@@ -57,7 +57,7 @@ def test_a_step_1_database_keeps_everything_and_works(old):
             assert any(all(new[k] == v for k, v in row.items()) for new in now), table
     clock = Clock()
     clock.now += 1000
-    world = type("W", (), {})()
+    world = World.__new__(World)
     world.app = create_app(engine=engine, secret="test-only-server-secret", clock=clock)
     with TestClient(world.app):
         asha, ravi = Person(world, "Asha"), Person(world, "Ravi")
