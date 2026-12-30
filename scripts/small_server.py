@@ -165,13 +165,14 @@ def main() -> None:
             return timed(ravi, "GET", "/api/state")[0]
 
         out["another_person_quiet"] = ms([state() for _ in range(15)])
-        stop = threading.Event()
+        stop, done = threading.Event(), []
 
         def keep_checking() -> None:
             with browser() as mine:
                 mine.cookies = asha.cookies
                 while not stop.is_set():
                     timed(mine, "POST", "/api/pin/check", json={"pin": "493817"})
+                    done.append(1)
 
         checkers = [threading.Thread(target=keep_checking) for _ in range(3)]
         for t in checkers:
@@ -181,6 +182,9 @@ def main() -> None:
         stop.set()
         for t in checkers:
             t.join()
+        if len(done) < 3:
+            sys.exit("The PIN checks in the background failed, so the numbers mean nothing.")
+        out["another_person_during_nonstop_pin_checks"]["pin_checks_done"] = len(done)
         out["memory_peak_mb"] = server.peak_mb()
     finally:
         if server:

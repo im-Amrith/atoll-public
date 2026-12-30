@@ -1,5 +1,7 @@
 """Tables and connections. The same tables work on SQLite and Postgres."""
 
+import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -102,8 +104,16 @@ def connect(url: str | URL) -> Engine:
         @on.listens_for(engine, "connect")
         def setup(connection, _):
             connection.isolation_level = None  # we send BEGIN ourselves, below
-            for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "secure_delete=ON"):
+            for pragma in ("synchronous=NORMAL", "secure_delete=ON"):
                 connection.execute(f"PRAGMA {pragma}")
+            for wait in range(200):  # SQLite does not wait by itself when two programs do this at the same moment
+                try:
+                    connection.execute("PRAGMA journal_mode=WAL")
+                    break
+                except sqlite3.OperationalError:
+                    if wait == 199:
+                        raise
+                    time.sleep(0.05)
 
         @on.listens_for(engine, "begin")
         def begin(connection):

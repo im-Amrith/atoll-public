@@ -38,6 +38,7 @@ class Store:
         self.clock = clock or (lambda: time.time_ns() // 1_000_000)
         self.live, self.limits = Live(), access.Limits(self.clock)
         self.code_tries = access.Limits(self.clock, 10)
+        self.right_pins: set[str] = set()  # people whose PIN was right, but the database went away before that was saved
 
 
 # Text
@@ -137,6 +138,11 @@ class Change:
         self.c.execute(insert(db.event).values(row))
         self.audience.add(only_for)
 
+    def save(self) -> None:
+        if self.count != self.team.events:
+            self.c.execute(update(db.team).where(db.team.c.id == self.team.id)
+                           .values(events=self.count, last_hash=self.last_hash))
+
     def card(self, card_id: str, **values) -> None:
         self.c.execute(update(db.card).where(db.card.c.id == card_id).values(
             version=new_id(), changed_at=self.now, **values))
@@ -156,8 +162,7 @@ def change(store: Store, team_id: str, viewer: Viewer | None = None) -> Iterator
                                                                                "saved, so nothing was changed.")
         w = Change(c, team, store.clock(), store.secret)
         yield w
-        if w.count != team.events:
-            c.execute(update(db.team).where(db.team.c.id == team_id).values(events=w.count, last_hash=w.last_hash))
+        w.save()
     if w.audience:
         store.live.tell(team_id, w.audience)
 

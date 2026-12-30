@@ -25,12 +25,19 @@ class TooNew(Exception):
     """The database was already upgraded by a newer Atoll."""
 
 
+class NotOurs(Exception):
+    """Another program keeps its tables here."""
+
+
 def run(c: Connection, tables: MetaData, upgrades=None) -> list[int]:
     """Brings the database up to date inside the caller's transaction, so a failure changes nothing."""
     upgrades = UPGRADES if upgrades is None else upgrades
     if c.dialect.name == "postgresql":
         c.execute(text("SELECT pg_advisory_xact_lock(4711001)"))  # two servers starting at once take turns
-    empty = not inspect(c).has_table("team")
+    there = set(inspect(c).get_table_names())
+    empty = "team" not in there
+    if empty and there & set(tables.tables):
+        raise NotOurs("This database already holds tables of another program. Give Atoll an empty one. Nothing was changed.")
     done.create(c, checkfirst=True)
     have = c.scalar(select(func.max(done.c.number))) or 0
     if have > upgrades[-1][0]:

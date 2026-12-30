@@ -13,6 +13,14 @@ You need Python 3.12 and Node 22 or newer. Double-click `start.bat`. It installs
 3. Choose **Connect an AI** and copy the steps for your tool.
 4. Choose **Invite a person** and open the link in a private window to see a teammate's side.
 
+## The hosted site
+
+It runs on free servers. **The first load can take about a minute**, because the server sleeps after 15 quiet minutes. If a page is already open, it says "Atoll is waking up" and continues by itself, without losing what you typed.
+
+- Starting a team there needs a setup code. Joining with an invite does not.
+- All data is in Postgres. Files on the server are lost on every restart, so Atoll refuses to start there without a database.
+- `docs/DEPLOY.md` has the steps to host your own copy for free.
+
 ## How it works
 
 ```
@@ -40,6 +48,10 @@ Every change adds an event that holds the hash of the event before it, and a has
 
 It does not stop someone with full control of the database. They could change the record and then rebuild the whole chain so that it checks out. Preventing that would need a copy of the latest hash kept somewhere they cannot reach, which Atoll does not do.
 
+## If someone loses their key
+
+The team owner makes a new invite for them. That ends the old key, PIN and sign-ins at once and **disconnects their AIs**, because whoever had the key could have connected one. When the person returns, Atoll lists those AIs, so they can connect the ones they know again.
+
 ## Other honest limits
 
 - Software that controls your browser could still act as you while your PIN is fresh.
@@ -48,23 +60,41 @@ It does not stop someone with full control of the database. They could change th
 - Secret removal misses some secrets. See the results below. Do not put passwords in cards.
 - Deleted text is blanked in the database. On Postgres, old copies can stay on disk until the database cleans up, and in any backup.
 
-## Results for step 1
+## Results
 
-Measured on 30 December 2026 on one Windows 11 laptop. Full numbers are in `eval/results.json`. The hidden examples were written by a separate AI agent before the code existed, and were not used to tune it. They are made up, not taken from real teams.
+Measured on 30 December 2026 on one Windows 11 laptop. Full numbers are in `eval/results.json`. Separate AI agents wrote the examples. They are made up, not taken from real teams.
 
-| Question, on hidden examples | Atoll | Simple baseline |
+**Removing secrets.** The rules were improved on 320 open practice examples, then frozen and measured once on 120 new hidden ones: keys, passwords in ordinary sentences, and Hindi and Malayalam.
+
+| On the new hidden examples | Secrets missed, of 60 | Ordinary sentences changed, of 60 |
 | --- | --- | --- |
-| Secrets missed, of 60 | **6** | 45 |
-| Ordinary sentences wrongly changed, of 60 | 3 | 5 |
-| Different subjects wrongly joined, of 50 | 0 | 0 |
-| Same subject not recognised, of 50 | **24** | 49 |
+| Atoll now | **16** | 4 |
+| Atoll before this change | 28 | 5 |
+| Simple baseline | 52 | 3 |
+| Atoll in imports, where a person reviews (step 2) | 13 | 4 |
 
-The baseline is a few well-known key shapes for secrets, and ignoring capital letters for subjects. **Each missed secret would have been saved and could have been shared.** An unrecognised subject means that two cards about the same thing do not warn about each other. Better matching is planned for step 3.
+**Each missed secret would have been saved and could have been shared**, so do not put passwords in cards. On the practice examples Atoll missed only 5 of 160. The gap shows that the rules fit what they were tuned on better than new text. The new examples are also harder than the first hidden set, where Atoll had missed 6 of 60. After this measurement, a tester who had not seen the hidden examples found more wrong rules, and they were fixed. The hidden set was not measured again, so 16 describes the rules just before those fixes.
+
+**Recognising the same subject**, on 100 hidden pairs: no different subjects were wrongly joined, and **24 of 50** pairs about the same subject were not recognised. The baseline, which ignores capital letters, missed 49. Step 2 will suggest likely matches to a person.
 
 | Typical time for one request | 100 cards | 1,000 cards | 10,000 cards |
 | --- | --- | --- | --- |
 | `get_brief`, SQLite / Postgres | 11 / 22 ms | 13 / 25 ms | 27 / 36 ms |
 | `find_decision`, SQLite / Postgres | 6 / 10 ms | 9 / 17 ms | 26 / 30 ms |
+
+**On a small server.** This laptop, held to 0.1 CPU and 512 MB like the free host, with Postgres beside it. The real host is not measured yet.
+
+| Two runs on the same day | Typical | Slowest |
+| --- | --- | --- |
+| Ready after a start | 11.5 to 28.5 s | |
+| Sign in | 3 to 10 ms | 510 ms |
+| First page | 31 to 555 ms | 1243 ms |
+| PIN check | 574 to 1172 ms | 1193 ms |
+| Someone else's request, quiet | 15 to 32 ms | 561 ms |
+| Someone else's request, during nonstop PIN checks | 20 to 611 ms | 1186 ms |
+| Most memory used | 111 MB of 512 | |
+
+The second run was about twice as fast, probably because the laptop was on mains power, and on battery the first time. Expect the slower numbers. The PIN check is slow on purpose, runs apart from everything else, and at most 20 requests may wait for it, so it cannot take every place on the server.
 
 One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured from Node and not inside a real session. The hook at the start of a Claude Code session is slower, because it has to start PowerShell.
 
@@ -76,7 +106,7 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 | Codex and Antigravity | **Not tested.** A scripted client used the same address. Their setup steps come from their documentation |
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
 | Databases | Every database test runs on SQLite and on Postgres 18 |
-| Hosting | **Not tested.** It has run only on one laptop, without https |
+| Hosting | **Not tested.** It has run only on one laptop, without https. Docker cannot run here, so the Dockerfile was never built |
 
 ## Tests
 

@@ -3,6 +3,7 @@
 It cannot catch everything. eval/run.py measures what it misses and what it removes wrongly.
 """
 
+import itertools
 import math
 import re
 from collections import Counter
@@ -11,6 +12,7 @@ from . import spoken
 
 GONE = "[secret removed]"
 HIDDEN = "[hidden {}]"
+MARK = re.compile(r"\[secret removed\]|\[hidden \d{1,6}\]")
 
 # Shapes that are a key wherever they appear.
 SHAPES = [
@@ -55,7 +57,7 @@ PARTS = [
     r"(?:hooks\.slack\.com/(?:services|workflows)|discord(?:app)?\.com/api/webhooks)/(?P<s>[A-Za-z0-9_/-]{16,})",
     r"\b[a-z][a-z0-9+.-]{0,20}://[^\s:/@'\"]{0,100}:(?P<s>[^\s'\"]{1,200}?)@(?=[\w.\[-]+(?:[:/?\s'\",)]|$))",
     r"\bhttps?://(?P<s>[A-Za-z0-9_-]{16,})@",
-    r"\b(?:Bearer|Basic)\s+(?P<s>[A-Za-z0-9._~+/=-]{8,})",
+    r"\b(?:Bearer|Basic)\s+(?P<s>(?=\S{1,200}[A-Z0-9=])[A-Za-z0-9._~+/=-]{8,})",
     r"[?&](?:sig|signature|token|key|api_?key|access_token|code|secret|password)=(?P<s>[^&\s'\"]{6,})",
     r"\bmysql\w{0,10}\b[^\n]{0,200}?\s-p(?P<s>[^\s$]\S*)",
     r"\s(?:-u|--user)\s+['\"]?[\w.@-]+:(?P<s>[^\s'\"]+)",
@@ -73,7 +75,7 @@ NAME = r"(?:pass(?:word|wd|code|phrase|wort)?|pwd|secret|token|api[ _-]?key|(?:a
 VALUE = r"(?:\"(?P<a>[^\"\n]+)\"|'(?P<b>[^'\n]+)'|`(?P<c>[^`\n]+)`|(?P<d>[^\s\"'`,;]+))"
 
 # NAME = value, "name": "value", --name value
-ASSIGNED = re.compile(rf"(?i)[\w.-]{{0,40}}{NAME}[\"']?\]?\s*(?:=>|:=|=|:)\s*[bru]?{VALUE}")
+ASSIGNED = re.compile(rf"(?i)[\w.-]{{0,40}}{NAME}[\"']?\]?\s*(?:=>|:=|=|:)\s*(?:[bru]{{1,2}}(?=[\"']))?{VALUE}")
 FLAG = re.compile(rf"(?i)--[\w-]{{0,40}}{NAME}(?:\s+|=){VALUE}")
 COOKIE = re.compile(r"(?i)\b[\w.-]{0,40}(?:session|sess|sid|cookie|auth|jwt|csrf)[\w.-]{0,40}=(?P<d>[^\s;,'\"]{16,})")
 
@@ -87,7 +89,7 @@ NEXT = re.compile(rf"(?i)\b(?:password|passcode|passphrase|passwd|pwd|pass)\s+{V
 LONG = re.compile(rf"(?i)\b(?:token|secret|key|credential|cookie)s?\b[^\n]{{0,60}}?[\s:='\"]"
                   r"(?P<d>(?=\S{0,200}\d)(?=\S{0,200}[A-Za-z])[A-Za-z0-9+/_=.~-]{16,})")
 CODE_AFTER = re.compile(r"(?i)\b(?:otp|one[- ]time (?:pass)?(?:code|word|pin)|verification code|security code|"
-                        r"2fa code|login code|passcode|pin)\b(?! ?code)[^\d\n]{0,30}(?P<s>\d{4,8})\b")
+                        r"2fa code|login code|passcode|pin)\b(?!\s?-?code)[^\d\n]{0,30}(?<!\w)(?P<s>\d{4,8})\b")
 CODE_BEFORE = re.compile(r"(?i)\b(?P<s>\d{4,8})\b(?=[^\d\n]{0,25}\b(?:otp|verification code|security code|"
                          r"2fa code|login code|passcode)\b)")
 GROUPS = re.compile(r"(?i)\b(?:code|token|key|secret|licen[cs]e)\b[^\n]{0,30}?"
@@ -103,8 +105,8 @@ NOT_A_KEY = re.compile(r"(?i)sha|md5|hash|digest|checksum|commit|etag|integrity|
 KEY_WORD = re.compile(r"(?i)\bkeys?\b|\btokens?\b|\bsecrets?\b|\buse\b|कुंजी|\bकी\b|കീ(?!\w)|ടോക്കൺ|टोकन")
 UUID = re.compile(r"(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 PLACEHOLDER = re.compile(
-    r"(?i)^(?:\[secret|<|\$|%|\{\{?|\*+$|x{3,}|\.{3}|your|my[_-]|example|placeholder|redacted|process\.env|"
-    r"change[-_ ]?(?:me|this)[-_ ]|os\.|env[.(]|secrets\.|vault|config\.|settings\.|self\.|this\.)")
+    r"(?i)^(?:\[secret|<|(?-i:\$(?:[A-Z_]{3,}|env|[({]))|%|\{\{?|\*+$|x{3,}|\.{3}|your(?:[-_ .]|[a-z]*$)|(?-i:my[_-][a-z_-]*$)|example|placeholder|redacted|process\.env|"
+    r"change[-_ ]?(?:me|this)[-_ ]|os\.|env[.(]|secrets\.|vault(?:[.:/(]|$)|config\.|settings\.|self\.|this\.)")
 ORDINARY = set("""
 a an and any are as at be been being but by can cannot changed common correct default different empty encrypted
 expired field for from generated given gone good hashed hidden here how in incorrect invalid is it its
@@ -113,7 +115,8 @@ okay old on only optional or our out plain protected ready rejected required res
 secure see sent set shared short shown some still stored strong string str text that the their there they this to
 too true false undefined unique unchanged unknown unused used valid visible wrong weak what when where which while
 who why will with without working yes you your ask ping contact dm tbd pending talk check follows below above attached
-visit click try again rakha hai bool int boolean number bytes object managed based authentication
+visit click try again rakha hai simple random temporary leaked easy hard hardcoded basic public ours theirs
+button screen page box blank bool int boolean number bytes object managed based authentication
 login refresh reuse storage policy manager management rotation field_name input prompt prompts strength hash hashing
 """.split())
 
@@ -153,6 +156,16 @@ def _random(value: str) -> bool:
 
 
 def redact(text: str) -> str:
+    """Removes secrets. What is left is read again, because one secret can hide the next."""
+    for _ in range(4):
+        cleaned = _once(text)
+        if cleaned == text:
+            break
+        text = cleaned
+    return text
+
+
+def _once(text: str) -> str:
     for shape in SHAPES:
         text = re.sub(shape, lambda m: m[0] if _filler(m[0]) else GONE, text, flags=re.S)
 
@@ -174,11 +187,16 @@ def redact(text: str) -> str:
         value, group = _value(match)
         if PLACEHOLDER.match(value) or value.lower() in ORDINARY or len(value) < 4:
             return match[0]
+        if value.isdigit() and spoken.ordinary_number(match.string, match.start(group), match.start(group) + len(value)) \
+                or re.match(r"\s?-?code", match["m"], re.I) and match["n"].lower() == "pin":
+            return match[0]
         if match["n"].lower() in ("pin", "otp") and not value.isdigit() or match["m"].startswith("@"):
             return match[0]
+        if re.fullmatch("[A-Z][a-z]+", value) and re.search(r"\bto\s+$", match.string[:match.start(group)]):
+            return match[0]  # "send the password to Lakshmikanth"
         # A plain word counts only straight after "password is", at the end of a phrase.
         rest = match.string[match.end():]
-        plain_word = not match["m"].strip() and re.match(r"\s*(?:$|[,.;)\n]|for\b|on\b)", rest)
+        plain_word = not match["m"].strip() and re.match(r"\s*(?:$|[,.;)\n]|for\b|on\b)", rest) and not spoken.ordinary_word(value)
         return cut(match, value, group) if _mixed(value) or value.isdigit() or plain_word else match[0]
 
     def following(match: re.Match) -> str:
@@ -205,23 +223,29 @@ def redact(text: str) -> str:
         text = re.sub(pattern, part, text)
     text = ASSIGNED.sub(assigned, text)
     text = FLAG.sub(assigned, text)
-    text = COOKIE.sub(assigned, text)
+    text = COOKIE.sub(lambda m: assigned(m) if re.search(r"\d", m["d"]) else m[0], text)
     text = SAID.sub(said, text)
     text = SAID_MIXED.sub(following, text)
     text = NEXT.sub(following, text)
     text = LONG.sub(long, text)
-    for pattern in (CODE_AFTER, CODE_BEFORE, GROUPS):
-        text = pattern.sub(part, text)
+    text = GROUPS.sub(part, text)
+    for pattern in (CODE_AFTER, CODE_BEFORE):
+        text = pattern.sub(lambda m: m[0] if spoken.ordinary_number(m.string, *m.span("s")) else part(m), text)
     text = WEAK.sub(GONE, text)
     text = RUN.sub(run, text)
     if KEY_WORD.search(text) and not NOT_A_KEY.search(text):
         text = HEX.sub(GONE, text)
-    return _replace(text, spoken.find(text)[0], lambda _: GONE)
+    return _replace(text, spoken.find(_blank(text))[0], lambda _: GONE)
+
+
+def _blank(text: str) -> str:
+    """Old marks become spaces of the same length, so they are not read as words."""
+    return MARK.sub(lambda m: " " * len(m[0]), text)
 
 
 def _replace(text: str, places: list[tuple[int, int]], put) -> str:
     """Puts a mark at each place, from left to right. Places that touch become one, and old marks stay."""
-    kept = [m.span() for m in re.finditer(re.escape(GONE), text)]
+    kept = [m.span() for m in MARK.finditer(text)]
     joined: list[list[int]] = []
     for start, end in sorted(p for p in places if not any(p[0] < e and s < p[1] for s, e in kept)):
         if joined and start <= joined[-1][1]:
@@ -235,18 +259,21 @@ def _replace(text: str, places: list[tuple[int, int]], put) -> str:
     return "".join(out) + text[last:]
 
 
-def hide(text: str) -> tuple[str, list[str]]:
+def hide(text: str) -> tuple[str, dict[str, str]]:
     """For imports, where a person reviews every card. Removes secrets, and also hides what only might be one.
 
     Returns the text with marks such as [hidden 1], and what is behind each mark, so the person can bring it back.
+    A mark that was in the text already keeps its meaning: its number is not used again.
     """
-    text, hidden = redact(text), []
+    text, hidden = redact(text), {}
+    numbers = (n for n in itertools.count(1) if HIDDEN.format(n) not in text)
 
     def put(value: str) -> str:
-        hidden.append(value)
-        return HIDDEN.format(len(hidden))
+        mark = HIDDEN.format(next(numbers))
+        hidden[mark] = value
+        return mark
 
-    places = spoken.find(text)[1]
+    places = spoken.find(_blank(text))[1]
     if not NOT_A_KEY.search(text):
         places += [m.span() for m in HEX.finditer(text)]
     return _replace(text, places, put), hidden

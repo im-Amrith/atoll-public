@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import os
+import traceback
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -119,7 +120,8 @@ async def _open_store(app: FastAPI) -> None:
             log.warning("The database is not answering, or its address or password is wrong. Trying again in %s s.", wait)
         except Exception:
             # Stay "not ready", so a host keeps the version that works instead of switching to this one.
-            log.exception("Atoll could not open its database. It will not start until this is fixed.")
+            log.error("Atoll could not open its database. It will not start until this is fixed.\n%s",
+                      settings.without_password(traceback.format_exc()))
             return
         await asyncio.sleep(wait)
         wait = min(wait * 2, 15)
@@ -156,7 +158,8 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
     async def refused(_request: Request, error: Refused):
         return _refusal(error)
 
-    async def not_answering(_request: Request, _error: Exception):
+    async def not_answering(_request: Request, error: Exception):
+        log.warning("The database did not answer: %s", type(getattr(error, "orig", None) or error).__name__)
         return _refusal(_waking())
 
     for kind in NOT_ANSWERING:

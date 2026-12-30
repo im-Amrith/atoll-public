@@ -13,6 +13,7 @@ from sqlalchemy.exc import OperationalError
 
 from atoll import api, db, settings
 from atoll.api import create_app
+from conftest import Person
 
 HOST = "https://atoll-test.example"
 NEW = {"team": "Coconut", "name": "Asha"}
@@ -180,3 +181,29 @@ def test_checking_a_pin_does_not_hold_up_other_people(team):
         free.set()
         for check in checks:
             check.join()
+
+
+def test_a_lost_answer_is_given_again_to_the_same_request_only(team):
+    """A key is shown once. If that one answer is lost on its way, sending the same request again must bring it back."""
+    click, body = "a" * 24, {"team": "Palm", "name": "Zoya"}
+    zoya = Person(team, "Zoya")
+    first = zoya.ok("/api/teams", body, key=click)
+    assert Person(team, "Zoya").ok("/api/teams", body, key=click) == first
+    assert Person(team, "Eve").post("/api/teams", {**body, "name": "Eve"}, key=click).status_code == 409
+    zoya.enter(first)  # a PIN is set now, so the answer arrived
+    assert Person(team, "Zoya").post("/api/teams", body, key=click).status_code == 409
+
+    invite = team.asha.ok("/api/invites", {"name": "Dev"})["invite"]
+    joined = Person(team, "Dev").ok("/api/join", {"invite": invite}, key="b" * 24)
+    assert Person(team, "Dev").ok("/api/join", {"invite": invite}, key="b" * 24) == joined
+    assert Person(team, "Eve").post("/api/join", {"invite": invite}, key="c" * 24).status_code == 404
+    team.clock.forward(minutes=11)
+    assert Person(team, "Dev").post("/api/join", {"invite": invite}, key="b" * 24).status_code == 404
+    assert [p["name"] for p in team.asha.state()["people"]].count("Dev") == 1
+
+
+def test_a_short_request_key_never_shows_a_key_again(team):
+    """Someone could guess a short one, such as "1"."""
+    body = {"team": "Palm", "name": "Zoya"}
+    Person(team, "Zoya").ok("/api/teams", body, key="1")
+    assert Person(team, "Eve").post("/api/teams", body, key="1").status_code == 409

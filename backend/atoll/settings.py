@@ -1,8 +1,11 @@
 """Settings from the environment, or from .env in the project folder."""
 
 import os
+import re
 import secrets
 from pathlib import Path
+
+from sqlalchemy import make_url
 
 from . import db
 from .record import Store
@@ -27,6 +30,14 @@ def hosted() -> bool:
 def check() -> None:
     """Stops at once when a setting is missing, before anything is opened."""
     load_env()
+    if url := os.environ.get("DATABASE_URL"):
+        try:
+            readable = make_url(url).host is not None or url.startswith("sqlite")
+        except Exception:
+            readable = False
+        if not readable:
+            raise SystemExit("DATABASE_URL cannot be read. Copy the whole database address again. It looks like "
+                             "postgresql://USER:PASSWORD@HOST/NAME.")
     if hosted():
         lost = [n for n in ("DATABASE_URL", "ATOLL_SECRET", "ATOLL_SETUP_CODE") if not os.environ.get(n)]
         if lost:
@@ -34,6 +45,15 @@ def check() -> None:
                              "data would be lost on every restart. See docs/DEPLOY.md.")
         if not os.environ["DATABASE_URL"].startswith(("postgres://", "postgresql://")):
             raise SystemExit("DATABASE_URL must be a Postgres address, starting with postgresql://.")
+
+
+def without_password(text: str) -> str:
+    """For the log. An error can repeat a part of the database's address."""
+    after = os.environ.get("DATABASE_URL", "").partition("://")[2]
+    for part in {after, *re.split(r"[/:@?&=]", after)}:
+        if len(part) > 3 and part not in ("postgres", "atoll"):
+            text = text.replace(part, "***")
+    return text
 
 
 def open_store() -> Store:

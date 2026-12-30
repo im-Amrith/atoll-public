@@ -41,6 +41,13 @@ def postgres():
     engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def quick_pins(request, monkeypatch):
+    """The PIN hash is slow on purpose. Files that are not about PINs use a quick one. The rest use the real one."""
+    if request.module.__name__ in ("test_cards", "test_privacy", "test_agents", "test_log", "test_attack"):
+        monkeypatch.setattr("atoll.keys.PIN_COST", 2)
+
+
 SITE = "http://127.0.0.1:8000"
 PIN = "493817"
 

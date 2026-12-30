@@ -5,6 +5,7 @@ redact.py finds what looks like a key by itself. Here a word counts because of t
 """
 
 import re
+from bisect import bisect_left, bisect_right
 
 # Words that say a password is near. Spelling mistakes such as "passwrod" count too.
 PASSWORD = (r"(?<![\w-])(?:p[as]{2,4}w[ord]{2,5}s?|pass(?:code|phrase|key)?|pwd?|creds?|credentials?|log ?in|sign ?in|"
@@ -18,7 +19,7 @@ PHRASE = (r"(?:pass|login |log-in |secret |recovery |seed )phrase|\bmnemonic\b|\
           r"वाक्य|വാചകം|വാക്യം")
 # Words that say a short number is a code. A bare "code" needs a door, a safe or the like in the sentence.
 CODE = (r"(?<![\w-])(?:pin(?!\s?-?code)|puk|otp|mpin|passcode|(?:un)?lock(?!\s(?:the|in|it|down|this|that|a|an|our|your|my|to|all)\b)|locker|keypad|alarm|safe|combination)(?![\w-])|"
-        r"पिन(?!\s?कोड)|ओटीपी|तिजोरी|लॉक|പിൻ(?!\s?കോഡ്)|ഒടിപി|ഒ\.?ടി\.?പി|സേഫ്|ലോക്ക്|"
+        r"पिन(?!\s?कोड)|ओटीपी|तिजोरी|लॉक|പിൻ(?!\s?കോഡ്)|ഒടിപി|ഒ\.?ടി\.?പി|സേഫ്|ലോക്ക്(?!\s?ചെയ്)|"
         r"(?<!\w)gate\s(?:pe|par|il|la|ka|ki|nte|inte|code)(?!\w)|(?:door|gate|locker|lift|entry|entrance)\s(?:pass)?code|"
         r"(?:दरवा|गेट|ताल|लॉकर)\S*\s[^\n]{0,20}?कोड|(?:വാതി|ഗേറ്റ|പൂട്ട|ലോക്കറ)\S*\s[^\n]{0,20}?കോഡ്")
 SAY_IT = (r"(?<![\w-])(?:try|type|types|typing|enter|use|put|give|daal\w*|dal(?:o|kar|na)|likh\w*|dab\w+|adi(?:kk|ch)\w*|"
@@ -66,15 +67,18 @@ varunnilla kittunnilla ellarkkum aarkum innale naale ippo ini oru ella
 figma canva github gitlab gmail google outlook slack zoom notion netflix hotstar jenkins postgres database vercel
 render neon supabase aws azure stripe razorpay laptop printer hostel guest network android iphone windows linux
 great thanks thank done nice super cool perfect wow sorry congrats hello hi yay finished fixed merged
+cloudflare kubernetes doppler hardcoded simple random temporary leaked easy hard
 chrome dashboard notebook notebooks warehouse localhost production autofocused bitwarden keepass lastpass instagram facebook whatsapp youtube
 """.split())
 ENDINGS = re.compile(r"(?i)(?:ed|ing|ings|tion|tions|able|ible|ary|ory|ment|ments|ness|ful|less|ous|ity|ally|ly|ance|"
                      r"ence|ive|ised|ized|word|words|unnu|unnilla|anam|ikkanam|unna|er|ers|or|ors|al|als|ate|ates|age|ages|ure|ures|ism|"
                      r"ist|ists|ship|hood|ward|wards|ic|ics|ies|ses|ent|ents|ant|ants|ize|ise|ify|body|thing|where|self|selves|"
                      r"side|line|lines|room|point|points|time|times|work|works|out|down|over|end|ends|date|dates)$")
-GAP = r"[^\n]{0,60}?"
+AFTER_CODE = set("""hai hain aanu aan ennu then and for only quick quickly now please valid expires use enter dont hurry
+jaldi vegam but not till until from with was that the this your you are dabana dabao daalo dalo likho laga kar thaa
+njekkiyal adikku mathi maati pinne ini aakki aayi shared works""".split())
 UNIT = re.compile(r"(?i)^\s*(?:ms|s|sec\w*|min\w*|h|hours?|days?|digits?|characters?|chars?|tokens?|times|users|people|"
-                  r"calls|lines|words|cards|rows|files|points|(?:a|per) (?:day|week|month|year)|%|kb|mb|gb|px|rs|rupees|am|pm|pages?|लोग|मिनट|अंक|अक्षर|രൂപ|മിനിറ്റ്|അക്ഷരം|തവണ)(?!\w)")
+                  r"metres?|meters?|seats|errors|requests|calls|lines|words|cards|rows|files|points|(?:a|per) (?:day|week|month|year)|%|kb|mb|gb|px|rs|rupees|am|pm|pages?|लोग|मिनट|अंक|अक्षर|രൂപ|മിനിറ്റ്|അക്ഷരം|തവണ)(?!\w)")
 NUMBERED = re.compile(r"(?i)(?:number|no\.?|num|nos|room|order|bill|invoice|ticket|issue|error|line|port|flat|table|step|"
                       r"version|http|rs\.?|₹|\$|#|ref|id|नंबर|संख्या|कमरा|कमरे|നമ്പർ|റൂം|बिल|ബിൽ)[\s:.-]*$")
 NUMBERS = re.compile(r"(?<![\w.,:/+₹$#-])(?:\d{4,8}|\d{3}[ -]\d{3}|\d{2}-\d{2}-\d{2})(?![\w:/-]|[.,]\d)")
@@ -83,7 +87,7 @@ NUMBERS = re.compile(r"(?<![\w.,:/+₹$#-])(?:\d{4,8}|\d{3}[ -]\d{3}|\d{2}-\d{2}
 def _core(match: re.Match) -> tuple[int, int, str]:
     """A word without the quotes and commas around it."""
     raw, start = match[0], match.start()
-    left = len(raw) - len(raw.lstrip(EDGES))
+    left = len(raw) - len(raw.lstrip(EDGES + "/="))
     word = raw[left:].rstrip(EDGES)
     if word.endswith("."):
         word = word.rstrip("." + EDGES)
@@ -117,8 +121,32 @@ def _odd(word: str) -> bool:
 
 
 def _near(places: list[tuple[int, int]], start: int, end: int, before: int, after: int) -> bool:
-    """Is one of the places at most `before` characters before, or `after` characters after?"""
-    return any(0 <= start - e <= before or 0 <= s - end <= after for s, e in places)
+    """Is one of the places at most `before` characters before, or `after` characters after? They are in order."""
+    i = bisect_right(places, start, key=lambda p: p[1])  # the last one that ends before the word
+    if i and start - places[i - 1][1] <= before:
+        return True
+    i = bisect_left(places, end, key=lambda p: p[0])
+    return i < len(places) and places[i][0] - end <= after
+
+
+def _inside(places: list[tuple[int, int]], start: int, end: int) -> bool:
+    i = bisect_right(places, start, key=lambda p: p[1])
+    return i < len(places) and places[i][0] < end
+
+
+def ordinary_word(word: str) -> bool:
+    return word.casefold() in COMMON or bool(ENDINGS.search(word)) and len(word) > 5
+
+
+def ordinary_number(text: str, start: int, end: int) -> bool:
+    """A year, an amount, or a count of something: "4000 requests"."""
+    if re.fullmatch(r"(?:19|20)\d\d", text[start:end]) and not re.search(r"(?i)(?:\bis|[:=]|pin|otp|code)\s*$", text[max(0, start - 12):start]):
+        return True
+    if UNIT.match(text[end:end + 20]) or NUMBERED.search(text[max(0, start - 14):start]):
+        return True
+    after = re.match(r"\s([a-z]{3,})", text[end:end + 30])
+    return bool(after) and after[1] not in AFTER_CODE and (after[1] in COMMON or after[1].endswith("s")) \
+        and "-" not in text[start:end]
 
 
 def phrases(text: str) -> list[tuple[int, int]]:
@@ -147,7 +175,7 @@ def find(text: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
 
     for match in WORD.finditer(text):
         start, end, word = _core(match)
-        if len(word) < 5 or any(s < end and start < e for s, e in passwords):
+        if len(word) < 5 or _inside(passwords, start, end):
             continue
         typed = _typed(word)
         if typed:
@@ -163,14 +191,15 @@ def find(text: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
             before, after = text[max(0, start - 60):start], text[end:end + 12]
             value = re.search(r"(?i)(?:\b(?:is|now|to|be)|[:=/(-]|(?<!\w)(?:pass|pw|pwd|password))\s*[\"'(“]?$", before)
             closes = re.match(r"(?i)[\"')”]?\s*(?:$|[,.;।\n)]|(?:hai|hain|aanu|aan|ennu|ennaanu|rakha|है|आहे|ആണ്|എന്ന)|all\b)", after)
-            if _near(passwords, start, end, 60, 30) and (value and (closes or not native) or closes or native):
+            name = word[0].isupper() and word[1:].islower()  # Kubernetes, Priyadarshini
+            if not name and _near(passwords, start, end, 60, 30) and (value and (closes or not native) or closes or native):
                 sure.append((start, end))
-            elif hints and (value or closes):
+            elif hints and (value or closes) and not name:
                 doubtful.append((start, end))
 
     for match in NUMBERS.finditer(text):
         start, end = match.span()
-        if UNIT.match(text[end:]) or NUMBERED.search(text[max(0, start - 14):start]):
+        if ordinary_number(text, start, end):
             continue
         year = re.fullmatch(r"(?:19|20)\d\d", match[0])
         if _near(codes, start, end, *((12, 5) if year else (45, 30))):

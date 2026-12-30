@@ -11,6 +11,7 @@ import secrets
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
 
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import IntegrityError
@@ -25,11 +26,28 @@ SESSION_LIFE = 7 * DAY
 PIN_LIFE = 30 * 60_000
 PIN_TRIES = 5
 PIN_WAIT = 15 * 60_000
+PIN_COST = 2**14  # 16 MB and about 0.1 s of one fast CPU. Changing it makes every saved PIN wrong
+PIN_LINE = 20  # requests that may wait for the slow hash at once. The server has 40 threads for everyone
+SAY_AGAIN = 10 * 60_000  # how long a new key can be shown again to the very same request
 TOOLS = ("claude-code", "claude", "codex", "antigravity", "other")
 
 
 def _new(kind: str) -> str:
     return f"atl_{kind}_{secrets.token_hex(32)}"
+
+
+def _personal_key(store: Store, *request: str) -> str:
+    """The same request gives the same key, so an answer lost on its way can be given again. Without the server's
+    secret and the request's own random key nobody can work it out. A short request key could be guessed, so then
+    the new key is random and is shown only once."""
+    return "atl_p_" + record.keyed(store.secret, "personal key", *request) if len(request[-1]) >= 20 else _new("p")
+
+
+def _say_again(c, store: Store, key: str) -> str | None:
+    """A new session, if this key was just made, nobody has used it to choose a PIN, and its answer was lost."""
+    p, now = db.person.c, store.clock()
+    person = c.execute(select(db.person).where(p.key_hash == digest(key), p.left_at.is_(None), p.pin_hash.is_(None))).first()
+    return _start_session(c, person.team_id, person.id, now) if person else None
 
 
 def _name(text: str) -> str:
@@ -69,7 +87,7 @@ def sign_out(store: Store, token: str) -> None:
 def new_team(store: Store, team_name: str, person_name: str, request: str) -> tuple[str, str]:
     """Returns the owner's personal key and their session."""
     team_name, person_name = _name(team_name), _name(person_name)
-    key, team_id, person_id = _new("p"), new_id(), new_id()
+    key, team_id, person_id = _personal_key(store, team_name, person_name, request), new_id(), new_id()
     try:
         with db.writing(store.engine) as c:
             now = store.clock()
@@ -79,10 +97,17 @@ def new_team(store: Store, team_name: str, person_name: str, request: str) -> tu
             c.execute(insert(db.request_key).values(team_id=team_id, actor_id="new team", key=record.keyed(store.secret, request),
                                                     action="new_team", result_id=team_id, at=now))
             token = _start_session(c, team_id, person_id, now)
+            w = record.Change(c, c.execute(select(db.team).where(db.team.c.id == team_id)).one(), now, store.secret)
+            w.event("team_created", ("person", person_id), person_id=person_id)
+            w.save()
     except IntegrityError:
-        raise Refused(409, "already_done", "This team was already created.") from None
-    with change(store, team_id) as w:
-        w.event("team_created", ("person", person_id), person_id=person_id)
+        k = db.request_key.c
+        with db.writing(store.engine) as c:
+            fresh = c.scalar(select(k.at).where(k.actor_id == "new team", k.key == record.keyed(store.secret, request),
+                                                k.at > store.clock() - SAY_AGAIN))
+            token = _say_again(c, store, key) if fresh else None
+        if token is None:
+            raise Refused(409, "already_done", "This team was already created.") from None
     return key, token
 
 
@@ -136,8 +161,8 @@ def invite_again(store: Store, viewer: Viewer, person_id: str, request: str) -> 
         return token
 
 
-def join(store: Store, token: str) -> tuple[str, str]:
-    """Uses an invite once. Returns a new personal key and a session."""
+def join(store: Store, token: str, request: str = "") -> tuple[str, str]:
+    """Uses an invite once. Returns a new personal key and a session. The same request gets the same answer again."""
     wrong = Refused(404, "bad_invite", "This invite does not work. It may be used already, older than 7 days, or "
                                        "copied wrongly. Ask your team owner for a new one.")
     i = db.invite.c
@@ -148,10 +173,14 @@ def join(store: Store, token: str) -> tuple[str, str]:
     with change(store, team_id) as w:
         found = w.c.execute(select(db.invite).where(i.token_hash == digest(token), i.used_at.is_(None),
                                                     i.expires_at > w.now)).first()
+        key = _personal_key(store, token, request)
         if found is None:
-            raise wrong
+            used = w.c.scalar(select(i.used_at).where(i.token_hash == digest(token)))
+            again = _say_again(w.c, store, key) if used and used > w.now - SAY_AGAIN else None
+            if again is None:
+                raise wrong
+            return key, again
         w.c.execute(update(db.invite).where(i.id == found.id).values(used_at=w.now))
-        key = _new("p")
         if found.person_id:
             person_id = found.person_id
             w.c.execute(update(db.person).where(db.person.c.id == person_id).values(key_hash=digest(key)))
@@ -195,6 +224,9 @@ def new_owner_key(store: Store, team_id: str) -> str:
         key, server = _new("p"), ("server", "server")
         w.event("key_replaced", server, person_id=w.team.owner_id)
         _cut_off(w, server, w.team.owner_id, reconnect=True)
+        # Only owners make invites, so whoever had the old key could have made these.
+        i = db.invite.c
+        w.c.execute(update(db.invite).where(i.team_id == team_id, i.used_at.is_(None)).values(used_at=w.now))
         w.c.execute(update(db.person).where(db.person.c.id == w.team.owner_id).values(key_hash=digest(key)))
         return key
 
@@ -257,17 +289,32 @@ def allow_sharing(store: Store, viewer: Viewer, agent_id: str, allowed: bool) ->
 
 def _step_aside() -> None:
     if sys.platform == "linux":  # there, this lowers only the thread that calls it
-        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 15)
+        with suppress(OSError):  # not allowed here: the hash still runs, only less politely
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 15)
 
 
 # The hash is slow on purpose and takes 16 MB. One at a time, behind all other work, so a small server stays usable.
 _pins = ThreadPoolExecutor(1, "pin", initializer=_step_aside)
 
 
+_line, _choosing, _guard = threading.BoundedSemaphore(PIN_LINE), set(), threading.Lock()
+
+
+@contextmanager
+def _in_line():
+    """Waiting for the hash holds one of the server's threads. Never let that be all of them."""
+    if not _line.acquire(blocking=False):
+        raise Refused(429, "busy", "Many people are entering a PIN right now. Wait a few seconds, then try again.")
+    try:
+        yield
+    finally:
+        _line.release()
+
+
 def _pin_hash(store: Store, pin: str, salt: bytes) -> str:
     # Mixed with the server's secret: a stolen database alone is not enough to guess a short PIN.
     mixed = hmac.digest(store.secret, pin.encode(), "sha256")
-    hashed = _pins.submit(hashlib.scrypt, mixed, salt=salt, n=2**14, r=8, p=1, dklen=32).result()
+    hashed = _pins.submit(hashlib.scrypt, mixed, salt=salt, n=PIN_COST, r=8, p=1, dklen=32).result()
     return salt.hex() + ":" + hashed.hex()
 
 
@@ -277,37 +324,63 @@ def set_pin(store: Store, viewer: Viewer, token: str, pin: str) -> None:
     steps = {(int(b) - int(a)) % 10 for a, b in zip(pin, pin[1:])}
     if len(steps) == 1 and steps <= {0, 1, 9}:
         raise Refused(422, "bad_pin", "That PIN is too easy to guess. Avoid repeats like 000000 and runs like 123456.")
-    hashed = _pin_hash(store, pin, secrets.token_bytes(16))
+    exists = Refused(409, "pin_exists", "You already have a PIN. If you forgot it, ask your team owner for a new invite.")
     p = db.person.c
+    with store.engine.connect() as c:
+        if c.scalar(select(p.pin_hash).where(p.id == viewer.person_id)):
+            raise exists
+    with _guard:
+        if viewer.person_id in _choosing:
+            raise Refused(409, "pin_saving", "Your PIN is being saved already. Wait a moment.")
+        _choosing.add(viewer.person_id)
+    try:
+        with _in_line():
+            hashed = _pin_hash(store, pin, secrets.token_bytes(16))
+    finally:
+        with _guard:
+            _choosing.discard(viewer.person_id)
     with db.writing(store.engine) as c:
-        done = c.execute(update(db.person).where(p.id == viewer.person_id, p.pin_hash.is_(None)).values(pin_hash=hashed))
-        if not done.rowcount:
-            raise Refused(409, "pin_exists", "You already have a PIN. If you forgot it, ask your team owner for a new invite.")
+        person = c.execute(select(db.person).where(p.id == viewer.person_id).with_for_update()).first()
+        # The key may have been replaced during the slow hash. Then this sign-in must not choose the PIN.
+        if person is None or not access.still_allowed(c, viewer):
+            raise Refused(401, "signed_out", "Your access ended before this was saved, so nothing was changed.")
+        if person.pin_hash:
+            raise exists
+        c.execute(update(db.person).where(p.id == viewer.person_id).values(pin_hash=hashed))
         c.execute(update(db.session).where(db.session.c.token_hash == digest(token)).values(pin_at=store.clock()))
 
 
 def check_pin(store: Store, viewer: Viewer, token: str, pin: str) -> None:
-    p = db.person.c
     # Count the try before checking it, so many tries at the same moment cannot slip past the limit.
+    with _in_line():
+        _check_pin(store, viewer, token, pin)
+
+
+def _check_pin(store: Store, viewer: Viewer, token: str, pin: str) -> None:
+    p = db.person.c
     with db.writing(store.engine) as c:
         now = store.clock()
         person = c.execute(select(db.person).where(p.id == viewer.person_id).with_for_update()).one()
+        owed = person.id in store.right_pins
         if person.pin_hash is None:
             raise Refused(409, "no_pin", "Choose a PIN first.")
-        if person.pin_locked_until and person.pin_locked_until > now:
+        if person.pin_locked_until and person.pin_locked_until > now and not owed:
             minutes = -(-(person.pin_locked_until - now) // 60_000)
             raise Refused(429, "pin_locked", f"Too many wrong tries. Wait {minutes} minutes, then try again.")
-        tries = (0 if person.pin_locked_until else person.pin_tries) + 1
+        tries = (0 if person.pin_locked_until or owed else person.pin_tries) + 1
         c.execute(update(db.person).where(p.id == person.id).values(
             pin_tries=tries, pin_locked_until=now + PIN_WAIT if tries >= PIN_TRIES else None))
+    store.right_pins.discard(person.id)
     salt = bytes.fromhex(person.pin_hash.split(":")[0])
     if not hmac.compare_digest(_pin_hash(store, pin, salt), person.pin_hash):
         left = PIN_TRIES - tries
         after = f"Tries left: {left}." if left else "Wait 15 minutes, then try again."
         raise Refused(403, "pin_wrong", f"That PIN is not right. {after}")
+    store.right_pins.add(person.id)  # until it is saved, so that a database that goes away does not cost a try
     with db.writing(store.engine) as c:
         c.execute(update(db.person).where(p.id == person.id).values(pin_tries=0, pin_locked_until=None))
         c.execute(update(db.session).where(db.session.c.token_hash == digest(token)).values(pin_at=store.clock()))
+    store.right_pins.discard(person.id)
 
 
 def pin_is_fresh(session, now: int) -> bool:

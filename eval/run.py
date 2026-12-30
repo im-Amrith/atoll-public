@@ -30,6 +30,10 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 # Labelled data
 
+# held_out_2 was measured once, right after its rules were frozen. Its result is in results.json, under
+# "secrets_measured_once". It is not run again, so that nobody tunes on it by accident.
+SPLITS = ("dev", "held_out")
+
 def rows(file: Path) -> list[dict]:
     return [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines() if line.strip()]
 
@@ -70,12 +74,12 @@ def labelled(data: Path) -> dict:
     from atoll.subjects import subject_key
     jobs = {"secrets": (measure_secrets, redact, simple_redact), "subjects": (measure_subjects, subject_key, simple_key)}
     out = {}
-    for split in ("dev", "held_out", "held_out_2"):  # secrets in imports: what might be one is hidden too
+    for split in SPLITS:  # secrets in imports: what might be one is hidden too
         items = [r for file in sorted((data / split).glob("secrets*.jsonl")) for r in rows(file)]
         if items:
             out.setdefault("secrets_import", {})[split] = {"atoll": measure_secrets(items, lambda t: hide(t)[0])}
     for name, (measure, ours, simple) in jobs.items():
-        for split in ("dev", "held_out", "held_out_2"):
+        for split in SPLITS:
             items = [r for file in sorted((data / split).glob(f"{name}*.jsonl")) for r in rows(file)]
             if items:
                 out.setdefault(name, {})[split] = {"atoll": measure(items, ours), "baseline": measure(items, simple)}

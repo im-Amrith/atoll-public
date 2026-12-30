@@ -54,16 +54,16 @@ def test_secrets_in_sentences(text, secret):
 def test_hidden_text_can_be_brought_back():
     text = "if it fails, try Mango_Kulfi77. The old one was Mango_Lassi12."
     cleaned, behind = hide(text)
-    assert behind == ["Mango_Kulfi77", "Mango_Lassi12"]
+    assert behind == {"[hidden 1]": "Mango_Kulfi77", "[hidden 2]": "Mango_Lassi12"}
     assert cleaned == "if it fails, try [hidden 1]. The old one was [hidden 2]."
-    for number, value in enumerate(behind, 1):
-        cleaned = cleaned.replace(f"[hidden {number}]", value)
+    for mark, value in behind.items():
+        cleaned = cleaned.replace(mark, value)
     assert cleaned == text
 
 
 def test_a_sure_secret_is_never_offered_back():
     cleaned, behind = hide("the wifi password is Mango_Kulfi77, the ticket is about login")
-    assert "[secret removed]" in cleaned and "Mango" not in cleaned and behind == []
+    assert "[secret removed]" in cleaned and "Mango" not in cleaned and behind == {}
 
 
 def test_removing_twice_changes_nothing_more():

@@ -146,7 +146,8 @@ def _set_cookie(request: Request, response: Response, token: str) -> None:
 def _on_this_computer(request: Request) -> bool:
     """Both ends are this computer, and no proxy or tunnel passed the request on."""
     here = ("127.0.0.1", "::1", "localhost")
-    passed_on = any(name in request.headers for name in ("x-forwarded-for", "forwarded", "x-real-ip"))
+    passed_on = any(name.startswith(("x-forwarded", "x-real", "x-client", "x-original", "forwarded", "via", "cf-"))
+                    for name in request.headers)
     return bool(request.client) and request.client.host in here and request.url.hostname in here and not passed_on
 
 
@@ -157,7 +158,8 @@ def _may_start_team(request: Request, store: Store, code: str) -> None:
     if not app.setup_code:
         raise Refused(403, "code_needed", "New teams are turned off here. Whoever runs this server can turn them on by "
                                           "setting ATOLL_SETUP_CODE.")
-    store.code_tries.use("everyone")
+    if len(app.setup_code) < 20:  # a long random code cannot be guessed, and a stranger must not block it
+        store.code_tries.use("everyone")
     if not hmac.compare_digest(code.strip().encode(), app.setup_code.encode()):
         raise Refused(403, "code_needed", "That setup code is not right. Whoever runs this server has it." if code.strip()
                       else "Starting a team here needs the setup code. Whoever runs this server has it.")
@@ -172,8 +174,9 @@ def new_team(body: NewTeam, request: Request, response: Response, store: StoreIn
 
 
 @router.post("/join")
-def join(body: Invite, request: Request, response: Response, store: StoreIn) -> dict:
-    personal, token = keys.join(store, body.invite.strip())
+def join(body: Invite, request: Request, response: Response, store: StoreIn,
+         key: Annotated[str, Header(alias="Idempotency-Key", max_length=80)] = "") -> dict:
+    personal, token = keys.join(store, body.invite.strip(), key)
     _set_cookie(request, response, token)
     return {"key": personal}
 
