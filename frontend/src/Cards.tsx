@@ -1,3 +1,4 @@
+import { Touched } from './Ripple'
 import { useState } from 'react'
 import { Refused, type Brief, type Card } from './api'
 import { when } from './Board'
@@ -68,6 +69,7 @@ export function Words({ card: c }: { card: Card }) {
     {c.reason && <p><b>Why:</b> {c.reason}</p>}
     {c.proof && <blockquote>{c.proof}</blockquote>}
     {c.source && <p>{isLink(c.source) ? <a href={c.source} target="_blank" rel="noreferrer noopener">Open the source</a> : <><b>From:</b> {c.source}</>}</p>}
+    {c.may_rely_on.length > 0 && <p><small>May rely on {c.may_rely_on.map(x => `${x.subject}${x.value && `: ${x.value}`}`).join(', ')}. Nobody confirmed that.</small></p>}
     {c.relies_on.length > 0 && <p><b>Relies on:</b> {c.relies_on.map(x => `${x.subject}${x.value && `: ${x.value}`}`).join(', ')}</p>}
   </>
 }
@@ -89,7 +91,7 @@ const ACTS: Record<Action, { path: string; title: (c: Card) => string; button: (
 
 /** Shows the exact card the person is acting on. If it changed meanwhile, shows the new text and asks again. */
 export function ActDialog({ action, card: first, act, onClose, onDone }: {
-  action: Action; card: Card; act: Act; onClose: () => void; onDone: (said: string) => void
+  action: Action; card: Card; act: Act; onClose: () => void; onDone: (said: string, page?: 'ripple') => void
 }) {
   const [card, setCard] = useState(first)
   const [changed, setChanged] = useState('')
@@ -102,7 +104,8 @@ export function ActDialog({ action, card: first, act, onClose, onDone }: {
     }[action]
     try {
       await act(`/api/cards/${card.id}/${what.path}`, { version: card.version, ...body })
-      onDone(`${what.done} “${card.subject}”.`)
+      const change = action === 'agree' && card.would_replace.length > 0 || action === 'drop' && card.in_force
+      onDone(`${what.done} “${card.subject}”.${change ? ' Here is what has to catch up.' : ''}`, change ? 'ripple' : undefined)
     } catch (error) {
       if (!(error instanceof Refused) || !error.card) throw error
       setCard(error.card)
@@ -121,6 +124,7 @@ export function ActDialog({ action, card: first, act, onClose, onDone }: {
       {action === 'agree' && card.would_replace.map(x => <p key={x.id} className="against">↷ It replaces <b>{x.subject}: {x.value}</b>, which is in force now.</p>)}
       {(action === 'delete' || action === 'drop') && card.relied_on_by.length > 0 &&
         <p className="against">⚠ These rely on it: {card.relied_on_by.map(x => x.subject).join(', ')}</p>}
+      {(action === 'agree' && card.would_replace.length > 0 || action === 'drop' && card.in_force) && <Touched id={card.id} />}
       <Form button={what.button(card)} onSend={send} tone={action === 'delete' || action === 'drop' ? 'stop' : undefined}>
         {action === 'object' && <NoPasswords />}
         {action === 'object' && <Field label="Why do you object?" value={reason} onChange={setReason} max={300} long required focus />}

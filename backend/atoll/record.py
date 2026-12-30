@@ -23,6 +23,7 @@ LIVE = ("proposed", "agreed", "disputed")
 LIMITS = {"subject": 80, "value": 120, "text": 500, "reason": 500, "proof": 300, "source": 500, "name": 60}
 TASK_LIMIT = 200
 RAW_LIMIT = 5000
+MOST_SUGGESTED = 3
 MOST_LINKS = 50
 MINUTE = 60_000
 
@@ -233,9 +234,12 @@ def _remember(w: Change, actor_id: str, key: str, action: str, result_id: str, b
 
 # Reading cards
 
-def _clashing(a, b) -> bool:
-    """For two cards on the same subject, by name or because a person joined the subjects."""
-    return a.id != b.id and a.value_key != b.value_key
+def _clashing(a, b, said: dict) -> bool:
+    """For two cards on the same subject, by name or because a person joined the subjects. A person's answer wins."""
+    if a.id == b.id:
+        return False
+    answer = said.get(frozenset((a.id, b.id)))
+    return answer.disagree if answer else a.value_key != b.value_key and clash.judge(a, b, True) == "disagree"
 
 
 def _can_clash():
@@ -261,7 +265,14 @@ def show(c: Connection, viewer: Viewer, rows) -> list[dict]:
     agents = dict(c.execute(select(db.agent.c.id, db.agent.c.name).where(db.agent.c.team_id == viewer.team_id)).all())
     leader = c.scalar(select(db.team.c.owner_id).where(db.team.c.id == viewer.team_id))
 
-    joined = Joined(c, viewer.team_id)
+    joined, said = Joined(c, viewer.team_id), clash.answers(c, viewer.team_id)
+    told: dict[str, set] = {}  # pairs that a person said do disagree, whatever their subjects are called
+    for pair, answer in said.items():
+        if answer.disagree:
+            for one in pair & ids:
+                told.setdefault(one, set()).update(pair - {one})
+    pointed = {r.id: r for r in _in_chunks(c, lambda some: access.cards(viewer, db.card.c.id.in_(some), *_can_clash()[::2]),
+                                           {i for some in told.values() for i in some})}
     near: dict[str, list] = {}
     for r in _in_chunks(c, lambda some: access.cards(viewer, db.card.c.subject_key.in_(some),
                                                      or_(and_(*_can_clash()), db.card.c.in_force.is_(True))),
@@ -276,7 +287,7 @@ def show(c: Connection, viewer: Viewer, rows) -> list[dict]:
                                                                 l.to_card.in_(some)), ids)}.values()
     ends = {r.id: r for r in _in_chunks(c, lambda some: access.cards(viewer, db.card.c.id.in_(some)),
                                         {i for x in links for i in (x.from_id, x.to_card)})}
-    pairs = [(ends[x.from_id], ends[x.to_card], x.kind) for x in links if x.from_id in ends and x.to_card in ends]
+    pairs = [(ends[x.from_id], ends[x.to_card], x.kind if x.confirmed else "maybe") for x in links if x.from_id in ends and x.to_card in ends]
     out_links: dict[str, list] = {}
     in_links: dict[str, list] = {}
     for a, b, kind in pairs:
@@ -307,7 +318,8 @@ def show(c: Connection, viewer: Viewer, rows) -> list[dict]:
         if r.type == "decision" and r.status in LIVE and not r.in_force:
             would = {x.id: x for x in others + targets if x.in_force and x.id != r.id
                      # What the team loses must not depend on a join that only this person can see.
-                     and (x in targets or x.subject_key in team_same)}
+                     and (x in targets or x.subject_key in team_same and not _both_hold(said, r, x))}
+        against = {x.id: x for x in others if x.value_key and _clashing(r, x, said)} | {i: pointed[i] for i in told.get(r.id, ()) if i in pointed}
         settler = leader if r.owner_id in gone else r.owner_id
         shown.append(brief(r) | {
             "subject_key": r.subject_key, "also": sorted({x.subject for x in others if x.subject_key != r.subject_key}),
@@ -317,11 +329,11 @@ def show(c: Connection, viewer: Viewer, rows) -> list[dict]:
             "created_at": r.created_at if mine else None, "shared_at": r.shared_at,
             "can_settle": settler == viewer.person_id, "settler": names[settler],
             "objections": objections.get(r.id, []),
-            "clashes": [{"other": brief(x)} for x in others
-                        if x.value_key and x.id not in replaced and _clashing(r, x)]
-            if may_clash else [],
+            "clashes": [{"other": brief(x)} for x in against.values() if x.id not in replaced]
+            if may_clash or r.id in told and r.status in LIVE else [],
             "would_replace": [brief(x) for x in would.values()],
             "relies_on": [brief(b) for b, kind in out_links.get(r.id, []) if kind == "relies_on"],
+            "may_rely_on": [brief(b) for b, kind in out_links.get(r.id, []) if kind == "maybe"],
             "relied_on_by": [brief(a) for a, kind in in_links.get(r.id, []) if kind == "relies_on"]})
     return shown
 
@@ -341,33 +353,102 @@ def _announce_clashes(w: Change, viewer: Viewer, row) -> None:
     """One event for each clash, visible to exactly the people who can see both cards."""
     if row.status not in LIVE or not row.value_key or row.type not in ("decision", "fact", "limit"):
         return
-    l, joined = db.link.c, Joined(w.c, w.team.id)
+    l, joined, said = db.link.c, Joined(w.c, w.team.id), clash.answers(w.c, w.team.id)
     replaced = set(w.c.scalars(select(l.to_card).where(l.from_id == row.id, l.kind == "replaces"))) | \
         set(w.c.scalars(select(l.from_id).where(l.to_card == row.id, l.kind == "replaces")))
     same = w.c.execute(select(db.card).where(db.card.c.team_id == w.team.id,
                                              db.card.c.subject_key.in_(joined.group(ANYONE, row.subject_key)),
                                              *_can_clash())).all()
     for other in same:
-        if other.id in replaced or not _clashing(row, other):
+        if other.id in replaced or not _clashing(row, other, said):
             continue
         # The person who will hear of it must be able to see the join, too.
         hears = None if row.shared_at and other.shared_at else other.owner_id if row.shared_at else row.owner_id
         if other.subject_key not in joined.group(hears, row.subject_key):
             continue
-        if row.shared_at and other.shared_at:
-            only_for = None
-        elif row.shared_at or other.shared_at:
-            only_for = other.owner_id if row.shared_at else row.owner_id
-        elif row.owner_id == other.owner_id:
-            only_for = row.owner_id
-        else:
+        if not row.shared_at and not other.shared_at and row.owner_id != other.owner_id:
             continue  # two people's private cards: tell nobody
+        only_for = None if row.shared_at and other.shared_at else other.owner_id if row.shared_at else row.owner_id
         w.event("clash", viewer.actor, only_for, card_id=row.id, other_id=other.id)
 
 
-def _link(w: Change, from_kind: str, from_id: str, to_card: str, kind: str) -> None:
+def _both_hold(said: dict, a, b) -> bool:
+    """A person said that these two do not disagree, so agreeing one does not end the other."""
+    answer = said.get(frozenset((a.id, b.id)))
+    return bool(answer and not answer.disagree and a.shared_at and b.shared_at)
+
+
+def _link(w: Change, from_kind: str, from_id: str, to_card: str, kind: str, confirmed: bool = True) -> None:
     w.c.execute(insert(db.link).values(team_id=w.team.id, id=new_id(), from_kind=from_kind, from_id=from_id,
-                                       to_card=to_card, kind=kind, confirmed=True))
+                                       to_card=to_card, kind=kind, confirmed=confirmed))
+
+
+def _suggest_links(w: Change, from_kind: str, item_id: str, words: str, subject: str = "") -> None:
+    """Up to 3 decisions in force that these words name. Only a suggestion, so no event: nobody did anything."""
+    k, l = db.card.c, db.link.c
+    have = set(w.c.scalars(select(l.to_card).where(l.from_id == item_id)))
+    force = w.c.execute(select(k.id, k.subject, k.subject_key, k.value).where(
+        k.team_id == w.team.id, k.in_force.is_(True), k.type == "decision").order_by(k.agreed_at.desc()).limit(2000)).all()
+    for found in matcher.named(words, [r for r in force if r.id not in have and r.id != item_id and r.subject_key != subject])[:MOST_SUGGESTED]:
+        _link(w, from_kind, item_id, found.id, "relies_on", confirmed=False)
+
+
+def answer_link(store: Store, viewer: Viewer, link_id: str, right: bool) -> None:
+    """Confirms or removes a suggested link. A removed one is remembered, so it is not suggested again."""
+    with change(store, viewer.team_id, viewer) as w:
+        l = db.link.c
+        row = w.c.execute(select(db.link).where(l.id == link_id, l.team_id == w.team.id, l.kind.in_(("relies_on", "unrelated")))).first()
+        if row is None:
+            raise access.missing()
+        _answer_link(w, viewer, row, right)
+
+
+def _answer_link(w: Change, viewer: Viewer, row, right: bool) -> None:
+    target = access.find_card(w.c, viewer, row.to_card)
+    if row.from_kind == "card":
+        item = access.find_card(w.c, viewer, row.from_id)
+        shared, owner = item.shared_at is not None, item.owner_id
+    else:
+        work = w.c.execute(select(db.work).where(db.work.c.id == row.from_id)).one()
+        shared, owner = True, w.c.scalar(select(db.agent.c.owner_id).where(db.agent.c.id == work.agent_id))
+    if right == (row.kind == "relies_on") and (row.confirmed or not right):
+        return  # someone answered this already, in the same way
+    if row.confirmed and row.kind == "relies_on":
+        raise Refused(409, "confirmed", "Someone confirmed this link already.")
+    w.c.execute(update(db.link).where(db.link.c.id == row.id).values(confirmed=True, kind="relies_on" if right else "unrelated"))
+    w.event("link_added" if right else "link_refused", viewer.actor, None if shared and target.shared_at else owner,
+            **{f"{row.from_kind}_id": row.from_id, "other_id": row.to_card})
+
+
+def not_related(store: Store, viewer: Viewer, item_id: str, card_ids: list[str]) -> None:
+    """An AI says that its own work or card does not rely on these. Only suggestions can be removed this way."""
+    with change(store, viewer.team_id, viewer) as w:
+        l = db.link.c
+        for row in w.c.execute(select(db.link).where(l.team_id == w.team.id, l.from_id == item_id, l.to_card.in_(card_ids[:MOST_LINKS]),
+                                                     l.kind == "relies_on", l.confirmed.is_(False))).all():
+            _answer_link(w, viewer, row, False)
+
+
+def suggested_links(c: Connection, viewer: Viewer, most: int = 5) -> list[dict]:
+    """Links that nobody confirmed yet, the person's own work first."""
+    l, k, t, a = db.link.c, db.card.c, db.work.c, db.agent.c
+    rows = c.execute(select(db.link).where(l.team_id == viewer.team_id, l.confirmed.is_(False), l.kind == "relies_on")).all()
+    cards = {r.id: r for r in _in_chunks(c, lambda some: access.cards(viewer, k.id.in_(some)), {i for x in rows for i in (x.from_id, x.to_card)})}
+    works = {}
+    for r in c.execute(select(db.work, a.name, a.owner_id).join(db.agent, a.id == t.agent_id).where(
+            t.team_id == viewer.team_id, a.stopped_at.is_(None)).order_by(t.changed_at, t.created_at)):
+        works[r.agent_id] = r  # only the newest work of each AI
+    works = {r.id: r for r in works.values() if r.state != "done"}
+    out = []
+    for x in rows:
+        item, target = works.get(x.from_id) if x.from_kind == "work" else cards.get(x.from_id), cards.get(x.to_card)
+        if item is None or target is None or target.status not in LIVE or x.from_kind == "card" and item.status not in LIVE:
+            continue
+        name = item.text if x.from_kind == "work" else item.subject + (f": {item.value}" if item.value else "")
+        out.append({"id": x.id, "name": name, "agent": item.name if x.from_kind == "work" else None, "mine": item.owner_id == viewer.person_id,
+                    "at": item.changed_at, "to": {"id": target.id, "subject": target.subject, "value": target.value}})
+    out.sort(key=lambda x: (not x["mine"], -x["at"], x["id"]))
+    return out[:most]
 
 
 def _targets(w: Change, viewer: Viewer, relies_on: list[str] | None) -> list:
@@ -456,6 +537,8 @@ def add_card(store: Store, viewer: Viewer, given: dict, shared: bool, key: str |
             _link(w, "card", card_id, target.id, "relies_on")
         if replaces:
             _link(w, "card", card_id, replaces, "replaces")
+        if given["type"] != "question":
+            _suggest_links(w, "card", card_id, f"{fields['subject']} . {fields['value']} . {fields['text']}", fields["subject_key"])
         row = access.find_card(w.c, viewer, card_id)
         w.event("card_shared" if shared else "card_added", viewer.actor, _about(row), card_id=card_id)
         _announce_clashes(w, viewer, row)
@@ -690,7 +773,7 @@ def join(store: Store, viewer: Viewer, card_a: str, card_b: str, same: bool, key
         _remember(w, who, key, "join", match_id, (card_a, card_b, same))
         _pair_event(w, viewer, "subjects_joined" if same else "subjects_kept_apart", a, b)
         if same and all(x.status in LIVE and x.value_key and x.type in ("decision", "fact", "limit") for x in (a, b)) \
-                and _clashing(a, b):
+                and _clashing(a, b, clash.answers(w.c, w.team.id)):
             _pair_event(w, viewer, "clash", a, b)
 
 
@@ -703,6 +786,30 @@ def undo_join(store: Store, viewer: Viewer, match_id: str) -> None:
             if match.id == match_id and joined._sees(viewer.person_id, a, b):
                 return _undo(w, viewer, match, a, b)
         raise access.missing()
+
+
+def say_disagree(store: Store, viewer: Viewer, card_a: str, card_b: str, disagree: bool, key: str) -> None:
+    """A person says whether two cards disagree. Anyone who can see both may change the answer."""
+    assert viewer.agent_id is None, "only a person can answer this"
+    with change(store, viewer.team_id, viewer) as w:
+        a, b = access.find_card(w.c, viewer, card_a), access.find_card(w.c, viewer, card_b)
+        if _repeated(w, viewer.person_id, key, "disagree", (card_a, card_b, disagree)):
+            return
+        if a.id == b.id:
+            raise Refused(409, "same_card", "Choose two different cards.")
+        if not {a.status, b.status} <= set(LIVE):
+            raise Refused(409, "closed", "One of these cards is no longer in use.")
+        before = clash.answers(w.c, w.team.id).get(frozenset((a.id, b.id)))
+        answer_id = before.id if before else new_id()
+        q = db.clash_answer
+        if before:
+            w.c.execute(update(q).where(q.c.id == before.id).values(disagree=disagree, person_id=viewer.person_id, at=w.now))
+        else:
+            w.c.execute(insert(q).values(team_id=w.team.id, id=answer_id, card_a=a.id, card_b=b.id, disagree=disagree,
+                                         person_id=viewer.person_id, at=w.now))
+        _remember(w, viewer.person_id, key, "disagree", answer_id, (card_a, card_b, disagree))
+        if before is None or before.disagree != disagree:
+            _pair_event(w, viewer, "clash_confirmed" if disagree else "clash_denied", a, b)
 
 
 # What an AI reports
@@ -746,7 +853,7 @@ def activity(store: Store, agent, kind: str) -> None:
             w.event("activity", ("agent", agent.id), agent_id=agent.id, detail=kind)
 
 
-def set_task(store: Store, viewer: Viewer, task: str, state: str, relies_on: list[str] | None) -> dict:
+def set_task(store: Store, viewer: Viewer, task: str, state: str, relies_on: list[str] | None, unrelated: list[str] | None = None) -> dict:
     if state not in ("working", "blocked", "done"):
         raise Refused(422, "bad_state", "The state must be working, blocked or done.")
     text = tidy_task(task)
@@ -770,8 +877,15 @@ def set_task(store: Store, viewer: Viewer, task: str, state: str, relies_on: lis
                                                changed_at=w.now))
             for target in targets:
                 _link(w, "work", work_id, target.id, "relies_on")
+            _suggest_links(w, "work", work_id, text)
             w.event("task_changed", viewer.actor, work_id=work_id, agent_id=viewer.agent_id, detail=state)
-        return {"task": text, "state": state}
+        l, k = db.link.c, db.card.c
+        for row in w.c.execute(select(db.link).where(l.from_id == work_id, l.to_card.in_((unrelated or [])[:MOST_LINKS]), l.kind == "relies_on",
+                                                     l.confirmed.is_(False))).all():
+            _answer_link(w, viewer, row, False)
+        maybe = w.c.execute(access.cards(viewer, k.id.in_(select(l.to_card).where(
+            l.from_id == work_id, l.kind == "relies_on", l.confirmed.is_(False))))).all()
+        return {"task": text, "state": state, "may_rely_on": [{"id": r.id, "subject": r.subject, "value": r.value} for r in maybe]}
 
 
-from . import ripple  # noqa: E402  (it needs the functions above)
+from . import clash, matcher, ripple  # noqa: E402  (it needs the functions above)

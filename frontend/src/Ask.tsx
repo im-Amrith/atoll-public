@@ -4,7 +4,7 @@ import { Problem } from './ui'
 
 type Act = <T>(path: string, body?: object) => Promise<T>
 type List = (cards: Card[]) => ReactNode
-const message = (error: unknown) => error instanceof Refused ? error.message : 'Something went wrong. Try again.'
+export const message = (error: unknown) => error instanceof Refused ? error.message : 'Something went wrong. Try again.'
 const SURE = { recorded: ['✓', 'Recorded'], unsure: ['?', 'Not sure'], nothing: ['○', 'Nothing recorded'] } as const
 
 /** Loads something again whenever the team's record changes. Shows the last answer meanwhile. */

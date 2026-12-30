@@ -337,3 +337,17 @@ def alike(a: str, b: str) -> float:
 
 
 SUGGEST = 0.6
+
+
+def named(text: str, cards) -> list:
+    """The cards whose subject or choice this text names, best first. A single general word, such as "plan", names nothing."""
+    words, exact, found = set(ideas(text)), set(_words(text)), []
+    for card in cards:
+        subject = [w for w in ideas(card.subject)]
+        strong = sum(weight(w) for w in subject)
+        by_subject = bool(subject) and strong >= 1 and all(w in words for w in subject)
+        choice = [w for w in _words(card.value) if w not in FILLER]
+        by_choice = 0 < len(choice) <= 4 and any(len(w) > 3 and w.isalpha() and weight(w) == 1 for w in choice) and all(w in exact for w in choice)
+        if by_subject or by_choice:
+            found.append((-(by_subject + by_choice), -strong, card))
+    return [c for *_, c in sorted(found, key=lambda x: x[:2])]

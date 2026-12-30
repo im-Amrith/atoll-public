@@ -3,6 +3,7 @@ import { get, newKey, post, Refused, type Agent, type Card, type Happened, type 
 import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
 import { Imports } from './Import'
+import { DoubtList, Ripples } from './Ripple'
 import { ConnectDialog, InviteDialog, PinDialog, SureDialog } from './People'
 import { Dialog } from './ui'
 
@@ -56,6 +57,20 @@ function sentence(e: Happened): string {
     case 'kept_apart_undone': return `${e.by} took back that ${about} and “${e.other}” are different`
     case 'import_started': return `${e.by} started an import`
     case 'import_finished': return `${e.by} finished an import`
+    case 'link_refused': return `${e.by} said that ${about || 'a task'} does not rely on “${e.other}”`
+    case 'clash_confirmed': return `${e.by} said that ${about} and “${e.other}” disagree`
+    case 'clash_denied': return `${e.by} said that ${about} and “${e.other}” can both be true`
+    case 'ripple_opened': return `The change to ${about} needs a plan`
+    case 'ripple_told': return `${e.by} told the AIs about the change to ${about}`
+    case 'ripple_paused': return `The change to ${about} is on hold`
+    case 'ripple_resumed': return `The change to ${about} goes on`
+    case 'ripple_turned_back': return `The change to ${about} was turned back`
+    case 'ripple_done': return `Everyone caught up with the change to ${about}`
+    case 'change_told': return `${e.agent ?? e.person ?? 'Someone'} was told about a change`
+    case 'change_seen': return `${e.agent ?? e.person ?? e.by} has seen a change`
+    case 'change_confirmed': return `${e.agent ?? e.person ?? e.by} caught up with a change`
+    case 'change_ended': return e.detail === 'skipped' ? `${e.by} went on without waiting for ${e.agent ?? e.person ?? 'someone'}` : 'A part of a change is no longer needed'
+    case 'card_restored': return `${about} is in force again`
     default: return `${e.by} changed something`
   }
 }
@@ -65,8 +80,8 @@ type Open =
   | { kind: 'connect'; again?: Agent } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
   | { kind: 'remove'; id: string; name: string } | { kind: 'stop'; agent: Agent } | { kind: 'team' }
 
-type View = 'board' | 'week' | 'import'
-const VIEWS: [View, string][] = [['board', 'Decisions'], ['week', 'Monday list'], ['import', 'Import']]
+type View = 'board' | 'ripple' | 'week' | 'import'
+const VIEWS: [View, string][] = [['board', 'Decisions'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import']]
 
 export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
   const [open, setOpen] = useState<Open | null>(null)
@@ -105,7 +120,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       return await send()
     }
   }
-  const done = (said = '') => { setOpen(null); setNote(said); void reload() }
+  const done = (said = '', page?: View) => { setOpen(null); setNote(said); if (page) setView(page); void reload() }
 
   async function checkLog() {
     setLog('checking')
@@ -158,6 +173,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       <nav aria-label="Pages">{VIEWS.map(([v, label]) => <button key={v} className={view === v ? '' : 'second'}
         aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); setNote('') }}>{label}</button>)}</nav>
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
+      {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} /></main>}
       {view === 'import' && <main><Imports act={act} tick={state.now} now={state.now} reload={reload} /></main>}
       <main hidden={view !== 'board'}>
         <Ask list={list} tick={state.now} />
@@ -168,6 +184,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
           {list([...disputed, ...proposed])}
         </section>
         <SameSubjects act={act} tick={state.now} reload={reload} say={setNote} />
+        <DoubtList act={act} tick={state.now} reload={reload} say={setNote} />
         <section aria-labelledby="h-force">
           <div className="row"><h2 id="h-force">Decisions <span className="count">{force.length}</span></h2>
             <button onClick={() => setOpen({ kind: 'write' })}>Write a card</button></div>

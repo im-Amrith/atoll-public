@@ -72,11 +72,11 @@ def build(get_store) -> MCPServer:
     async def share_card(ctx: Context, type: Literal["decision", "fact", "task", "question", "limit"], subject: str,
                          text: str, value: str = "", reason: str = "", proof: str = "", source: str = "",
                          relies_on: list[str] | None = None, replaces: str | None = None, keep_private: bool = False,
-                         request_key: str | None = None) -> str:
+                         request_key: str | None = None, unrelated: list[str] | None = None) -> str:
         """Record one decision, fact, task, question or limit from this chat.
         subject: what it is about, such as "Database". value: the choice itself, such as "Postgres".
         text: one plain sentence. reason: why. proof: a short exact quote from the chat, up to 300 characters.
-        source: a web link. relies_on: IDs of cards this depends on. replaces: ID of the decision this would change.
+        source: a web link. relies_on: IDs of cards this depends on. unrelated: IDs from may_rely_on that it does not depend on. replaces: ID of the decision this would change.
         keep_private: true when only your person should see it. request_key: send the same one if you try again.
         A decision is only a proposal until a person agrees it in Atoll. Never include passwords or keys."""
         given = {"type": type, "subject": subject, "text": text, "value": value, "reason": reason, "proof": proof,
@@ -85,6 +85,10 @@ def build(get_store) -> MCPServer:
         def work(store, viewer, agent) -> dict:
             card, new = record.add_card(store, viewer, given, agent.may_share and not keep_private,
                                         request_key or None, reuse=True)
+            if unrelated and card["mine"]:
+                record.not_related(store, viewer, card["id"], unrelated)
+                card["may_rely_on"] = [x for x in card["may_rely_on"] if x["id"] not in unrelated]
+            maybe = [{k: x[k] for k in ("id", "subject", "value")} for x in card["may_rely_on"]] if card["mine"] else []
             clashes = [{"other": views.clash_view(x["other"])} for x in card["clashes"]]
             if new == "linked":
                 message = "This was recorded already. The new links were added to it."
@@ -104,18 +108,22 @@ def build(get_store) -> MCPServer:
             elif clashes:
                 message += " Warning: another card says something else on this subject. Tell your person now."
             message += _old_ones(store, viewer, relies_on)
-            return {"message": message, "clashes": clashes,
+            if maybe:
+                message += _MAYBE
+            return {"message": message, "clashes": clashes, "may_rely_on": maybe,
                     "card": {k: card[k] for k in ("id", "type", "subject", "value", "status", "in_force", "shared")}}
         return await run(ctx, work)
 
     @mcp.tool(structured_output=False)
     async def update_status(ctx: Context, task: str, state: Literal["working", "blocked", "done"] = "working",
-                            relies_on: list[str] | None = None) -> str:
+                            relies_on: list[str] | None = None, unrelated: list[str] | None = None) -> str:
         """Say what you are working on, in one short line. The whole team can see this text, so leave out
         anything private. It is cut to 200 characters. Use "blocked" when you need a person.
-        relies_on: IDs of the cards this work depends on."""
-        return await run(ctx, lambda store, viewer, agent: {
-            "message": "Saved. The team can see this." + _old_ones(store, viewer, relies_on), **record.set_task(store, viewer, task, state, relies_on)})
+        relies_on: IDs of the cards this work depends on. unrelated: IDs from may_rely_on that it does not depend on."""
+        def work(store, viewer, agent) -> dict:
+            saved = record.set_task(store, viewer, task, state, relies_on, unrelated)
+            return {"message": "Saved. The team can see this." + _old_ones(store, viewer, relies_on) + (_MAYBE if saved["may_rely_on"] else ""), **saved}
+        return await run(ctx, work)
 
     @mcp.tool(structured_output=False)
     async def confirm_change(ctx: Context, change: str, result: Literal["changed", "unchanged"] = "changed") -> str:
@@ -125,6 +133,10 @@ def build(get_store) -> MCPServer:
             "message": "Confirmed. Your team can see that you caught up.", **ripple.confirm(store, viewer, change, result)})
 
     return mcp
+
+
+_MAYBE = " Atoll guesses that this may rely on the cards in may_rely_on. If it does, call this tool again with the same words and their IDs " \
+         "in relies_on. If not, put them in unrelated."
 
 
 def _old_ones(store, viewer, card_ids) -> str:

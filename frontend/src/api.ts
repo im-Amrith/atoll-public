@@ -7,7 +7,7 @@ export type Card = Brief & {
   agreed_by: string | null; agreed_at: number | null; created_at: number | null; shared_at: number | null
   can_settle: boolean; settler: string
   objections: { by: string; reason: string; at: number }[]
-  clashes: { other: Brief }[]; would_replace: Brief[]; relies_on: Brief[]; relied_on_by: Brief[]
+  clashes: { other: Brief }[]; would_replace: Brief[]; relies_on: Brief[]; may_rely_on: Brief[]; relied_on_by: Brief[]
 }
 export type Agent = {
   id: string; name: string; tool: string; owner: string; mine: boolean
@@ -100,6 +100,21 @@ type End = { id: string; subject: string; value: string; owner: string; shared: 
 export type Subjects = {
   suggested: { a: End; b: End }[]
   made: { id: string; same: boolean; by: string; at: number; only_you: boolean; a: End; b: End }[]
+}
+export type Doubts = {
+  disagree: { a: End; b: End }[]
+  links: { id: string; name: string; agent: string | null; mine: boolean; to: { id: string; subject: string; value: string } }[]
+}
+export type Part = {
+  id: string; part: string | null; name: string; type: string; group: 'must' | 'check'; why: string; because: string; place: number; after: string[]
+  circle: boolean; agent: string | null; agent_id: string | null; person: string; only_you: boolean; mine: boolean; note: string; can_confirm: boolean
+  status: 'planned' | 'not_told' | 'told' | 'seen' | 'confirmed' | 'on_hold' | 'skipped' | 'gone'
+}
+export type Touches = { items: Part[]; untouched: number; changes: boolean }
+type Short = { id: string; subject: string; value: string; text: string; in_force: boolean }
+export type Ripple = {
+  id: string; kind: 'replaced' | 'dropped'; state: 'planned' | 'running' | 'back' | 'done'; paused: boolean; by: string; opened_at: number
+  done_at: number | null; card: Short | null; before: Short[]; items: Part[]; untouched: number; seen: string; may_run: boolean
 }
 export type Week = { from: number; to: number; back: number; decided: Card[]; changed: Card[]; open: Card[] }
 export type Leaving = { person: { id: string; name: string }; total: number; cards: { card: Card; missing: string[] }[] }

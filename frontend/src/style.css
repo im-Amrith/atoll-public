@@ -110,6 +110,16 @@ details[open] summary { margin-bottom: 0.5rem; }
 .stuck { font-weight: 500; }
 .events { font-size: 0.95rem; }
 
+.touched { display: grid; gap: 0.5rem; padding: 0.8rem 1rem; border-radius: 0.7rem; background: var(--sun-pale); border: 1.5px solid var(--sun); }
+.ripple.planned { box-shadow: inset 5px 0 var(--sun); }
+.ripple.running { box-shadow: inset 5px 0 var(--deep); }
+.ripple.back { box-shadow: inset 5px 0 var(--coral); }
+.ripple.done { box-shadow: inset 5px 0 var(--palm); }
+.ripple .plain > li { display: grid; gap: 0.2rem; }
+.order { display: grid; gap: 0.6rem; }
+.order .confirmed .tag { background: var(--palm-pale); color: var(--palm); }
+.order .on_hold .tag { background: var(--coral-pale); color: var(--coral); }
+
 dialog {
   width: min(36rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 2rem); padding: 1.4rem; border: 0; border-radius: 1rem;
   color: inherit; background: var(--paper); overflow: auto;

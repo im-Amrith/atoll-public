@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, db, imports, joins, keys, record, ripple, views
+from . import access, ask, clash, db, imports, joins, keys, record, ripple, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -408,6 +408,35 @@ def join_subjects(person: PersonIn, body: Pair, store: StoreIn, key: Key) -> dic
 @router.post("/subjects/{match_id}/undo")
 def undo_join(match_id: str, person: PersonIn, store: StoreIn) -> dict:
     record.undo_join(store, person.viewer, match_id)
+    return {}
+
+
+@router.get("/doubts")
+def doubts(person: PersonIn, store: StoreIn) -> dict:
+    """What only a person can say: do these two disagree, and does this rely on that?"""
+    with db.reading(store.engine) as c:
+        return {"disagree": clash.asked(c, person.viewer), "links": record.suggested_links(c, person.viewer)}
+
+
+class Disagree(BaseModel):
+    a: Id
+    b: Id
+    disagree: bool
+
+
+@router.post("/disagree")
+def say_disagree(person: PersonIn, body: Disagree, store: StoreIn, key: Key) -> dict:
+    record.say_disagree(store, person.viewer, body.a, body.b, body.disagree, key)
+    return {}
+
+
+class Right(BaseModel):
+    right: bool
+
+
+@router.post("/links/{link_id}")
+def answer_link(link_id: str, person: PersonIn, body: Right, store: StoreIn) -> dict:
+    record.answer_link(store, person.viewer, link_id, body.right)
     return {}
 
 
