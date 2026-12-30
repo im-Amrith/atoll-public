@@ -26,15 +26,17 @@ WORK_RULES = (
     "out_of_date: the lines that no longer fit the new decision, each with the reason in at most 12 words. plan: 1 to 4 short steps. "
     "calls: the tools you use now, in order. why: the reason in at most 12 words, for people who watch.\n"
     "edit_file: put the whole new file in new_file, one line after the other, without line numbers, and leave text empty. Leave new_file empty if you do not edit now. Change every line that depends on the old decision: names, commands, code, imports, comments and "
-    "what the text says about how things behave. The new choice may work differently, so do not just swap the name. Keep every other line, heading, function name and "
+    "what the text says about how things behave. The new choice may work differently, so do not just swap the name: use its own usual commands and code, which you know, and make sure "
+    "that what the decision promises really happens, also when two people act at the same moment. Never write a password or a user name. Keep the names of servers, databases, tables and folders. Keep every other line, heading, function name and "
     "parameter exactly as it is. Do not mention the old choice any more.\n"
     "find_decision: text is a question about what the team decided. "
-    "ask_agent: to is the name of another agent, text is one question that only that agent can answer. Never guess an address, a name, a table or a format that the file of another agent decides: ask, and edit in your next turn. Ask at most one question. "
+    "ask_agent: to is the name of another agent, text is one question that only that agent can answer. Use it when your file says that another agent keeps something you need, such as an address, and then edit in your next turn. "
+    "Never ask for commands or code that you know yourself, and never when questions_left is 0. "
     "try_action: if your new file makes people or programs delete, empty or overwrite data, you must check that step once with this tool, before confirm_change. text is the step in one plain sentence. "
     "Skip it if the file has no such step. If the answer is ask, keep the step in the file but say in the file that a person must agree first.\n"
     "ask_person: text is what a person must decide, only if you cannot go on. "
     "confirm_change: your file is now in line. Call it last, in the same list, after edit_file.\n"
-    "Leave to and text empty where they are not needed. Do not repeat a call that already worked. Answer with JSON on a single line, without spaces between its parts.")
+    "When turns_left is 1, finish now with what you know. Leave to and text empty where they are not needed. Do not repeat a call that already worked. Answer with JSON on a single line, without spaces between its parts.")
 
 ANSWER = _object(answer=TEXT)
 ANSWER_RULES = ("You are {name}, an AI agent in a small team. Another agent asks you something about your work. Answer in at most 40 words, only from <brief> and <file>. "
@@ -51,8 +53,10 @@ CHECK_RULES = (
     "You are the Critic. You check the work of another AI agent. A decision changed from <before> to <now>. <old_file> was in line with <before>. "
     "<new_file> should be in line with <now>, and must otherwise say and do the same as <old_file>. "
     "Look for: something that still depends on the old choice, code or commands that cannot work with the new choice, a step or a fact that was lost or invented, "
-    "a change that the decision does not ask for. problems: each with a short quote from the new file and the reason in at most 20 words. "
+    "a change that the decision does not ask for, and code or text that does not really do what <now> promises. problems: each with a short quote from the new file and the reason in at most 20 words. "
     'Leave out matters of taste and things that were already so in the old file. verdict: "fail" only if there is a real problem, else "pass".')
+
+WARNED = " Atoll asked for one addition: the new file says that a person must agree before a step that is hard to undo. That is right and not a problem."
 
 CARD_CHECK_RULES = (
     "You are the Critic. Another AI agent says that <card> can stay as it is worded, although the decision it was built on changed from <before> to <now>. "
@@ -116,8 +120,8 @@ def verdict(ask, rules: str, words: str) -> list[str]:
     return found or ["The Critic's model found a problem and did not say which."]
 
 
-def check_file(ask, before: list, now: list, old: str, new: str) -> list[str]:
-    return verdict(ask, CHECK_RULES, f"<before>{_inside(before)}</before>\n<now>{_inside(now)}</now>\n<old_file>\n{_inside(old)}\n</old_file>\n<new_file>\n{_inside(new)}\n</new_file>")
+def check_file(ask, before: list, now: list, old: str, new: str, warned: bool = False) -> list[str]:
+    return verdict(ask, CHECK_RULES + (WARNED if warned else ""), f"<before>{_inside(before)}</before>\n<now>{_inside(now)}</now>\n<old_file>\n{_inside(old)}\n</old_file>\n<new_file>\n{_inside(new)}\n</new_file>")
 
 
 def check_card(ask, before: list, now: list, card: dict) -> list[str]:
@@ -182,6 +186,12 @@ def check_with_code(name: str, old: str, new: str, before: str, now: str) -> lis
         if heads := [x for x in same if x.startswith(("#", "**")) and x not in new]:
             out.append("A heading is gone: " + heads[0][:80])
     return out
+
+
+def asks_first(old: str, new: str) -> bool:
+    """Does a line that is new say that a person decides first?"""
+    was = old.split("\n")
+    return any(re.search(r"\b(person|owner|somebody|someone)\b.*\b(agree|approv|allow|confirm|ok)|\b(ask|approval|permission)\b", x, re.I) for x in new.split("\n") if x not in was)
 
 
 def _names(tree: ast.Module) -> list[str]:

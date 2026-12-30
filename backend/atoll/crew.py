@@ -26,6 +26,7 @@ log = logging.getLogger("uvicorn.error")
 FILES = Path(__file__).with_name("crew_files")
 TRIES = 3  # the first, and twice more after the Critic said no
 TURNS = 5  # turns of one agent between two checks
+ASKS = 1  # questions to other agents for one part
 STEPS = 40  # of one flow, whatever happens
 SECONDS = 150  # for one part, waiting for the model included
 PATIENCE = 25.0  # for one answer
@@ -89,8 +90,12 @@ class Run:
             and not self.change.paused_at and self.change.state != "taken" and self.agent.stopped_at is None
 
     def told(self, c) -> dict:
-        """What get_brief says about this part, without marking anything as seen."""
-        return ripple._told(c, self.viewer, self.part)
+        """What get_brief says about this part, without marking anything as seen. Only what the decision says, not whose it is."""
+        said = ripple._told(c, self.viewer, self.part)
+        for k in ("decision_now", "decision_before"):
+            if isinstance(said[k], list):
+                said[k] = [{n: x[n] for n in ("subject", "value", "text", "reason") if x.get(n)} for x in said[k]]
+        return said
 
 
 def _value(cards) -> str:
@@ -301,13 +306,15 @@ class Crew:
         before = [{"tool": d.kind, "why": d.why, "result": d.said[:700]} for d in done if d.kind not in ("get_brief", "found", "plan", "model_failed")][-10:]
         text = x.row.draft or x.file.text
         brief = {"your_task": x.brief["your_part"], "what_to_do": x.brief["what_to_do"], "decision_now": x.brief["decision_now"], "decision_before": x.brief["decision_before"],
-                 "other_decisions_in_force": x.decisions, "other_agents": x.others}
+                 "other_decisions_in_force": x.decisions, "other_agents": x.others,
+                 "turns_left": TURNS - turns, "questions_left": max(0, ASKS - sum(d.kind == "ask_agent" for d in done))}
         said = self.think(x, lambda ask: crew_work.work(ask, x.agent.name, x.file.name, text, brief, before))
         lines = text.split("\n")
         if said["out_of_date"]:
             self.step(x, "found", "It read its file and looked for what no longer fits.", "\n".join(f"Line {f['line']}: {lines[f['line'] - 1].strip()[:90]}\n→ {f['why']}" for f in said["out_of_date"][:8]))
         self.step(x, "plan", "Its plan for this turn.", "\n".join(f"{n}. {p}" for n, p in enumerate(said["plan"], 1)))
         again = finished = False
+        x.asked = sum(d.kind == "ask_agent" and d.ok for d in done)
         draft, tried = x.row.draft, any(d.kind == "try_action" for d in done)
         for call in said["calls"]:
             tool, why, words = call["tool"], call["why"], call["text"]
@@ -333,8 +340,9 @@ class Crew:
                 finished = True
         if again or not finished:
             return "work"
-        risk = [n.strip() for n in draft.split("\n") if RISKY.search(n)] if x.file.name.endswith(".md") else []
-        if risk and not tried and self._try(x, "Its file tells people to do something that is hard to undo, so a rule asks for this check.", " ".join(risk)[:500]):
+        was = x.row.old.split("\n")
+        risk = [n.strip() for n in draft.split("\n") if n not in was and RISKY.search(n)] if x.file.name.endswith(".md") else []
+        if risk and not tried and self._try(x, "Its file tells people to do something that is hard to undo, so a rule asks for this check.", risk[0].lstrip("0123456789.-* ")[:500]):
             return "work"
         return "check"
 
@@ -350,6 +358,10 @@ class Crew:
         if name is None:
             self.step(x, "ask_agent", call["why"], f"There is no agent “{call['to']}” that keeps a file.", False)
             return True
+        if x.asked >= ASKS:
+            self.step(x, "ask_agent", call["why"], f"To {name}: “{call['text'][:200]}” Not sent: it has no question left, and has to work with what it knows.", False)
+            return True
+        x.asked += 1
         got = self.tool(x.agent, "ask_agent", to=name, question=call["text"][:600])
         self.step(x, "ask_agent", call["why"], f"To {name}: “{call['text'][:400]}”" + (f" {got['refused']}" if got.get("refused") else ""), not got.get("refused"))
         if not got.get("message"):
@@ -369,11 +381,16 @@ class Crew:
         """The Critic. Code first, because it cannot be talked into anything. Then the model."""
         old, new = x.row.old, x.row.draft or x.file.text
         before, now = _value(x.brief["decision_before"]), _value(x.brief["decision_now"])
+        s = db.crew_step.c
+        with self.store.engine.connect() as c:
+            warned = c.scalar(select(s.id).where(s.run_id == x.id, s.kind == "try_action", s.ok.is_(False)).limit(1)) is not None
         found = crew_work.check_with_code(x.file.name, old, new, before, now)
+        if warned and x.file.name.endswith(".md") and not crew_work.asks_first(old, new):
+            found.append("Atoll said to ask a person before the risky step, and the new file does not say that a person must agree first.")
         if found:
             return self._no(x, "critic_code", found)
         self.step(x, "critic_code", "Plain code looked for the old choice, lost parts and broken code.", "Nothing found.")
-        found = self.think(x, lambda ask: crew_work.check_file(ask, x.brief["decision_before"], x.brief["decision_now"], old, new))
+        found = self.think(x, lambda ask: crew_work.check_file(ask, x.brief["decision_before"], x.brief["decision_now"], old, new, warned))
         if found:
             return self._no(x, "critic_model", found)
         self.step(x, "critic_model", "The Critic's model compared the file before and after with the decision.", "It passed.")

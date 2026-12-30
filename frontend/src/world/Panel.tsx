@@ -4,6 +4,7 @@ import { sentence, when } from '../Board'
 import { Words } from '../Cards'
 import type { Ship } from './ships.ts'
 import { Twice } from '../Twice'
+import { AgentWork, kindOf, useCrew } from '../Crew'
 import { Looks } from '../Looks'
 import type { Being, Stone, Table } from './story.ts'
 
@@ -55,12 +56,13 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
   const order = ['disputed', 'proposed', 'agreed'], decisions = state.cards.filter(c => c.type === 'decision' && c.shared && order.includes(c.status)).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
   const plan = card && ripples.find(r => r.state === 'planned' && !r.paused && r.card?.id === card.id)
   const title = ship?.title ?? being?.name ?? card?.subject ?? (chosen.id === 'table' ? 'Round table' : chosen.id === 'post' ? 'Post office' : name), harbour = chosen.id === 'harbour', atTable = chosen.id === 'table', atPost = chosen.id === 'post', me = state.people.find(p => p.id === state.me.id)
+  const crew = useCrew()
   const here = being || card ? [] : beings.filter(b => b.slot.startsWith(chosen.id))
   return (
     <aside className="panel" aria-label={title}>
       <header><h2 tabIndex={-1} ref={top}>{title}</h2><button className="quiet" onClick={onClose} aria-label="Close and go back">✕</button></header>
       {being && <>
-        <p className="who">{being.kind === 'ai' ? `${state.demo ? 'Simulated. ' : ''}${being.owner}’s AI` : 'Teammate'}</p>
+        <p className="who">{being.kind === 'ai' ? `${state.demo ? kindOf(crew, state, being.id) + ' ' : ''}${being.owner}’s AI` : 'Teammate'}</p>
         <p className={`now ${being.pose}`}><b>{being.word}</b><small>{being.since ? `Since ${clock(being.since)} (${when(being.since, now)})` : ''}{on_the_way ? ' · on the way' : ''}</small></p>
         {agent && being.pose === 'work' && !being.busy && <p className="who">Quiet at the moment. {agent.activity_at ? `Its last sign of work was ${when(agent.activity_at, now)}.` : ''}</p>}
         {agent && being.pose === 'needs' && <div className="act">{agent.paused && agent.mine && <><p>Atoll paused it: {agent.paused_why}. It can only read now.</p><button onClick={() => onAct('goon', agent.id)}>Let it go on</button></>}<p hidden={agent.paused && agent.mine}>It waits for {agent.mine ? 'you. Answer it in its own window' : agent.paused ? agent.owner + ', because it reached a limit that they set' : `${agent.owner}, who can answer in its own window`}.</p>{!agent.mine && <><button onClick={() => { void Promise.resolve(onAct('remind', agent.id)).then(() => setReminded(`${agent.owner} sees your reminder in Atoll.`), e => setReminded(e.message)).then(() => setTold(agent.id)) }}>Remind {agent.owner}</button><p role="status">{told === agent.id && reminded}</p></>}</div>}
@@ -71,6 +73,7 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
         {being.pose === 'talk' && being.mine && <div className="act"><button onClick={() => onAct('talk', '')}>Read the messages</button></div>}
         {being.kind === 'ai' && !being.standsFor && <>
           <Twice agent={being.id} state={state} />
+          {state.demo && <AgentWork agent={being.id} onAll={() => onAct('plan', '')} />}
           <section><h3>Relies on</h3>{relies.length ? <ul>{relies.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">Nothing that you can see is recorded.</p>}</section>
           <section><h3>Proposed</h3>{proposed.length ? <ul>{proposed.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">No decision yet.</p>}</section></>}
         {agent?.mine && <Looks kind="ai" now={agent.look} taken={state.agents.map(a => a.look)} onChoose={look => onAct('look', `${agent.id} ${look ?? ''}`)} />}

@@ -5,6 +5,7 @@ import { useFresh, useSlowly } from '../Ask'
 import { Island } from './Island'
 import { beats, moment, onward, type Past } from './replay.ts'
 import { drafts, type Post } from '../Talk'
+import { CrewNow } from '../Crew'
 import { Slider } from './Slider'
 import type { Harbour } from './ships.ts'
 import { time } from './time'
@@ -80,6 +81,7 @@ export default function World({ state, onAct, onReplace, onPlan, onConnect, onLi
       history={(kind, id) => get<{ events: Happened[] }>(`/api/history/${kind}/${id}${film ? `?until=${Math.floor(time.now())}` : ''}`).then(x => film ? x.events.filter(e => e.at >= film.past.from) : x.events)} />
     {film ? <Slider past={film.past} at={Math.floor(time.now())} problem={wait.startsWith('✕') ? wait : ''} playing={playing} speed={speed} week={film.week} onAt={move} onPlay={play} onSpeed={n => { set(time.now(), playing ? n : 0); setSpeed(n) }} onWeek={() => void open(!film.week)} onLive={live_} />
       : null}
+    {!film && state.demo && <CrewNow onOpen={onPlan} />}
     {!film && <div className="over-note">
       {wait.startsWith('✕') && <p className="problem">{wait}</p>}
       {problem && <p className="problem">✕ Changes on their way could not be loaded. {problem}</p>}

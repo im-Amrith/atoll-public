@@ -410,3 +410,22 @@ def test_the_key_of_a_crew_agent_is_not_stored_and_a_real_team_has_no_crew(ready
     assert real.post(f"/api/crew/{crew_of(asha)['runs'][0]['id']}/again").status_code == 404
     other = visitor(ready)
     assert other.post(f"/api/crew/{crew_of(asha)['runs'][0]['id']}/again").status_code == 404 and crew_of(other)["runs"] == []
+
+
+def test_a_risky_step_that_atoll_stopped_needs_a_person_in_the_file(ready, monkeypatch):
+    seen = []
+    monkeypatch.setattr(crew.Crew, "_try", lambda self, x, why, words: self.step(x, "try_action", why, "Ask your person first.", False) or True)
+
+    def work(words, n):
+        said = Worker().work(words, n)
+        if Worker.file(words) == "backup_guide.md":
+            seen.append("does not say that a person must agree" in words)
+            if len(seen) < 3:
+                said["new_file"] = [x.replace("A person must agree first. Then empty", "Empty") for x in said["new_file"]]
+        return said
+    ready.use(Worker(work=work))
+    asha = visitor(ready)
+    change(asha)
+    rest(ready, asha)
+    run = run_of(asha, "backup_guide.md")
+    assert seen == [False, False, True] and run["state"] == "done" and "A person must agree first" in run["after"]

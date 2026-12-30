@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { newKey, post, Refused, type Card, type Ripple, type State } from './api'
 import { message, useFresh } from './Ask'
+import { useCrew } from './Crew'
 
 type Act = <T>(path: string, body?: object) => Promise<T>
 type Page = 'island' | 'board' | 'ripple' | 'move'
@@ -59,7 +60,7 @@ export function DemoBar({ state, view, act, reload, go, say, onAgree, onReplay }
   const again = () => run(async () => { await post('/api/demo', { fresh: true }); go('island') })
   return (
     <section className="demo" aria-label="Demo">
-      <p className="real"><b>Simulated team.</b> Nobody here is real, and a script moves the AIs. Only you see this copy. It is deleted at {clockTime(demo.until)}.{' '}
+      <p className="real">{demo.crew_off ? <><b>Simulated team.</b> Nobody here is real, and a script moves the AIs, because no AI model can work now: {demo.crew_off}</> : <><b>Real AI agents, made-up team.</b> The people are invented and played by a script. After a decision changes, three agents do their work with a real AI model.</>} Only you see this copy. It is deleted at {clockTime(demo.until)}.{' '}
         {helper?.on && !used ? <>What you type goes to {helper.company}’s hosted model, so <b>type nothing private</b>. {demo.left} of {demo.calls} calls left.</>
           : helper?.on ? <>The demo’s calls to the hosted model are used up {demo.left <= 0 ? 'for this copy' : 'for today'}, so Atoll’s own rules answer now.</>
             : <>Atoll’s own rules answer here, without a model.</>}{' '}
@@ -75,7 +76,7 @@ function Guide({ state, view, busy, go, onAgree, onTell, onReplay, onClose }: {
   state: State; view: string; busy: boolean; go: (page: Page) => void; onAgree: (card: Card) => void; onTell: (r: Ripple) => void; onReplay: () => void; onClose: () => void
 }) {
   const [found] = useFresh<{ ripples: Ripple[] }>('/api/ripples', state.now)
-  const at = useRef<HTMLParagraphElement>(null)
+  const at = useRef<HTMLParagraphElement>(null), crew = useCrew()
   const offer = state.cards.find(c => c.value === 'Postgres' && c.status === 'proposed' && c.would_replace.length > 0)
   const ripple = found?.ripples.find(r => r.card?.value === 'Postgres' && r.kind === 'replaced')
   const must = ripple?.items.filter(i => i.group === 'must') ?? [], done = must.filter(i => i.status === 'confirmed').length
@@ -83,21 +84,23 @@ function Guide({ state, view, busy, go, onAgree, onTell, onReplay, onClose }: {
   const before = useRef(step)
   useEffect(() => { if (before.current !== step && document.activeElement === document.body) at.current?.focus({ preventScroll: true }); before.current = step }, [step])
   if (!found) return null
+  const waiting = crew?.runs.find(r => r.waits && r.ripple === ripple?.id), demo = state.demo!
   const ais = new Set(must.map(i => i.agent_id).filter(Boolean)).size
   return (
     <div className="guide" role="group" aria-label="Guide">
       <p ref={at} tabIndex={-1} role="status">
         {step === 1 && <><b>1 of 3.</b> You are {state.me.name}, who owns this team. Two AIs disagree at the table. The team keeps its bookings in MongoDB, but three rooms were booked twice, so your Claude proposes Postgres. Only a person can decide.</>}
         {step === 2 && <><b>2 of 3.</b> You decided, but nobody knows yet. {must.length} things still follow MongoDB, and {ais} AIs work on them. Atoll found them and their order.</>}
-        {step === 3 && <><b>3 of 3.</b> {ripple!.paused ? 'The change is on hold, because somebody objected.' : <>Watch the island. Each AI waits for its turn, and turns green only when it confirms. <b>{done} of {must.length}</b> are done.</>}</>}
+        {step === 3 && <><b>3 of 3.</b> {ripple!.paused ? 'The change is on hold, because somebody objected.' : waiting ? <><b>{waiting.agent} needs you.</b> {waiting.reason}</> : <>{demo.crew_off ? 'Watch the island.' : 'Three real AI agents work now. Each reads its brief, changes its own file, and the Critic checks it.'} An AI turns green only when it confirms. <b>{done} of {must.length}</b> are done.</>}</>}
         {step === 4 && <><b>{ripple?.state === 'done' && done ? `✓ All ${done} caught up. ` : ''}What next?</b> Ask Atoll why something was decided, move a long chat to a new AI, or replay the night.</>}
       </p>
       <div className="actions">
         {step === 1 && <button disabled={busy} onClick={() => onAgree(offer!)}>Decide for Postgres</button>}
         {step === 2 && <><button disabled={busy} onClick={() => onTell(ripple!)}>Tell the AIs and watch</button>
           {view !== 'ripple' && <button className="second" onClick={() => go('ripple')}>See the plan first</button>}</>}
-        {step === 3 && view !== 'island' && <button onClick={() => go('island')}>Watch it on the island</button>}
-        {step === 4 && <><button className="second" onClick={() => go('board')}>Ask a question</button><button className="second" onClick={() => go('move')}>Move a chat</button>
+        {step === 3 && waiting && view !== 'ripple' && <button onClick={() => go('ripple')}>See what it did</button>}
+        {step === 3 && !waiting && view !== 'island' && <button onClick={() => go('island')}>Watch it on the island</button>}
+        {step === 4 && <>{!!crew?.runs.length && view !== 'ripple' && <button onClick={() => go('ripple')}>See what the agents did</button>}<button className="second" onClick={() => go('board')}>Ask a question</button><button className="second" onClick={() => go('move')}>Move a chat</button>
           <button className="second" onClick={onReplay}>Replay the night</button></>}
         <button className="link" onClick={onClose}>Close the guide</button>
       </div>

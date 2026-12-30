@@ -8,7 +8,7 @@
 
 ## Get a night back
 1. Tell the desk that nobody can book for ten minutes.
-2. Empty the database and load the copy: `pg_restore --clean --if-exists -h bookings-db -d tideline /backups/DATE`
+2. A person must agree first. Then empty the database and load the copy: `pg_restore --clean --if-exists -h bookings-db -d tideline /backups/DATE`
 3. Compare the number of bookings in Postgres with the nightly report.
 4. Tell the desk that they can book again.
 

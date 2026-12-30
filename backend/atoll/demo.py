@@ -181,7 +181,8 @@ def shown(store, c, team) -> dict | None:
     if team.demo_until is None:
         return None
     left, day = helper.demo_left(store, c, team.id)
-    return {"until": team.demo_until, "calls": helper.of(store).demo_calls, "left": left, "day_over": day <= 0}
+    return {"until": team.demo_until, "calls": helper.of(store).demo_calls, "left": left, "day_over": day <= 0, "crew_off": crew.why_off(store, c, team.id),
+            "own": [x.id for x in c.execute(select(db.agent).where(db.agent.c.team_id == team.id)) if not crew.ours(store, x)]}
 
 
 # The simulated team

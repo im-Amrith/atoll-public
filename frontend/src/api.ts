@@ -38,7 +38,7 @@ export type State = {
   clashes: { card_id: string; other_id: string }[]; events: Happened[]; same_work?: SameWork[]; reopened?: Reopened[]
   helper: { company: string; on: boolean; private: boolean } | null
   /** Only in a demo copy: when it ends, and how many calls of the hosted model it has left. */
-  demo?: { until: number; calls: number; left: number; day_over: boolean } | null
+  demo?: { until: number; calls: number; left: number; day_over: boolean; /** Why no real AI agent can work now. Empty if they can. */ crew_off: string; /** The AIs that the visitor connected. */ own: string[] } | null
 }
 
 export class Refused extends Error {

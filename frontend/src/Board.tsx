@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { CrewBoard, CrewOf, Kind } from './Crew'
 import { DemoBar, hadDemo } from './Demo'
 import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State, type ToMove } from './api'
 import { useFresh, message, useSlowly } from './Ask'
@@ -73,6 +74,13 @@ export function sentence(e: Happened): string {
     case 'pull_checked': return `${e.by} checked a pull request`
     case 'pull_check_shared': return `${e.by} shared the check of a pull request`
     case 'pull_check_deleted': return `${e.by} deleted the check of a pull request`
+    case 'crew_started': return `${e.by} started to bring its file in line`
+    case 'crew_step': return `${e.by} ${{ get_brief: 'read its brief', found: 'found what is out of date', plan: 'made a plan', edit_file: 'wrote a new version of its file', find_decision: 'looked up a decision', try_action: 'checked a risky step', ask_agent: 'asked another agent',
+      reply: 'answered another agent', ask_person: 'asked a person', looked: 'looked at a card', critic_code: 'had its file checked by plain code', critic_model: 'had its file checked by the Critic', confirm_change: 'sent its confirmation', model_failed: 'got no good answer from the AI model',
+      script: 'was finished by a script (simulated)', undo: 'put its file back' }[e.detail ?? ''] ?? 'worked on its file'}`
+    case 'crew_ended': return e.detail === 'person' ? `${e.by} needs a person` : e.detail === 'done' ? `${e.by} finished its file` : `${e.by} stopped`
+    case 'crew_again': return `${e.by} let ${e.agent} try again`
+    case 'file_changed': return `${e.by} saved its file`
     case 'agent_paused': return `${e.agent} was paused and waits for its person`
     case 'agent_goes_on': return `${e.by} let ${e.agent} go on`
     case 'agent_limits': return `${e.by} set the goal or daily limit of ${e.agent}`
@@ -131,7 +139,10 @@ const first = (): View => {
   return matchMedia('(min-width: 60rem)').matches ? 'island' : 'board'
 }
 
-export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
+type Shown = { state: State; reload: () => Promise<void>; offline: string }
+export const Board = (props: Shown) => props.state.demo ? <CrewOf state={props.state}><Page {...props} /></CrewOf> : <Page {...props} />
+
+function Page({ state, reload, offline }: Shown) {
   const [open, setOpen] = useState<Open | null>(null)
   const [view, setView] = useState<View>(state.demo ? 'island' : first)
   const [replay, setReplay] = useState(0) // the guide asks the island to play the night
@@ -250,7 +261,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       {view === 'pull' && !state.demo && <main><Pull act={act} tick={state.now} now={state.now} say={setNote} helper={!!state.helper?.on} /></main>}
       {view === 'talk' && <main><Talk post={letters} problem={lost} act={act} now={state.now} reload={reload} say={setNote} first={ship} /></main>}
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
-      {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} onTold={fromIsland ? () => { setView('island'); setFromIsland(false) } : undefined} /></main>}
+      {view === 'ripple' && <main>{state.demo && <CrewBoard act={act} say={setNote} reload={reload} />}<Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} onTold={fromIsland ? () => { setView('island'); setFromIsland(false) } : undefined} /></main>}
       {view === 'import' && <main><Imports demo={!!state.demo} first={ship} act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
       {view === 'move' && <main><Move demo={!!state.demo} first={ship} act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
       <main hidden={view !== 'board'}>
@@ -292,7 +303,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
           <ul className="plain">{state.agents.map(a => (
             <li key={a.id} className={`agent ${a.state}`}>
               <div className="row"><b>{a.name}</b><span className="tag"><span aria-hidden>{STATE[a.state][0]} </span>{STATE[a.state][1]}</span></div>
-              <small>{state.demo && <b>Simulated. </b>}{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
+              <small>{state.demo && <Kind state={state} id={a.id} />}{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
               {!a.mine && (a.task_state === 'blocked' || a.paused) && a.state !== 'stopped' && <button className="second" onClick={async () => { await act(`/api/agents/${a.id}/remind`).then(() => setNote(`${a.owner} sees your reminder in Atoll.`), e => setNote(e.message)); void reload() }}>Remind {a.owner}</button>}
               <Paused a={a} act={act} done={reload} say={setNote} />
               <Twice agent={a.id} state={state} act={act} done={reload} />
