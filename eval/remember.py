@@ -4,6 +4,7 @@
 """
 
 import json
+import os
 import re
 import secrets
 import sys
@@ -169,14 +170,18 @@ def new_engine():
     return db.connect(f"sqlite:///{(ROOT / '.cache' / 'try' / ('q' + secrets.token_hex(4) + '.db')).as_posix()}")
 
 
+def laya():
+    """The real Laya, with the Python in ATOLL_LAYA_PYTHON."""
+    from atoll.models import Laya, Models
+    helper = Models([lambda: Laya(os.environ["ATOLL_LAYA_PYTHON"])], 60)
+    if not helper.ask({"text": "ok"}, {"d": {"type": "choice", "instructions": "Pick a", "criteria": {"a": "a", "b": "b"}}}, 300):
+        raise SystemExit("Laya did not start, so nothing was measured with it.")
+    return helper
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    helper = None
-    if "--laya" in sys.argv:  # with the Python in ATOLL_LAYA_PYTHON
-        import os
-        from atoll.models import Laya, Models
-        helper = Models([lambda: Laya(os.environ["ATOLL_LAYA_PYTHON"])], 60)
-        helper.ask({"text": "ok"}, {"d": {"type": "choice", "instructions": "Pick a", "criteria": {"a": "a", "b": "b"}}}, 300)
+    helper = laya() if "--laya" in sys.argv else None
     print(json.dumps(questions(new_engine(), "dev", True, helper)))
     print(json.dumps(chats("dev", True, helper)))
     if helper:

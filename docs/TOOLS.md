@@ -104,6 +104,8 @@ agent.system_one({"text": "..."}, {"reason": {"type": "choice", "instructions": 
 
 - About 0.45 s per call on two CPU cores. The server used about 2.5 GB of memory.
 - Measured on our own small sets: 13 of 64 right on Indian name variants, so plain code does that. 22 of 27 on short office replies, with some confident mistakes.
+- The reply is `{"model", "answers": {name: {"choice", "probabilities", "confidence", "answer_confidence"}}}`. `confidence` is a margin and often near 0. Use `answer_confidence`, the probability of the chosen answer.
+- Measured again on 30 December 2026 with our step 2 practice data: 0.17 s per answer, 4 s to load from disk, 2 GB of memory. It found no extra decision in 17 doubtful chat lines, and turned 16 right answers of 30 into 17. Not worth 2 GB, so it is off unless `ATOLL_LAYA_PYTHON` is set.
 - Optional. The hosted version must work without it. Measure whether the chosen host can run it.
 - Set `HF_HOME` to a folder on D: before any download. Drive C: is almost full.
 - So: never let one model reading do something that cannot be undone. Check it against a second signal, and ask a person when they differ.

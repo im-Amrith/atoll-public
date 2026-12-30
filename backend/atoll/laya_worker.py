@@ -7,9 +7,9 @@ import json
 import sys
 
 
-def plain(answer) -> dict:
-    get = (lambda k: answer.get(k)) if isinstance(answer, dict) else (lambda k: getattr(answer, k, None))
-    return {"choice": get("choice"), "confidence": get("confidence")}
+def plain(answer: dict) -> dict:
+    # Its "confidence" is a margin near 0 for most answers. "answer_confidence" is the probability of its choice.
+    return {"choice": answer["choice"], "confidence": answer["answer_confidence"]}
 
 
 def main() -> None:
@@ -20,8 +20,7 @@ def main() -> None:
     for line in sys.stdin:
         asked = json.loads(line)
         try:
-            reply = model.system_one(asked["state"], asked["questions"])
-            answers = getattr(reply, "answers", reply)
+            answers = model.system_one(asked["state"], asked["questions"])["answers"]
             print(json.dumps({"answers": {k: plain(answers[k]) for k in asked["questions"]}}, default=str), file=out, flush=True)
         except Exception as error:
             print(json.dumps({"error": type(error).__name__}), file=out, flush=True)

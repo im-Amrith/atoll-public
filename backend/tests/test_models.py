@@ -94,7 +94,7 @@ def test_no_secret_reaches_a_model():
 def test_laya_runs_in_its_own_program_and_can_die(tmp_path):
     """With a stand-in package named laya. The real one is measured by eval/remember.py."""
     (tmp_path / "laya.py").write_text("import os\nprint('noise')\nclass M:\n def system_one(self, state, questions):\n"
-                                      "  if 'die' in str(state): os._exit(1)\n  return {k: {'choice': 'decides', 'confidence': .9} for k in questions}\n"
+                                      "  if 'die' in str(state): os._exit(1)\n  return {'model': 'x', 'answers': {k: {'choice': 'decides', 'confidence': .6, 'answer_confidence': .9} for k in questions}}\n"
                                       "def load(name): return M()\n", encoding="utf-8")
     runner = tmp_path / "run.py"
     laya = models.Laya(sys.executable)

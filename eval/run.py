@@ -2,6 +2,7 @@
 
     python eval/run.py            everything, about a minute
     python eval/run.py --quick    only the labelled data, writes nothing
+    python eval/run.py --once     step 2 on its unseen data. Works once, then the set is spent
 
 Data goes in eval/data/dev and eval/data/held_out. Only totals are ever printed
 for held_out. eval/results.json is written only when something was measured.
@@ -25,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "eval" / "data"
-sys.path.insert(0, str(ROOT / "backend"))
+sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "eval")]
 
 
 # Labelled data
@@ -240,18 +241,45 @@ def postgres_engine():
     return make, clean
 
 
+def once() -> int:
+    """Unseen questions, chats and subjects of step 2. Only totals, and only one time, so nobody can tune on them."""
+    import remember
+    file = ROOT / "eval" / "results.json"
+    results = json.loads(file.read_text(encoding="utf-8"))
+    if "step_2_measured_once" in results:
+        print("This was measured already. The set is spent. Write a new one for a new measurement.")
+        return 1
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    found = {"date": datetime.now().astimezone().isoformat(timespec="minutes"), "machine": machine(), "commit": commit,
+             "questions": remember.questions(remember.new_engine(), "held_out_3"), "chats": remember.chats("held_out_3"),
+             "same_subject_suggestions": remember.subjects("held_out_3")}
+    if os.environ.get("ATOLL_LAYA_PYTHON"):
+        helper = remember.laya()
+        found["questions"] |= remember.questions(remember.new_engine(), "held_out_3", helper=helper)
+        found["chats"] |= remember.chats("held_out_3", helper=helper)
+        helper.close()
+    results["step_2_measured_once"] = found
+    file.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(found, indent=1))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=DATA)
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--once", action="store_true")
     options = parser.parse_args()
+    if options.once:
+        return once()
 
     files = [p for split in ("dev", "held_out", "held_out_2") if (options.data / split).is_dir()
              for p in (options.data / split).rglob("*") if p.is_file() and p.name != ".gitkeep"]
     if not files:
         print("No evaluation data yet. Nothing was measured and no results were written.")
         return 0
-    unknown = sum(p.name not in ("secrets.jsonl", "secrets_more.jsonl", "subjects.jsonl") for p in files)
+    unknown = sum(p.name not in ("secrets.jsonl", "secrets_more.jsonl", "subjects.jsonl", "subjects_more.jsonl", "history.json", "questions.jsonl",
+                                 "chats.jsonl", "clashes.jsonl") for p in files)
     if unknown:
         print(f"{unknown} data files have no evaluation written for them yet.", file=sys.stderr)
         return 1
@@ -261,6 +289,11 @@ def main() -> int:
         for split, results in splits.items():
             for who, numbers in results.items():
                 print(f"{name:14} {split:10} {who:9}", ", ".join(f"{k} {v}" for k, v in numbers.items()))
+    if options.data == DATA:
+        import remember
+        step["remember"] = {"questions": remember.questions(remember.new_engine(), "dev"), "chats": remember.chats("dev"),
+                            "same_subject_suggestions": remember.subjects("dev")}
+        print("practice data for step 2:", json.dumps(step["remember"]))
     if options.quick or options.data != DATA:
         return 0
 
