@@ -1,5 +1,7 @@
 # Step 4 plan: the island
 
+> **Decided on 30 December 2026.** Look A, calm daytime, in an open ocean that reaches the horizon, with the turquoise lagoon inside the ring. The other suggestions below are accepted. One exception to "nothing moves without an event": the water may move slowly, as scenery only. It stops when the page is hidden or "reduce motion" is on. Nothing that looks like an AI, a decision or activity may move without a real event. The still scene waits for a yes on the look: `frontend/preview/`.
+
 Status: **waiting for a yes**, above all on the look. Nothing here is built. Written on 30 December 2026.
 
 ## What you will be able to do

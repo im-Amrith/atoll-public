@@ -1,0 +1,19 @@
+.island { position: relative; width: 100%; height: 100%; overflow: hidden; background: #d8eff5; }
+.island canvas { display: block; }
+.words { position: absolute; inset: 0; pointer-events: none; }
+.words li { position: absolute; top: 0; left: 0; display: grid; justify-items: center; line-height: 1.2; white-space: nowrap; will-change: transform; }
+.being { padding: 0.28rem 0.65rem 0.32rem; border-radius: 0.7rem; background: rgb(255 255 255 / 92%); font-size: 0.8rem; box-shadow: 0 1px 5px rgb(11 57 84 / 18%); }
+.being i { font-style: normal; }
+.being.good { background: var(--palm-pale); color: var(--palm); }
+.being.look { background: var(--sun-pale); box-shadow: 0 0 0 1.5px var(--sun); }
+.being.against { background: var(--coral-pale); color: #7c251c; }
+.stone { color: #17384d; text-align: center; }
+.stone b, .stone small { max-width: 4.6rem; overflow: hidden; text-overflow: ellipsis; }
+.stone b { font-size: 0.8rem; }
+.stone small { font-size: 0.7rem; }
+@media (max-width: 700px) {
+  .being { padding: 0.15rem 0.4rem 0.18rem; font-size: 0.68rem; }
+  .being:not(.good, .look, .against) span { display: none; }
+  .stone b { max-width: 1.8rem; font-size: 0.5rem; }
+  .stone small { display: none; }
+}
