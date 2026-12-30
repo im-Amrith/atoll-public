@@ -113,12 +113,13 @@ def page(store: Store, viewer: Viewer, pin_fresh: bool) -> dict:
             for clash in card["clashes"]:
                 a, b = card["id"], clash["other"]["id"]
                 pairs[frozenset((a, b))] = {"card_id": a, "other_id": b}
-        from . import guard, helper
+        from . import demo, guard, helper
+        trial = demo.shown(store, c, team)
         return {
-            "now": now, "team": {"id": team.id, "name": team.name},
+            "now": now, "team": {"id": team.id, "name": team.name}, "demo": trial,
             "helper": {"company": helper.hosted.COMPANY, "on": team.helper_on, "private": me.helper_private} if helper.of(store).key else None,
-            "me": {"id": me.id, "name": me.name, "owner": team.owner_id == me.id, "has_pin": me.pin_hash is not None,
-                   "pin_fresh": pin_fresh},
+            "me": {"id": me.id, "name": me.name, "owner": team.owner_id == me.id, "has_pin": me.pin_hash is not None or trial is not None,
+                   "pin_fresh": pin_fresh or trial is not None},
             "people": [{"id": p.id, "name": p.name, "owner": p.id == team.owner_id, "left": p.left_at is not None, "look": p.look}
                        for p in people],
             "agents": agents(c, viewer, now), "cards": cards, "cards_total": total,

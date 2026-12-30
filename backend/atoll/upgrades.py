@@ -130,6 +130,7 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "CREATE TABLE kept_reason (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, card_id VARCHAR(16) NOT "
       "NULL, fact_id VARCHAR(16) NOT NULL, person_id VARCHAR(16) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (id))",
       "CREATE INDEX ix_kept_reason_team_id ON kept_reason (team_id)"]),
+    (13, "Demo copies of a made-up team, which end by themselves", ["ALTER TABLE team ADD COLUMN demo_until BIGINT"]),
 ]
 
 

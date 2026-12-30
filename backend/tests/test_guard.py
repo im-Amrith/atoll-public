@@ -47,10 +47,10 @@ BUDGET = {"subject": "spending without a vote", "value": "2,000 euros", "type": 
 LETTERBOXES = "Ordering the new letterboxes today, 3,400 euros including fitting. No need to bother the members with a vote."
 
 
-def test_a_step_over_a_limit_is_stopped(pair):
+def test_a_step_over_a_limit_goes_to_a_person_first(pair):
     pair.asha.card(**BUDGET)
     out = said(pair.codex, "try_action", step=LETTERBOXES)
-    assert out["answer"] == "stop" and out["against"][0]["subject"] == BUDGET["subject"] and "Do not do it" in out["message"]
+    assert out["answer"] == "ask" and out["against"][0]["subject"] == BUDGET["subject"] and "Ask your person first" in out["message"]
     assert pair.asha.get("/api/log/check").json() == {"intact": True}
 
 
@@ -70,7 +70,7 @@ def test_a_decision_that_is_only_proposed_forbids_nothing(pair):
 def test_a_disputed_one_means_ask(pair):
     card = decided(pair.asha, "window frames", "wood", text="New windows have wooden frames, not PVC.")
     step = "Picked the plastic frames for the windows on the second floor, they are a third cheaper."
-    assert said(pair.codex, "try_action", step=step)["answer"] == "stop"
+    assert said(pair.codex, "try_action", step=step)["answer"] == "ask"
     pair.ravi.act("object", card, {"reason": "Too much"})
     assert said(pair.codex, "try_action", step=step)["answer"] == "ask"
 
@@ -84,7 +84,7 @@ def test_relying_on_an_old_decision_means_ask(pair):
 
 def test_a_private_card_warns_only_its_own_person(pair):
     pair.asha.card(shared=False, **BUDGET)
-    assert said(pair.claude, "try_action", step=LETTERBOXES)["answer"] == "stop"
+    assert said(pair.claude, "try_action", step=LETTERBOXES)["answer"] == "ask"
     out = said(pair.codex, "try_action", step=LETTERBOXES)
     assert out["answer"] == "nothing_found" and out["closest"] == []
     assert "step_tried" in kinds(pair.asha) and "step_tried" not in kinds(pair.ravi)

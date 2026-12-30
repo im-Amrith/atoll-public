@@ -30,7 +30,7 @@ def _cards(row: dict) -> list:
 
 
 def _kind(cards: list) -> str:
-    return "nothing" if not cards else "ask" if cards[0].status == "disputed" else "stop"
+    return "ask" if cards else "nothing"  # until 31 December 2026 the rules could say "stop". 3 of 4 on unseen data were wrong
 
 
 def _step(row: dict, ask) -> dict[str, tuple[str, list[int]]]:

@@ -2,6 +2,7 @@
 
 import asyncio
 import hmac
+import ipaddress
 import os
 from typing import Annotated, Literal
 from urllib.parse import unquote
@@ -12,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, clash, critic, db, guard, handoff, harbour, helper, imports, joins, keys, record, replay, ripple, talk, views
+from . import access, ask, clash, critic, db, demo, guard, handoff, harbour, helper, imports, joins, keys, record, replay, ripple, talk, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -38,6 +39,9 @@ class Person:
         if session is None:
             raise Refused(401, "signed_out", "You are signed out. Sign in with your personal key.")
         self.viewer = Viewer(session.team_id, session.person_id, session=session.token_hash)
+        self.demo = session.demo_until is not None  # a visitor in their own copy of the made-up team
+        if self.demo and request.method not in ("GET", "HEAD"):
+            demo.may_change(store, session.team_id, session.events)
         self.until = session.expires_at
         self.has_pin = session.pin_hash is not None
         self.pin_fresh = keys.pin_is_fresh(session, store.clock())
@@ -47,7 +51,9 @@ PersonIn = Annotated[Person, Depends(Person)]
 
 
 def _with_pin(person: PersonIn) -> Person:
-    """The person entered their PIN here in the last 30 minutes."""
+    """The person entered their PIN here in the last 30 minutes. A demo visitor has none: the one exception."""
+    if person.demo:
+        return person
     if not person.has_pin:
         raise Refused(403, "no_pin", "Choose a PIN first.")
     if not person.pin_fresh:
@@ -56,6 +62,15 @@ def _with_pin(person: PersonIn) -> Person:
 
 
 PinnedIn = Annotated[Person, Depends(_with_pin)]
+
+
+def _real(person: PersonIn) -> None:
+    """Not from a demo copy: this reaches real people, tools or accounts."""
+    if person.demo:
+        raise demo.shut()
+
+
+Real = [Depends(_real)]
 Key = Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=80)]
 Text = Annotated[str, Field(max_length=record.RAW_LIMIT)]
 Id = Annotated[str, Field(max_length=32)]
@@ -137,9 +152,9 @@ class Edit(Seen):
     source: Text | None = None
 
 
-def _set_cookie(request: Request, response: Response, token: str) -> None:
+def _set_cookie(request: Request, response: Response, token: str, life: int = keys.SESSION_LIFE) -> None:
     https = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto", ""))
-    response.set_cookie(COOKIE, token, max_age=keys.SESSION_LIFE // 1000, httponly=True, samesite="strict",
+    response.set_cookie(COOKIE, token, max_age=life // 1000, httponly=True, samesite="strict",
                         secure=https, path="/")
 
 
@@ -189,6 +204,38 @@ def sign_in(body: SignIn, request: Request, response: Response, store: StoreIn) 
     return {}
 
 
+def _address(request: Request) -> str:
+    """Whose computer it is, for the limit on new demo copies. Behind Render every request comes from its proxy. Cloudflare,
+    which stands before that, writes the visitor's address into CF-Connecting-IP itself, whatever the visitor sent."""
+    said = request.headers.get("cf-connecting-ip", "") if request.app.state.hosted else ""
+    try:
+        address = ipaddress.ip_address(said.strip() or (request.client.host if request.client else ""))
+    except ValueError:
+        return "unknown"
+    # one home or office has a whole block of the long addresses
+    return str(ipaddress.ip_network((address, 64), strict=False)) if address.version == 6 else str(address)
+
+
+class Demo(BaseModel):
+    fresh: bool = False
+
+
+@router.post("/demo")
+def start_demo(body: Demo, request: Request, response: Response, store: StoreIn, key: Annotated[str, Header(alias="Idempotency-Key", min_length=20, max_length=80)]) -> dict:
+    """A visitor's own copy of a made-up team. No key, no PIN, no sign-up."""
+    _set_cookie(request, response, demo.start(store, _address(request), key, request.cookies.get(COOKIE, ""), body.fresh), demo.LIFE)
+    return {}
+
+
+@router.post("/demo/take/{handoff_id}")
+def demo_take(handoff_id: str, person: PersonIn, store: StoreIn) -> dict:
+    """A simulated AI goes on with a moved chat."""
+    if not person.demo:
+        raise access.missing()
+    demo.take(store, person.viewer, handoff_id)
+    return {}
+
+
 @router.post("/signout")
 def sign_out(person: PersonIn, response: Response, store: StoreIn) -> dict:
     keys.sign_out(store, person.token)
@@ -196,13 +243,13 @@ def sign_out(person: PersonIn, response: Response, store: StoreIn) -> dict:
     return {}
 
 
-@router.post("/pin")
+@router.post("/pin", dependencies=Real)
 def set_pin(person: PersonIn, body: Pin, store: StoreIn) -> dict:
     keys.set_pin(store, person.viewer, person.token, body.pin)
     return {}
 
 
-@router.post("/pin/check")
+@router.post("/pin/check", dependencies=Real)
 def check_pin(person: PersonIn, body: Pin, store: StoreIn) -> dict:
     keys.check_pin(store, person.viewer, person.token, body.pin)
     return {}
@@ -480,7 +527,10 @@ def import_list(person: PersonIn, store: StoreIn) -> dict:
 
 @router.post("/imports/text")
 def import_text(person: PersonIn, body: Pasted, store: StoreIn) -> dict:
-    return imports.start(store, person.viewer, body.name, body.text.encode("utf-8", "replace"), again=body.again)
+    data = body.text.encode("utf-8", "replace")
+    if person.demo:
+        demo.may_import(store, person.viewer, len(data))
+    return imports.start(store, person.viewer, body.name, data, again=body.again)
 
 
 @router.post("/imports/file")
@@ -488,6 +538,8 @@ async def import_file(person: PersonIn, request: Request, store: StoreIn, again:
                       name: Annotated[str, Header(alias="X-File-Name", max_length=1000)] = "File") -> dict:
     """The file itself is the body. Its name is in a header, because addresses end up in logs."""
     data = await request.body()
+    if person.demo:
+        await run_in_threadpool(demo.may_import, store, person.viewer, len(data))
     return await run_in_threadpool(imports.start, store, person.viewer, unquote(name), data, "", again)
 
 
@@ -496,7 +548,7 @@ def _github_token(viewer: Viewer) -> str | None:
     return os.environ.get("ATOLL_GITHUB_TOKEN") or None if os.environ.get("ATOLL_GITHUB_TEAM") == viewer.team_id else None
 
 
-@router.post("/imports/github")
+@router.post("/imports/github", dependencies=Real)
 def import_github(person: PersonIn, body: Repository, store: StoreIn) -> dict:
     return imports.start(store, person.viewer, "", None, body.repository, body.again, _github_token(person.viewer))
 
@@ -529,7 +581,7 @@ def import_finish(job_id: str, person: PersonIn, body: Finished, store: StoreIn)
 
 # AIs
 
-@router.post("/agents")
+@router.post("/agents", dependencies=Real)
 def new_agent(person: PersonIn, body: NewAgent, store: StoreIn, key: Key) -> dict:
     agent_id, secret = keys.new_agent(store, person.viewer, body.name, body.tool, key, body.again)
     return {"agent": {"id": agent_id}, "key": secret}
@@ -608,12 +660,12 @@ def choose_own(person: PersonIn, body: OwnLook, store: StoreIn) -> dict:
 
 # People and the team
 
-@router.post("/invites")
+@router.post("/invites", dependencies=Real)
 def invite(person: PersonIn, body: Name, store: StoreIn, key: Key) -> dict:
     return {"invite": keys.invite(store, person.viewer, body.name, key)}
 
 
-@router.post("/people/{person_id}/invite")
+@router.post("/people/{person_id}/invite", dependencies=Real)
 def invite_again(person_id: str, person: PinnedIn, store: StoreIn, key: Key) -> dict:
     return {"invite": keys.invite_again(store, person.viewer, person_id, key)}
 
@@ -690,7 +742,7 @@ def reviews(person: PersonIn, store: StoreIn) -> dict:
     return {"reviews": critic.listed(store, person.viewer)}
 
 
-@router.post("/reviews")
+@router.post("/reviews", dependencies=Real)
 def review(person: PersonIn, body: Pull, store: StoreIn) -> dict:
     """Reads one pull request. It writes nothing to GitHub."""
     return {"review": critic.check(store, person.viewer, body.address, _github_token(person.viewer))}

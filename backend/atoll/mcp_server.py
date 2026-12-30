@@ -163,7 +163,7 @@ def build(get_store) -> MCPServer:
     async def try_action(ctx: Context, step: str, relies_on: list[str] | None = None) -> str:
         """Check a step BEFORE you do it, when it is hard to undo, costs money, or others would notice: deleting, sending, publishing, buying,
         deploying, choosing a tool or a design. step: what you are about to do, in one or two plain sentences, up to 600 characters.
-        relies_on: IDs of cards it depends on. The answer is stop, ask or nothing_found. It never means "safe": read the cards in "closest" too."""
+        relies_on: IDs of cards it depends on. The answer is ask (ask your person first, and wait) or nothing_found. It never means "safe": read the cards in "closest" too."""
         return await run(ctx, lambda store, viewer, agent: guard.try_action(store, viewer, step, relies_on))
 
     @mcp.tool(structured_output=False)

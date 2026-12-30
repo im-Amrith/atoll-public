@@ -59,11 +59,11 @@ def _name(text: str) -> str:
 
 # Sessions
 
-def _start_session(c, team_id: str, person_id: str, now: int) -> str:
+def _start_session(c, team_id: str, person_id: str, now: int, life: int = SESSION_LIFE) -> str:
     c.execute(delete(db.session).where(db.session.c.expires_at <= now))
     token = _new("s")
     c.execute(insert(db.session).values(team_id=team_id, token_hash=digest(token), person_id=person_id,
-                                        expires_at=now + SESSION_LIFE))
+                                        expires_at=now + life))
     return token
 
 
@@ -230,11 +230,17 @@ def delete_team(store: Store, viewer: Viewer, name: str) -> None:
         _need_owner(w, viewer)
         if name.strip() != w.team.name:
             raise Refused(422, "wrong_name", "Type the team's name exactly to delete it.")
+    wipe(store, viewer.team_id, viewer)
+
+
+def wipe(store: Store, team_id: str, viewer: Viewer | None = None) -> None:
+    """Whoever calls this has checked that it may go: its owner said so, or it is a demo copy that ended."""
+    with change(store, team_id, viewer) as w:
         gone = list(w.c.scalars(select(db.import_job.c.id).where(db.import_job.c.team_id == w.team.id).with_for_update()))
         ripples = list(w.c.scalars(select(db.ripple.c.id).where(db.ripple.c.team_id == w.team.id)))
         for table in reversed(db.metadata.sorted_tables):
             w.c.execute(delete(table).where((table.c.id if table is db.team else table.c.team_id) == w.team.id))
-    store.live.tell(viewer.team_id, [None])
+    store.live.tell(team_id, [None])
     imports.removed(store, gone)
     ripple.removed(store, ripples)
 

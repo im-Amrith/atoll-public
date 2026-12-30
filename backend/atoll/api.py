@@ -18,7 +18,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as PoolTimeout
 from starlette.datastructures import Headers, MutableHeaders
 
-from . import access, handoff, hooks, imports, mcp_server, record, ripple, settings, talk, web
+from . import access, demo, handoff, hooks, imports, mcp_server, record, ripple, settings, talk, web
 from .access import Refused
 from .record import Store
 
@@ -129,6 +129,7 @@ async def _open_store(app: FastAPI) -> None:
             await run_in_threadpool(imports.resume, app.state.store)
             await run_in_threadpool(ripple.resume, app.state.store)
             await run_in_threadpool(talk.sweep, app.state.store)  # the free host sleeps before six hours pass
+            await run_in_threadpool(demo.begin, app.state.store)
             return
         except NOT_ANSWERING:
             log.warning("The database is not answering, or its address or password is wrong. Trying again in %s s.", wait)
@@ -186,12 +187,15 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
             await run_in_threadpool(imports.resume, app.state.store)
             await run_in_threadpool(ripple.resume, app.state.store)
             await run_in_threadpool(talk.sweep, app.state.store)  # the free host sleeps before six hours pass
+            await run_in_threadpool(demo.begin, app.state.store)
         sweeping = asyncio.create_task(_sweep(app))
         async with mcp.session_manager.run():
             yield
         sweeping.cancel()
         with suppress(asyncio.CancelledError):
             await sweeping
+        if stage := getattr(app.state.store, "demo", None):
+            await run_in_threadpool(stage.close)
         if reader := getattr(app.state.store, "reader", None):
             await run_in_threadpool(reader.stop)
         if used := getattr(app.state.store, "helper", None):

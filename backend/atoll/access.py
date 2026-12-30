@@ -103,10 +103,10 @@ def session(c: Connection, token: str | None, now: int):
     """The signed-in person's session, or None."""
     if not token:
         return None
-    s, p = db.session.c, db.person.c
+    s, p, t = db.session.c, db.person.c, db.team.c
     return c.execute(
-        select(db.session, p.name, p.pin_hash).join(db.person, p.id == s.person_id)
-        .where(s.token_hash == digest(token), s.expires_at > now, p.left_at.is_(None))).first()
+        select(db.session, p.name, p.pin_hash, t.demo_until, t.events).join(db.person, p.id == s.person_id).join(db.team, t.id == s.team_id)
+        .where(s.token_hash == digest(token), s.expires_at > now, p.left_at.is_(None), or_(t.demo_until.is_(None), t.demo_until > now))).first()
 
 
 def agent(c: Connection, key: str | None):

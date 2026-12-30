@@ -1,7 +1,7 @@
 """A trial run before a step that is hard to undo, and a warning when two AIs do the same work.
 
-Code decides. The rules alone may say "stop". The hosted model reads and suggests: it can only turn "nothing found" into
-"ask". Atoll never says that a step is safe. The words of a step are not stored.
+Atoll says "ask your person first" or "nothing found". It never says that a step is safe, and it no longer says "stop": on unseen
+data 3 of 4 such answers were wrong, and the user chose this on 31 December 2026. The words of a step are not stored.
 """
 
 import logging
@@ -107,16 +107,15 @@ def try_action(store, viewer: Viewer, step: str, relies_on: list[str] | None = N
     with change(store, viewer.team_id, viewer) as w:  # as they are now. Someone may have changed them meanwhile
         there = {r.id: r for r in w.c.execute(access.cards(viewer, k.id.in_(ids + [r.id for r in rows[:NEAREST]]), k.status != "deleted")).all()}
         found = [there[x] for x in ids if x in there and there[x].status in LIVE]
-        firm = [r for r in found if r.id in {x.id for x in sure} and r.status != "disputed"]
-        answer = "stop" if firm else "ask" if found or old else "nothing_found"
-        hit = (firm or found or [None])[0]
+        answer = "ask" if found or old else "nothing_found"
+        hit = (found or [None])[0]
         e = db.event.c
         again = w.c.scalar(select(func.count()).select_from(db.event).where(
             e.team_id == w.team.id, e.kind == "step_tried", e.actor_id == viewer.agent_id, e.card_id == (hit.id if hit else None), e.detail == answer, e.at > w.now - HOUR)) if hit else 0
         if hit and not again:  # only for its own person. Others would learn from it what that AI plans
             w.event("step_tried", viewer.actor, viewer.person_id, card_id=hit.id, agent_id=viewer.agent_id, detail=answer)
         near = [there[r.id] for r in rows[:NEAREST] if r.id in there and r.id not in ids]
-        return {"note": NOTE, "answer": answer, "message": _say(answer, found, old), "against": [_card(r) for r in (firm or found)], "outdated": old,
+        return {"note": NOTE, "answer": answer, "message": _say(answer, found, old), "against": [_card(r) for r in found], "outdated": old,
                 "closest": [_card(r) for r in near], "helped": helped}
 
 
@@ -126,11 +125,9 @@ def _card(r) -> dict:
 
 def _say(answer: str, found: list, old: list[str]) -> str:
     names = ", ".join(f'"{r.subject}: {r.value or r.text}"' for r in found[:3])
-    if answer == "stop":
-        return f"Stop. This goes against {names}. Do not do it. Tell your person. Only a person can change a decision."
     if answer == "ask":
-        why = f"This seems to touch {names}." if found else "You rely on something that changed."
-        return why + " Ask your person before you do it." + "".join(" " + x for x in old)
+        why = f"This seems to go against {names}." if found else "You rely on something that changed."
+        return why + " Ask your person first, and wait for the answer. Only a person can change a decision." + "".join(" " + x for x in old)
     return ("Atoll found nothing against this. That does not mean it is safe: it knows only what was recorded, and it can miss other words. "
             "Read the cards in closest. If your step goes against one of them, stop and ask your person.")
 

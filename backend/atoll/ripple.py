@@ -778,6 +778,9 @@ def _state(store, ripple_id: str) -> str:
 
 def follow(store, ripple_id: str) -> None:
     """Moves one ripple on. If the flow itself breaks, the step is still taken: the record never waits for it."""
+    if getattr(store, "direct", False):  # only while demo_story.py writes its past, in a database without a file
+        step(store, ripple_id)
+        return
     try:
         from langgraph.types import Command
         with _one, _saver(store) as saver:

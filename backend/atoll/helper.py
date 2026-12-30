@@ -22,6 +22,7 @@ log = logging.getLogger("uvicorn.error")
 MODEL = "gemma-4-26b-a4b-it"  # chosen on practice data, see eval/hosted.py
 CALLS = 60  # for each person and day
 DAY, TOTAL = 1.0, 10.0  # dollars, for the whole server
+DEMO_CALLS, DEMO_DAY = 20, 1.0  # calls for each demo copy, and dollars a day for all of them. Apart from the limits above
 PATIENCE = 6.0
 REST = 120.0  # seconds without it, after three failures in a row
 AT_ONCE = 4
@@ -42,16 +43,23 @@ class Helper:
         self.model = os.environ.get("ATOLL_ADAPTION_MODEL", "").strip() or MODEL
         self.calls, self.day, self.total = (_number("ATOLL_HELPER_CALLS", CALLS), _number("ATOLL_HELPER_DAY_DOLLARS", DAY),
                                             _number("ATOLL_HELPER_TOTAL_DOLLARS", TOTAL))
+        self.demo_calls, self.demo_day = int(_number("ATOLL_DEMO_CALLS", DEMO_CALLS)), _number("ATOLL_DEMO_DAY_DOLLARS", DEMO_DAY)
         self.store, self.web, self.lock = store, web, threading.Lock()
         self.places, self.failures, self.resting = threading.BoundedSemaphore(AT_ONCE), 0, 0.0
         self.pool = ThreadPoolExecutor(1, thread_name_prefix="helper")
         self.judging: set[str] = set()  # teams whose pairs are being looked at
 
     def _reserve(self, viewer: Viewer, limit: int) -> tuple[str, str] | None:
-        """Sets the most that this call can cost aside, before it is made. None: a limit is reached."""
+        """Sets the most that this call can cost aside, before it is made. None: a limit is reached.
+
+        A demo copy has its own number of calls and all copies share their own money, so no visitor can use up what a real team has."""
         from .record import keyed
         day = datetime.fromtimestamp(self.store.clock() / 1000, UTC).strftime("%Y-%m-%d")
-        mine, all_ = keyed(self.store.secret, "helper", viewer.person_id, day)[:16], f"all {day}"
+        mine, all_, whose, dollars, calls = keyed(self.store.secret, "helper", viewer.person_id, day)[:16], f"all {day}", "", self.day, self.calls
+        with self.store.engine.connect() as c:
+            demo = is_demo(c, viewer.team_id)
+        if demo:
+            mine, all_, whose, dollars, calls = _demo_row(self.store, viewer.team_id), f"demo {day}", "demo", self.demo_day, self.demo_calls
         u, engine = db.helper_use.c, self.store.engine
         if engine.dialect.name == "postgresql":
             from sqlalchemy.dialects.postgresql import insert as add
@@ -59,14 +67,14 @@ class Helper:
             from sqlalchemy.dialects.sqlite import insert as add
         try:
             with db.writing(engine) as c:
-                for team_id, row_id in (("", all_), (viewer.team_id, mine)):
+                for team_id, row_id in ((whose, all_), (viewer.team_id, mine)):
                     c.execute(add(db.helper_use).values(team_id=team_id, id=row_id, calls=0, cost=0).on_conflict_do_nothing())
-                room = c.execute(update(db.helper_use).where(u.id == all_, u.cost + limit <= int(self.day * BILLION))
+                room = c.execute(update(db.helper_use).where(u.id == all_, u.cost + limit <= int(dollars * BILLION))
                                  .values(calls=u.calls + 1, cost=u.cost + limit)).rowcount
                 used = c.scalar(select(func.sum(u.cost)).where(u.team_id == ""))
-                place = c.execute(update(db.helper_use).where(u.id == mine, u.calls < int(self.calls))
+                place = c.execute(update(db.helper_use).where(u.id == mine, u.calls < int(calls))
                                   .values(calls=u.calls + 1, cost=u.cost + limit)).rowcount
-                if not room or not place or int(used) > int(self.total * BILLION):
+                if not room or not place or not demo and int(used or 0) > int(self.total * BILLION):
                     raise _Full
         except _Full:
             return None
@@ -127,6 +135,24 @@ def of(store) -> Helper:
     return store.helper
 
 
+def is_demo(c, team_id: str) -> bool:
+    return c.scalar(select(db.team.c.demo_until).where(db.team.c.id == team_id)) is not None
+
+
+def _demo_row(store, team_id: str) -> str:
+    from .record import keyed
+    return keyed(store.secret, "helper demo", team_id)[:16]
+
+
+def demo_left(store, c, team_id: str) -> tuple[int, float]:
+    """The calls that this copy has left, and the dollars that all copies have left today."""
+    u, day = db.helper_use.c, datetime.fromtimestamp(store.clock() / 1000, UTC).strftime("%Y-%m-%d")
+    used = dict(c.execute(select(u.id, u.calls).where(u.id == _demo_row(store, team_id))).all())
+    spent = c.scalar(select(u.cost).where(u.id == f"demo {day}")) or 0
+    # a call sets the most it can cost aside first, so the last cent cannot be used
+    return max(0, of(store).demo_calls - next(iter(used.values()), 0)), of(store).demo_day - spent / BILLION - 0.01
+
+
 def on(store, c, viewer: Viewer) -> bool:
     """This server has the model, and the team's owner allows it."""
     return bool(of(store).key) and bool(c.scalar(select(db.team.c.helper_on).where(db.team.c.id == viewer.team_id)))
@@ -173,7 +199,7 @@ def judge_later(store, viewer: Viewer, most: int = 8) -> None:
     with db.reading(store.engine) as c:
         if not on(store, c, viewer):
             return
-        known = clash.guesses(c, viewer.team_id)
+        known, most = clash.guesses(c, viewer.team_id), _few(c, viewer, most)
         pairs = [(a, b) for a, b in clash.unsure(c, viewer) if clash.pair_id(a, b) not in known and len(may_send(c, viewer, [a, b])) == 2][:most]
     helper = of(store)
     with helper.lock:
@@ -191,6 +217,12 @@ def judge_later(store, viewer: Viewer, most: int = 8) -> None:
             with helper.lock:
                 helper.judging.discard(viewer.team_id)
     helper.pool.submit(work)
+
+
+def _few(c, viewer: Viewer, most: int) -> int:
+    """A demo copy has few calls. Most of them are for what the visitor does."""
+    from .demo import JUDGED
+    return min(most, JUDGED) if is_demo(c, viewer.team_id) else most
 
 
 def _judge(store, viewer: Viewer, pairs: list[tuple]) -> set[str | None]:
@@ -223,7 +255,7 @@ def check_related(store, viewer: Viewer, card_ids: list[str]) -> None:
                     if not on(store, c, viewer):
                         return
                     known = clash.guesses(c, viewer.team_id)
-                    pairs = [x for x in clash.related(c, viewer, card_id) if clash.pair_id(*x) not in known and len(may_send(c, viewer, x)) == 2]
+                    pairs = [x for x in clash.related(c, viewer, card_id) if clash.pair_id(*x) not in known and len(may_send(c, viewer, x)) == 2][:_few(c, viewer, 8)]
                 hear = _judge(store, viewer, pairs)
                 if hear:
                     store.live.tell(viewer.team_id, hear)

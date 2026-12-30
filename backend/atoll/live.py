@@ -9,6 +9,7 @@ class Live:
         self._lock = threading.Lock()
         self._listeners: dict[int, tuple[str, str, Callable[[str], None]]] = {}
         self._next = 0
+        self.also: Callable[[str], None] | None = None  # the demo's made-up teammates hear of every change
 
     def listen(self, team_id: str, person_id: str, send: Callable[[str], None]) -> Callable[[], None]:
         with self._lock:
@@ -29,3 +30,5 @@ class Live:
         sends = [send for team, person, send in listeners if team == team_id and (None in people or person in people)]
         for send in sends:
             send("changed")
+        if self.also:
+            self.also(team_id)

@@ -116,12 +116,13 @@ def _tell(store: Store, viewer: Viewer) -> None:
     store.live.tell(viewer.team_id, [viewer.person_id])
 
 
-def take(store: Store, viewer: Viewer, code: str) -> dict:
-    """An AI of the same person starts in the new chat. The first AI that comes keeps it."""
+def take(store: Store, viewer: Viewer, code: str, known: str | None = None) -> dict:
+    """An AI of the same person starts in the new chat. The first AI that comes keeps it.
+    known: its ID instead of a code, for the made-up AIs of the demo."""
     h = db.handoff.c
     with change(store, viewer.team_id, viewer) as w:
         c = w.c
-        row = c.execute(select(db.handoff).where(h.code_hash == digest(code.strip()), h.team_id == viewer.team_id, h.owner_id == viewer.person_id,
+        row = c.execute(select(db.handoff).where(h.id == known if known else h.code_hash == digest(code.strip()), h.team_id == viewer.team_id, h.owner_id == viewer.person_id,
                                                  h.created_at > store.clock() - DAY, or_(h.agent_id.is_(None), h.agent_id == viewer.agent_id),
                                                  h.state.in_(("open", "running")))).first()
         if row is None or not c.execute(update(db.handoff).where(h.id == row.id, or_(h.agent_id.is_(None), h.agent_id == viewer.agent_id))

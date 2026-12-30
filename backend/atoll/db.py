@@ -31,7 +31,9 @@ def _time(name: str, **options) -> Column:
 team = _table("team", _id(), Column("name", Text, nullable=False), Column("owner_id", String(16), nullable=False),
               _time("created_at"), Column("events", Integer, nullable=False), Column("last_hash", String(64)),
               # The owner allows that text goes to a hosted model.
-              Column("helper_on", Boolean, nullable=False, default=False, server_default=false()))
+              Column("helper_on", Boolean, nullable=False, default=False, server_default=false()),
+              # Only demo.py sets this, when it makes a visitor's own copy of the made-up team. Such a team needs no PIN and ends at this time.
+              _time("demo_until"))
 
 person = _table("person", _id(), Column("name", Text, nullable=False), Column("key_hash", String(64), unique=True),
                 Column("pin_hash", Text), Column("pin_tries", Integer, nullable=False, default=0),
