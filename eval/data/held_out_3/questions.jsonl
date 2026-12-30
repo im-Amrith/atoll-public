@@ -1,0 +1,30 @@
+{"question": "Which decisions did the team settle last week?", "asked_by": "Lena", "asked_at": "2026-10-12T10:00:00+02:00", "mode": "list", "answer": ["c14", "c15", "c16", "c17", "c18", "c20", "c21"]}
+{"question": "pichle mahine kaun kaun se decisions final hue?", "asked_by": "Arjun", "asked_at": "2026-11-02T11:00:00+05:30", "mode": "list", "answer": ["c11", "c12", "c14", "c15", "c16", "c17", "c18", "c20", "c21", "c22", "c24", "c25", "c26", "c28", "c30", "c31", "c34", "c35", "c36", "c38", "c39"]}
+{"question": "Give me all the decisions from November.", "asked_by": "Divya", "asked_at": "2026-12-01T09:00:00-05:00", "mode": "list", "answer": ["c41", "c42", "c44", "c45", "c48", "c50", "c52", "c53", "c54", "c55", "c56", "c59", "c60", "c61", "c63"]}
+{"question": "Which decisions did Kabir agree to in October?", "asked_by": "Meera", "asked_at": "2026-11-04T15:00:00+05:30", "mode": "list", "answer": ["c18", "c21", "c34", "c35"]}
+{"question": "Which of our decisions were later replaced by a newer one?", "asked_by": "Arjun", "asked_at": "2026-12-21T12:00:00+05:30", "mode": "list", "answer": ["c02", "c06", "c08", "c12", "c15", "c21", "c28"]}
+{"question": "what was decided yesterday?", "asked_by": "Arjun", "asked_at": "2026-10-28T09:15:00+05:30", "mode": "list", "answer": ["c35", "c36"]}
+{"question": "innu enthenkilum theerumanicho?", "asked_by": "Kabir", "asked_at": "2026-12-20T23:50:00+05:30", "mode": "list", "answer": ["c80"]}
+{"question": "Which agreed decisions is Lena the owner of?", "asked_by": "Meera", "asked_at": "2026-12-22T10:00:00+05:30", "mode": "list", "answer": ["c14", "c17", "c18", "c45"]}
+{"question": "test server ab kahan chal raha hai?", "asked_by": "Arjun", "asked_at": "2026-12-21T10:30:00+05:30", "mode": "one", "answer": ["c71"]}
+{"question": "customers app ke andar kaise jaate hain, password se?", "asked_by": "Meera", "asked_at": "2026-12-21T11:30:00+05:30", "mode": "one", "answer": ["c16"]}
+{"question": "What does the lunch plan cost now?", "asked_by": "Lena", "asked_at": "2026-12-21T10:20:00+01:00", "mode": "one", "answer": ["c63"]}
+{"question": "why do we give people two days to complain and get their money back?", "asked_by": "Divya", "asked_at": "2026-12-21T10:15:00-05:00", "mode": "one", "answer": ["c52"]}
+{"question": "Who should a new company talk to if it wants to buy from us?", "asked_by": "Lena", "asked_at": "2026-12-21T15:00:00+01:00", "mode": "one", "answer": ["c50"]}
+{"question": "Did we say yes to taking notes and coins at the door?", "asked_by": "Arjun", "asked_at": "2026-12-22T10:10:00+05:30", "mode": "one", "answer": ["c29"]}
+{"question": "ദീപാവലിക്ക് നമുക്ക് എന്നൊക്കെയായിരുന്നു അവധി?", "asked_by": "Meera", "asked_at": "2026-12-22T11:00:00+05:30", "mode": "one", "answer": ["c38"]}
+{"question": "delivery boys ko ek order ka kitna milta hai?", "asked_by": "Kabir", "asked_at": "2026-12-22T12:30:00+05:30", "mode": "one", "answer": ["c44"]}
+{"question": "What time are the nightly copies of our data made?", "asked_by": "Divya", "asked_at": "2026-12-22T09:00:00-05:00", "mode": "one", "answer": ["c35"]}
+{"question": "hw many days can i be ill without a docter letter", "asked_by": "Lena", "asked_at": "2026-12-22T16:00:00+01:00", "mode": "one", "answer": ["c26"]}
+{"question": "which courier did we start with?", "asked_by": "Kabir", "asked_at": "2026-12-23T10:20:00+05:30", "mode": "one", "answer": ["c12"]}
+{"question": "क्या हम शनिवार को खाना पहुँचाते हैं?", "asked_by": "Arjun", "asked_at": "2026-12-23T11:00:00+05:30", "mode": "one", "answer": ["c20"]}
+{"question": "How often does the food list change?", "asked_by": "Divya", "asked_at": "2026-12-23T09:10:00-05:00", "mode": "one", "answer": ["c31"]}
+{"question": "When did we settle on the tool that catches crashes?", "asked_by": "Kabir", "asked_at": "2026-12-23T14:00:00+05:30", "mode": "one", "answer": ["c24"]}
+{"question": "max kitne ghante ek rider kaam kar sakta hai?", "asked_by": "Meera", "asked_at": "2026-12-23T16:00:00+05:30", "mode": "one", "answer": ["c43"]}
+{"question": "What colour is the riders' uniform?", "asked_by": "Lena", "asked_at": "2026-12-21T11:00:00+01:00", "mode": "none", "answer": []}
+{"question": "What notice period does someone have to give before leaving?", "asked_by": "Divya", "asked_at": "2026-12-21T14:00:00-05:00", "mode": "none", "answer": []}
+{"question": "backup kitne din tak rakhte hain?", "asked_by": "Arjun", "asked_at": "2026-12-21T18:00:00+05:30", "mode": "none", "answer": []}
+{"question": "When do we launch in Chennai?", "asked_by": "Kabir", "asked_at": "2026-12-22T11:20:00+05:30", "mode": "none", "answer": []}
+{"question": "Which SMS company sends the OTP messages?", "asked_by": "Meera", "asked_at": "2026-12-22T15:00:00+05:30", "mode": "none", "answer": []}
+{"question": "oru officeinu minimum ethra order venam?", "asked_by": "Kabir", "asked_at": "2026-12-23T11:30:00+05:30", "mode": "none", "answer": []}
+{"question": "Which bank is our company account with?", "asked_by": "Lena", "asked_at": "2026-12-23T13:00:00+01:00", "mode": "none", "answer": []}

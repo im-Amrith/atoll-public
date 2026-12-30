@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, db, keys, record, views
+from . import access, ask, db, joins, keys, record, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -309,6 +309,58 @@ def settle(card_id: str, person: PinnedIn, body: Settle, store: StoreIn, key: Ke
 @router.post("/cards/{card_id}/drop")
 def drop(card_id: str, person: PinnedIn, body: Seen, store: StoreIn, key: Key) -> dict:
     return {"card": record.drop(store, person.viewer, card_id, body.version, key)}
+
+
+# Asking, and lists
+
+class Question(BaseModel):
+    question: Annotated[str, Field(min_length=1, max_length=500)]
+    zone: Annotated[str, Field(max_length=64)] = ""
+
+
+class Pair(BaseModel):
+    a: Id
+    b: Id
+    same: bool
+
+
+Zone = Annotated[str, Field(max_length=64)]
+
+
+@router.post("/ask")
+def ask_question(person: PersonIn, body: Question, store: StoreIn) -> dict:
+    """A POST, because a question can be private and addresses end up in logs. Nothing is saved but the time zone."""
+    keys.remember_zone(store, person.viewer, body.zone)
+    return ask.find(store, person.viewer, body.question, body.zone)
+
+
+@router.get("/week")
+def week(person: PersonIn, store: StoreIn, zone: Zone = "", back: Annotated[int, Field(ge=0, le=520)] = 1) -> dict:
+    return ask.week(store, person.viewer, zone, back)
+
+
+@router.get("/people/{person_id}/leaving")
+def leaving(person_id: str, person: PersonIn, store: StoreIn) -> dict:
+    return ask.leaving(store, person.viewer, person_id)
+
+
+@router.get("/subjects")
+def subjects(person: PersonIn, store: StoreIn) -> dict:
+    """Pairs that look like the same subject, and what people joined or kept apart."""
+    with db.reading(store.engine) as c:
+        return {"suggested": joins.suggested(c, person.viewer), "made": joins.made(c, person.viewer)}
+
+
+@router.post("/subjects")
+def join_subjects(person: PersonIn, body: Pair, store: StoreIn, key: Key) -> dict:
+    record.join(store, person.viewer, body.a, body.b, body.same, key)
+    return {}
+
+
+@router.post("/subjects/{match_id}/undo")
+def undo_join(match_id: str, person: PersonIn, store: StoreIn) -> dict:
+    record.undo_join(store, person.viewer, match_id)
+    return {}
 
 
 # AIs

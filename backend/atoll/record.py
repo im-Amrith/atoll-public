@@ -13,6 +13,7 @@ from sqlalchemy import Connection, Engine, and_, func, insert, or_, select, upda
 
 from . import access, db
 from .access import Refused, Viewer
+from .joins import ANYONE, Joined
 from .live import Live
 from .redact import GONE, redact
 from .subjects import _words, subject_key, value_key
@@ -230,7 +231,8 @@ def _remember(w: Change, actor_id: str, key: str, action: str, result_id: str, b
 # Reading cards
 
 def _clashing(a, b) -> bool:
-    return a.id != b.id and a.subject_key == b.subject_key and a.value_key != b.value_key
+    """For two cards on the same subject, by name or because a person joined the subjects."""
+    return a.id != b.id and a.value_key != b.value_key
 
 
 def _can_clash():
@@ -256,10 +258,11 @@ def show(c: Connection, viewer: Viewer, rows) -> list[dict]:
     agents = dict(c.execute(select(db.agent.c.id, db.agent.c.name).where(db.agent.c.team_id == viewer.team_id)).all())
     leader = c.scalar(select(db.team.c.owner_id).where(db.team.c.id == viewer.team_id))
 
+    joined = Joined(c, viewer.team_id)
     near: dict[str, list] = {}
     for r in _in_chunks(c, lambda some: access.cards(viewer, db.card.c.subject_key.in_(some),
                                                      or_(and_(*_can_clash()), db.card.c.in_force.is_(True))),
-                        {r.subject_key for r in rows if r.subject_key}):
+                        {key for r in rows if r.subject_key for key in joined.group(viewer.person_id, r.subject_key)}):
         near.setdefault(r.subject_key, []).append(r)
 
     l = db.link.c
@@ -293,14 +296,19 @@ def show(c: Connection, viewer: Viewer, rows) -> list[dict]:
         targets = [b for b, kind in out_links.get(r.id, []) if kind == "replaces"]
         sources = [a for a, kind in in_links.get(r.id, []) if kind == "replaces"]
         replaced = {x.id for x in targets + sources}
-        others = near.get(r.subject_key, [])
+        same = joined.group(viewer.person_id, r.subject_key) if r.subject_key else ()
+        others = [x for key in same for x in near.get(key, [])]
+        team_same = joined.group(None, r.subject_key)
         may_clash = r.status in LIVE and r.value_key and r.type in ("decision", "fact", "limit")
         would = {}
         if r.type == "decision" and r.status in LIVE and not r.in_force:
-            would = {x.id: x for x in others + targets if x.in_force and x.id != r.id}
+            would = {x.id: x for x in others + targets if x.in_force and x.id != r.id
+                     # What the team loses must not depend on a join that only this person can see.
+                     and (x in targets or x.subject_key in team_same)}
         settler = leader if r.owner_id in gone else r.owner_id
         shown.append(brief(r) | {
-            "subject_key": r.subject_key, "reason": r.reason, "source": r.source, "mine": mine,
+            "subject_key": r.subject_key, "also": sorted({x.subject for x in others if x.subject_key != r.subject_key}),
+            "reason": r.reason, "source": r.source, "mine": mine,
             "agent": agents.get(r.agent_id), "agreed_by": names.get(r.agreed_by), "agreed_at": r.agreed_at,
             # Others see only when it was shared. Its owner also sees when it was made.
             "created_at": r.created_at if mine else None, "shared_at": r.shared_at,
@@ -330,13 +338,18 @@ def _announce_clashes(w: Change, viewer: Viewer, row) -> None:
     """One event for each clash, visible to exactly the people who can see both cards."""
     if row.status not in LIVE or not row.value_key or row.type not in ("decision", "fact", "limit"):
         return
-    l = db.link.c
+    l, joined = db.link.c, Joined(w.c, w.team.id)
     replaced = set(w.c.scalars(select(l.to_card).where(l.from_id == row.id, l.kind == "replaces"))) | \
         set(w.c.scalars(select(l.from_id).where(l.to_card == row.id, l.kind == "replaces")))
     same = w.c.execute(select(db.card).where(db.card.c.team_id == w.team.id,
-                                             db.card.c.subject_key == row.subject_key, *_can_clash())).all()
+                                             db.card.c.subject_key.in_(joined.group(ANYONE, row.subject_key)),
+                                             *_can_clash())).all()
     for other in same:
         if other.id in replaced or not _clashing(row, other):
+            continue
+        # The person who will hear of it must be able to see the join, too.
+        hears = None if row.shared_at and other.shared_at else other.owner_id if row.shared_at else row.owner_id
+        if other.subject_key not in joined.group(hears, row.subject_key):
             continue
         if row.shared_at and other.shared_at:
             only_for = None
@@ -485,6 +498,10 @@ def share(store, viewer, card_id, version, key) -> dict:
             w.card(card_id, shared_at=w.now)
             row = access.find_card(w.c, viewer, card_id)
             w.event("card_shared", viewer.actor, card_id=card_id)
+            for match, a, b in Joined(w.c, w.team.id).rows:  # a join made while it was private now works for everyone
+                if card_id in (a.id, b.id) and a.shared_at and b.shared_at:
+                    w.event("subjects_joined" if match.same else "subjects_kept_apart", viewer.actor, card_id=a.id,
+                            other_id=b.id, person_id=match.person_id)
             _announce_clashes(w, viewer, row)
         return show_one(w.c, viewer, card_id)
 
@@ -506,6 +523,10 @@ def edit(store, viewer, card_id, version, key, given: dict) -> dict:
             w.event("card_edited", viewer.actor, _about(new), card_id=card_id)
             if (new.subject_key, new.value_key) != (row.subject_key, row.value_key):
                 _announce_clashes(w, viewer, new)
+            if new.subject_key != row.subject_key:  # the person joined the old words, not the new ones
+                for match, a, b in Joined(w.c, w.team.id).rows:
+                    if card_id in (a.id, b.id):
+                        _undo(w, viewer, match, a, b)
         return show_one(w.c, viewer, card_id)
 
 
@@ -605,6 +626,59 @@ def delete(store, viewer, card_id, version, key) -> dict:
                         .values(reason="", settled_at=func.coalesce(db.objection.c.settled_at, w.now)))
             w.event("card_deleted", viewer.actor, _about(row), card_id=card_id)
         return show_one(w.c, viewer, card_id)
+
+
+# Joined subjects
+
+def _pair_event(w: Change, viewer: Viewer, kind: str, a, b) -> None:
+    hidden = next((x for x in (a, b) if x.shared_at is None), None)
+    w.event(kind, viewer.actor, hidden.owner_id if hidden else None, card_id=a.id, other_id=b.id)
+
+
+def _undo(w: Change, viewer: Viewer, match, a, b) -> None:
+    w.c.execute(update(db.subject_match).where(db.subject_match.c.id == match.id).values(undone_at=w.now))
+    _pair_event(w, viewer, "join_undone" if match.same else "kept_apart_undone", a, b)
+
+
+def join(store: Store, viewer: Viewer, card_a: str, card_b: str, same: bool, key: str) -> None:
+    """A person says that two cards are about the same subject, or are not. The cards stay as they are."""
+    assert viewer.agent_id is None, "only a person can join subjects"
+    with change(store, viewer.team_id, viewer) as w:
+        a, b = access.find_card(w.c, viewer, card_a), access.find_card(w.c, viewer, card_b)
+        if _repeated(w, viewer.person_id, key, "join", (card_a, card_b, same)):
+            return
+        if "deleted" in (a.status, b.status):
+            raise Refused(409, "deleted", "One of these cards was deleted.")
+        if a.subject_key == b.subject_key:
+            raise Refused(409, "same_name", "These two already have the same subject.")
+        joined, who = Joined(w.c, w.team.id), viewer.person_id
+        for match, x, y in joined.rows:  # a new answer about the same two subjects takes the place of the old one
+            if joined._sees(who, x, y) and {x.subject_key, y.subject_key} == {a.subject_key, b.subject_key}:
+                if match.same == same:
+                    return
+                _undo(w, viewer, match, x, y)
+        joined = Joined(w.c, w.team.id)
+        if not same and b.subject_key in joined.group(who, a.subject_key):
+            raise Refused(409, "joined", "These subjects are joined through another one. Undo that join first.")
+        match_id = new_id()
+        w.c.execute(insert(db.subject_match).values(team_id=w.team.id, id=match_id, card_a=a.id, card_b=b.id, same=same,
+                                                    person_id=who, at=w.now))
+        _remember(w, who, key, "join", match_id, (card_a, card_b, same))
+        _pair_event(w, viewer, "subjects_joined" if same else "subjects_kept_apart", a, b)
+        if same and all(x.status in LIVE and x.value_key and x.type in ("decision", "fact", "limit") for x in (a, b)) \
+                and _clashing(a, b):
+            _pair_event(w, viewer, "clash", a, b)
+
+
+def undo_join(store: Store, viewer: Viewer, match_id: str) -> None:
+    """Anyone who can see both cards may undo it."""
+    assert viewer.agent_id is None, "only a person can join subjects"
+    with change(store, viewer.team_id, viewer) as w:
+        joined = Joined(w.c, w.team.id)
+        for match, a, b in joined.rows:
+            if match.id == match_id and joined._sees(viewer.person_id, a, b):
+                return _undo(w, viewer, match, a, b)
+        raise access.missing()
 
 
 # What an AI reports

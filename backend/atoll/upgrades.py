@@ -18,6 +18,32 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
     (1, "The tables of step 1", []),
     (2, "Remember which AIs were disconnected with a lost key",
      ["ALTER TABLE agent ADD COLUMN reconnect BOOLEAN NOT NULL DEFAULT false"]),
+    (3, "Time zones, joined subjects and imports", [
+      "ALTER TABLE person ADD COLUMN zone VARCHAR(64)",
+      "CREATE TABLE subject_match (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL PRIMARY KEY, "
+      "card_a VARCHAR(16) NOT NULL, card_b VARCHAR(16) NOT NULL, same BOOLEAN NOT NULL, person_id "
+      "VARCHAR(16) NOT NULL, at BIGINT NOT NULL, undone_at BIGINT)",
+      "CREATE INDEX ix_subject_match_team_id ON subject_match (team_id)",
+      "CREATE INDEX ix_subject_match_card_a ON subject_match (card_a)",
+      "CREATE INDEX ix_subject_match_card_b ON subject_match (card_b)",
+      "CREATE TABLE import_job (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL PRIMARY KEY, owner_id "
+      "VARCHAR(16) NOT NULL, kind VARCHAR(10) NOT NULL, name TEXT NOT NULL, fingerprint VARCHAR(64) NOT "
+      "NULL, state VARCHAR(10) NOT NULL, keep BOOLEAN NOT NULL, parts INTEGER NOT NULL, problem TEXT NOT "
+      "NULL, used_model VARCHAR(40) NOT NULL, created_at BIGINT NOT NULL, delete_at BIGINT, finished_at "
+      "BIGINT)",
+      "CREATE INDEX ix_import_job_team_id ON import_job (team_id)",
+      "CREATE TABLE import_part (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL PRIMARY KEY, job_id "
+      "VARCHAR(16) NOT NULL, number INTEGER NOT NULL, text TEXT NOT NULL, hidden TEXT NOT NULL, read_at "
+      "BIGINT)",
+      "CREATE INDEX ix_import_part_team_id ON import_part (team_id)",
+      "CREATE INDEX ix_import_part_job_id ON import_part (job_id)",
+      "CREATE TABLE import_find (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL PRIMARY KEY, job_id "
+      "VARCHAR(16) NOT NULL, part INTEGER NOT NULL, place INTEGER NOT NULL, type VARCHAR(10) NOT NULL, "
+      "subject TEXT NOT NULL, value TEXT NOT NULL, text TEXT NOT NULL, reason TEXT NOT NULL, proof TEXT NOT "
+      "NULL, source TEXT NOT NULL, said_by TEXT NOT NULL, said_at VARCHAR(20) NOT NULL, state VARCHAR(10) "
+      "NOT NULL, card_id VARCHAR(16))",
+      "CREATE INDEX ix_import_find_team_id ON import_find (team_id)",
+      "CREATE INDEX ix_import_find_job_id ON import_find (job_id)"]),
 ]
 
 

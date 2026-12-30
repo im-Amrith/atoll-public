@@ -1,0 +1,100 @@
+{"a": "dukaan band karne ka time", "b": "shop closing time", "same": true}
+{"a": "search tool", "b": "search engine for the app", "same": true}
+{"a": "desk phone", "b": "desk size", "same": false}
+{"a": "khane ka budget", "b": "ghoomne ka budget", "same": false}
+{"a": "referral reward for customers", "b": "referral bonus for employees", "same": false}
+{"a": "frontend framework", "b": "frontend test framework", "same": false}
+{"a": "2FA for staff", "b": "two-step login for employees", "same": true}
+{"a": "log retention", "b": "log format", "same": false}
+{"a": "primary colour", "b": "background colour", "same": false}
+{"a": "maternity leave", "b": "leave for new mothers", "same": true}
+{"a": "PR approvals", "b": "pull request sign-offs needed", "same": true}
+{"a": "source code host", "b": "where our repo lives", "same": true}
+{"a": "tester devices", "b": "tester salary", "same": false}
+{"a": "admin login", "b": "customer login", "same": false}
+{"a": "SMS provider", "b": "company that sends our text messages", "same": true}
+{"a": "second round date", "b": "date of round two", "same": true}
+{"a": "newsletter day", "b": "which day the newsletter goes out", "same": true}
+{"a": "guest list", "b": "who we invite", "same": true}
+{"a": "API rate limit", "b": "API pricing", "same": false}
+{"a": "Eid holiday", "b": "Christmas holiday", "same": false}
+{"a": "max upload size", "b": "biggest file a user can send", "same": true}
+{"a": "image storage", "b": "where we keep uploaded pictures", "same": true}
+{"a": "maternity leave", "b": "unpaid leave", "same": false}
+{"a": "വില", "b": "price", "same": true}
+{"a": "invoice due date", "b": "time customers have to pay", "same": true}
+{"a": "reciept format", "b": "receipt format", "same": true}
+{"a": "password rules", "b": "password policy", "same": true}
+{"a": "khane ka budget", "b": "food budget", "same": true}
+{"a": "design software", "b": "tool we design screens in", "same": true}
+{"a": "cache expiry", "b": "session expiry", "same": false}
+{"a": "warehouse location", "b": "warehouse manager", "same": false}
+{"a": "guest list", "b": "guest wifi", "same": false}
+{"a": "ടീം യാത്രയുടെ സ്ഥലം", "b": "team trip location", "same": true}
+{"a": "returns policy", "b": "return on investment target", "same": false}
+{"a": "അവധി നിയമം", "b": "അവധി അപേക്ഷ ആർക്ക്", "same": false}
+{"a": "round one date", "b": "round two date", "same": false}
+{"a": "interest rate", "b": "exchange rate", "same": false}
+{"a": "puthiya office", "b": "puthiya logo", "same": false}
+{"a": "password rules", "b": "password reset email", "same": false}
+{"a": "wedding season sale", "b": "shaadi season discount", "same": true}
+{"a": "i18n languages", "b": "languages the app supports", "same": true}
+{"a": "वेबसाइट का नाम", "b": "वेबसाइट का रंग", "same": false}
+{"a": "गोदाम की जगह", "b": "warehouse location", "same": true}
+{"a": "design software", "b": "design review day", "same": false}
+{"a": "kiraya kaun dega", "b": "who pays the rent", "same": true}
+{"a": "product photos", "b": "pictures of the items", "same": true}
+{"a": "SMS provider", "b": "SMS text", "same": false}
+{"a": "standup time", "b": "when the daily standup happens", "same": true}
+{"a": "font size", "b": "team size", "same": false}
+{"a": "गोदाम की जगह", "b": "गोदाम का किराया", "same": false}
+{"a": "seat booking rule", "b": "how desks are reserved", "same": true}
+{"a": "probation length", "b": "contract length", "same": false}
+{"a": "free shipping limit", "b": "shipping company", "same": false}
+{"a": "probation length", "b": "trial time for new employees", "same": true}
+{"a": "investor update day", "b": "investor meeting place", "same": false}
+{"a": "vandi vadaka", "b": "vehicle rent", "same": true}
+{"a": "ब्याज दर", "b": "interest rate", "same": true}
+{"a": "office opening time", "b": "office opening party", "same": false}
+{"a": "max upload size", "b": "max users per account", "same": false}
+{"a": "summer interns", "b": "summer sale", "same": false}
+{"a": "state management library", "b": "how the frontend keeps its state", "same": true}
+{"a": "standup time", "b": "standup length", "same": false}
+{"a": "वेबसाइट का नाम", "b": "website name", "same": true}
+{"a": "office thurakkunna samayam", "b": "office opening time", "same": true}
+{"a": "API version", "b": "app version", "same": false}
+{"a": "tester devices", "b": "phones we test on", "same": true}
+{"a": "cloud provider", "b": "cloud region", "same": false}
+{"a": "അവധി നിയമം", "b": "leave policy", "same": true}
+{"a": "container platform", "b": "where our containers run", "same": true}
+{"a": "brand name", "b": "what the company is called", "same": true}
+{"a": "team trip location", "b": "team trip date", "same": false}
+{"a": "domain registrar", "b": "domain name", "same": false}
+{"a": "photo booth vendor", "b": "photo backup", "same": false}
+{"a": "yearly plan price", "b": "monthly plan price", "same": false}
+{"a": "organisation chart", "b": "who reports to whom", "same": true}
+{"a": "returns policy", "b": "rules for sending items back", "same": true}
+{"a": "receipt format", "b": "report format", "same": false}
+{"a": "വില", "b": "വിലക്കിഴിവ്", "same": false}
+{"a": "data centre region", "b": "sales region", "same": false}
+{"a": "on-call rota", "b": "on-call pay", "same": false}
+{"a": "dukaan kholne ka time", "b": "dukaan band karne ka time", "same": false}
+{"a": "tankhwah badhane ka time", "b": "when salaries go up", "same": true}
+{"a": "bug tracker", "b": "issue tracking tool", "same": true}
+{"a": "travel allowance", "b": "travel booking tool", "same": false}
+{"a": "bug tracker", "b": "bug fixing deadline", "same": false}
+{"a": "free shipping limit", "b": "order value for free delivery", "same": true}
+{"a": "travel allowance", "b": "money for work trips", "same": true}
+{"a": "colour theme", "b": "color scheme", "same": true}
+{"a": "newsletter day", "b": "newsletter writer", "same": false}
+{"a": "vacation carry-over", "b": "taking unused leave to next year", "same": true}
+{"a": "read replica database", "b": "analytics database", "same": false}
+{"a": "on-call rota", "b": "who gets paged at night", "same": true}
+{"a": "cab policy", "b": "when the company pays for taxis", "same": true}
+{"a": "vehicle rent", "b": "vehicle insurance", "same": false}
+{"a": "font size", "b": "size of the text", "same": true}
+{"a": "data centre region", "b": "which region our servers are in", "same": true}
+{"a": "kiraya kaun dega", "b": "bijli ka bill kaun dega", "same": false}
+{"a": "image storage", "b": "image size", "same": false}
+{"a": "prod DB", "b": "production database", "same": true}
+{"a": "puthiya aalkkare edukkal", "b": "hiring new people", "same": true}

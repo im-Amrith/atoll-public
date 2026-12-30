@@ -1,0 +1,80 @@
+{"a": "ഓഫീസ് സമയം", "b": "ഓഫീസ് വാടക", "same": false}
+{"a": "database", "b": "where we store data", "same": true}
+{"a": "sick leave", "b": "annual leave", "same": false}
+{"a": "customer data retention", "b": "how long we keep customer data", "same": true}
+{"a": "social media manager", "b": "social media budget", "same": false}
+{"a": "Diwali holiday", "b": "Diwali bonus", "same": false}
+{"a": "भुगतान का तरीका", "b": "payment method", "same": true}
+{"a": "menu badalne ka din", "b": "day the menu changes", "same": true}
+{"a": "working hours", "b": "office timing", "same": true}
+{"a": "app name", "b": "app icon", "same": false}
+{"a": "who approves expenses", "b": "expense approver", "same": true}
+{"a": "code review rule", "b": "code style", "same": false}
+{"a": "prize for winners", "b": "contest reward", "same": true}
+{"a": "डेटाबेस", "b": "डेटाबेस बैकअप", "same": false}
+{"a": "rider pay", "b": "rider uniform", "same": false}
+{"a": "notice period", "b": "how early to announce leaving", "same": true}
+{"a": "shampalam theeyathi", "b": "salary date", "same": true}
+{"a": "backup time", "b": "backup location", "same": false}
+{"a": "hosting", "b": "where the site runs", "same": true}
+{"a": "login method", "b": "how users sign in", "same": true}
+{"a": "WFH days", "b": "work from home days", "same": true}
+{"a": "CI tool", "b": "build and test service", "same": true}
+{"a": "chat tool", "b": "team messaging app", "same": true}
+{"a": "tshirt vendor", "b": "company printing our T-shirts", "same": true}
+{"a": "refund period", "b": "trial period", "same": false}
+{"a": "holiday policy", "b": "leave rules", "same": true}
+{"a": "annual leave", "b": "annual budget", "same": false}
+{"a": "payment gateway", "b": "payment terms", "same": false}
+{"a": "backend language", "b": "server programming language", "same": true}
+{"a": "chutti ka rule", "b": "leave policy", "same": true}
+{"a": "office rent", "b": "office timing", "same": false}
+{"a": "launch date", "b": "go-live day", "same": true}
+{"a": "laptop brand", "b": "laptop budget", "same": false}
+{"a": "price of basic plan", "b": "price of team plan", "same": false}
+{"a": "customer discount", "b": "staff discount", "same": false}
+{"a": "salary date", "b": "salary amount", "same": false}
+{"a": "conference speaker", "b": "conference room", "same": false}
+{"a": "privacy policy", "b": "leave policy", "same": false}
+{"a": "team lunch day", "b": "team lunch place", "same": false}
+{"a": "price of basic plan", "b": "basic plan cost", "same": true}
+{"a": "analytics tool", "b": "analytics report owner", "same": false}
+{"a": "minimum order", "b": "smallest order we accept", "same": true}
+{"a": "salary kab aayegi", "b": "pay day", "same": true}
+{"a": "test server", "b": "test coverage", "same": false}
+{"a": "hiring budget", "b": "hiring plan", "same": false}
+{"a": "delivery partner", "b": "courier company", "same": true}
+{"a": "packing material", "b": "packing team", "same": false}
+{"a": "support hours", "b": "support channel", "same": false}
+{"a": "free trial length", "b": "how long the trial lasts", "same": true}
+{"a": "email provider", "b": "email signature", "same": false}
+{"a": "minimum order", "b": "maximum order", "same": false}
+{"a": "website domain", "b": "website hosting", "same": false}
+{"a": "packing material", "b": "what we wrap orders in", "same": true}
+{"a": "login method", "b": "login page design", "same": false}
+{"a": "staging database", "b": "production database", "same": false}
+{"a": "support hours", "b": "when support is open", "same": true}
+{"a": "invoice format", "b": "invoice due date", "same": false}
+{"a": "error monitoring", "b": "crash reporting tool", "same": true}
+{"a": "delivery partner", "b": "delivery charge", "same": false}
+{"a": "डेटाबेस", "b": "database", "same": true}
+{"a": "press release date", "b": "app release date", "same": false}
+{"a": "interview rounds", "b": "number of interviews per candidate", "same": true}
+{"a": "salary date", "b": "when we pay salaries", "same": true}
+{"a": "git branching", "b": "branch strategy", "same": true}
+{"a": "app name", "b": "what we call the app", "same": true}
+{"a": "free trial length", "b": "free plan limits", "same": false}
+{"a": "weekly meeting", "b": "monthly meeting", "same": false}
+{"a": "hosting for production", "b": "prod server host", "same": true}
+{"a": "weekly meeting", "b": "weekly call time", "same": true}
+{"a": "code editor for team", "b": "which IDE we use", "same": true}
+{"a": "chutti ka rule", "b": "chutti ka calendar", "same": false}
+{"a": "office location", "b": "where our office is", "same": true}
+{"a": "launch date", "b": "launch city", "same": false}
+{"a": "logo colour", "b": "color of the logo", "same": true}
+{"a": "Android minimum version", "b": "iPhone minimum version", "same": false}
+{"a": "refund period", "b": "time limit for refunds", "same": true}
+{"a": "payment gateway", "b": "how customers pay online", "same": true}
+{"a": "backend language", "b": "app language", "same": false}
+{"a": "ഓഫീസ് സമയം", "b": "office hours", "same": true}
+{"a": "logo colour", "b": "logo font", "same": false}

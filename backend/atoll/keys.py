@@ -16,7 +16,7 @@ from contextlib import contextmanager, suppress
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import access, db, record
+from . import access, db, record, when
 from .access import Refused, Viewer, digest
 from .record import Store, change, new_id, tidy
 
@@ -205,6 +205,17 @@ def remove_person(store: Store, viewer: Viewer, person_id: str) -> None:
         w.c.execute(update(db.invite).where(i.person_id == person_id, i.used_at.is_(None)).values(used_at=w.now))
         w.event("person_left", viewer.actor, person_id=person_id)
         _cut_off(w, viewer.actor, person_id, reconnect=False)
+
+
+def remember_zone(store: Store, viewer: Viewer, zone: str) -> None:
+    """The person's time zone, so that their AIs understand "last week" as they do. Not a change to the record."""
+    p = db.person.c
+    if zone and when.zone(zone).key == zone:
+        with store.engine.connect() as c:
+            same = c.scalar(select(p.zone).where(p.id == viewer.person_id)) == zone
+        if not same:
+            with db.writing(store.engine) as c:
+                c.execute(update(db.person).where(p.id == viewer.person_id).values(zone=zone))
 
 
 def delete_team(store: Store, viewer: Viewer, name: str) -> None:

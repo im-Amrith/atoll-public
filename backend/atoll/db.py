@@ -33,7 +33,8 @@ team = _table("team", _id(), Column("name", Text, nullable=False), Column("owner
 
 person = _table("person", _id(), Column("name", Text, nullable=False), Column("key_hash", String(64), unique=True),
                 Column("pin_hash", Text), Column("pin_tries", Integer, nullable=False, default=0),
-                _time("pin_locked_until"), _time("joined_at"), _time("left_at"))
+                _time("pin_locked_until"), _time("joined_at"), _time("left_at"),
+                Column("zone", String(64)))  # such as Asia/Kolkata, for "last week"
 
 invite = _table("invite", _id(), Column("token_hash", String(64), unique=True, nullable=False),
                 Column("name", Text, nullable=False), Column("person_id", String(16)),
@@ -75,6 +76,32 @@ work = _table("work", _id(), Column("agent_id", String(16), nullable=False, inde
 objection = _table("objection", _id(), Column("card_id", String(16), nullable=False, index=True),
                    Column("person_id", String(16), nullable=False), Column("reason", Text, nullable=False),
                    _time("created_at"), _time("settled_at"))
+
+# A person said that two cards are about the same subject, or are not. It holds no words, because they can be private.
+subject_match = _table("subject_match", _id(), Column("card_a", String(16), nullable=False, index=True),
+                       Column("card_b", String(16), nullable=False, index=True), Column("same", Boolean, nullable=False),
+                       Column("person_id", String(16), nullable=False), _time("at", nullable=False),
+                       _time("undone_at"))
+
+# Imports. Only their owner can see them. Secrets are removed before anything is saved here.
+import_job = _table("import_job", _id(), Column("owner_id", String(16), nullable=False),
+                    Column("kind", String(10), nullable=False), Column("name", Text, nullable=False),
+                    Column("fingerprint", String(64), nullable=False), Column("state", String(10), nullable=False),
+                    Column("keep", Boolean, nullable=False), Column("parts", Integer, nullable=False),
+                    Column("problem", Text, nullable=False), Column("used_model", String(40), nullable=False),
+                    _time("created_at", nullable=False), _time("delete_at"), _time("finished_at"))
+import_part = _table("import_part", _id(), Column("job_id", String(16), nullable=False, index=True),
+                     Column("number", Integer, nullable=False), Column("text", Text, nullable=False),
+                     Column("hidden", Text, nullable=False),  # encrypted: what might be a secret, until the review ends
+                     _time("read_at"))
+import_find = _table("import_find", _id(), Column("job_id", String(16), nullable=False, index=True),
+                     Column("part", Integer, nullable=False), Column("place", Integer, nullable=False),
+                     Column("type", String(10), nullable=False), Column("subject", Text, nullable=False),
+                     Column("value", Text, nullable=False), Column("text", Text, nullable=False),
+                     Column("reason", Text, nullable=False), Column("proof", Text, nullable=False),
+                     Column("source", Text, nullable=False), Column("said_by", Text, nullable=False),
+                     Column("said_at", String(20), nullable=False), Column("state", String(10), nullable=False),
+                     Column("card_id", String(16)))
 
 event = _table(
     "event", Column("seq", Integer, nullable=False), _id(), Column("kind", String(24), nullable=False),

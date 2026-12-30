@@ -54,7 +54,7 @@ def events(c: Connection, viewer: Viewer) -> list[dict]:
     ais = dict(c.execute(select(db.agent.c.id, db.agent.c.name).where(db.agent.c.team_id == viewer.team_id)).all())
     return [{"id": r.id, "kind": r.kind, "at": r.at, "by_ai": r.actor_kind == "agent",
              "by": ais.get(r.actor_id) or people.get(r.actor_id) or "The server",
-             "card_id": r.card_id, "subject": subjects.get(r.card_id),
+             "card_id": r.card_id, "subject": subjects.get(r.card_id), "other": subjects.get(r.other_id),
              "person": people.get(r.person_id), "agent": ais.get(r.agent_id), "detail": r.detail,
              "private": r.only_for is not None} for r in rows]
 
@@ -135,38 +135,11 @@ def brief(store: Store, viewer: Viewer) -> dict:
                     "comes up in your chat, share it with share_card. Only a person can agree a decision."}
 
 
-COMMON = set("""a about all an and any are as at be been but by can choose chose chosen could decide decided decision
-decisions did do does for from had has have how i in into is it its me my of on or our over pick picked please should
-so tell that the their them there these they this to up us use used using was we were what when where which who why
-will with would you your last week month today yesterday team go going get""".split())
-
-
 def find(store: Store, viewer: Viewer, question: str) -> dict:
-    """Finds cards by the words in the question. Says so when nothing matches."""
-    from .subjects import WORDS, _single
-    words = {w for w in search_words(question[:500]).split() if w not in COMMON and len(w) > 1}
-    words = set(sorted(words, key=len, reverse=True)[:12])
-    forms = {w: {w, _single(w), WORDS.get(w, w)} for w in words}
-    found, total = [], 0
-    if forms:
-        k = db.card.c
-        fields = {k.subject: 3, k.value: 3, k.text: 1, k.reason: 1, k.proof: 1}
-        hit = [k.search.contains(form, autoescape=True) for some in forms.values() for form in some]
-        with db.reading(store.engine) as c:
-            rows = c.execute(access.cards(viewer, k.status != "deleted", or_(*hit))
-                             .order_by(k.in_force.desc(), k.changed_at.desc()).limit(500)).all()
-
-            def score(row) -> tuple:
-                points, tidy = 0, {f.name: search_words(getattr(row, f.name)) for f in fields}
-                for some in forms.values():
-                    points += max((weight for field, weight in fields.items()
-                                   if any(form in tidy[field.name] for form in some)), default=0)
-                return points, row.in_force, row.changed_at
-
-            rows.sort(key=score, reverse=True)
-            total = len(rows)
-            found = [_short(x) for x in show(c, viewer, rows[:8])]
-    message = (f"Showing the {len(found)} closest of {total} cards that share words with the question. Check that they "
-               "really answer it." if found else
-               "Nothing about this is recorded. Say so. Do not guess what the team decided.")
-    return {"note": NOTE, "message": message, "found": found}
+    """The same answer a person gets, for an AI."""
+    from . import ask
+    answer = ask.find(store, viewer, question)
+    message = {"recorded": answer["say"], "unsure": answer["say"] + " Check whether one really answers the question. If "
+               "not, say that nothing is recorded.", "nothing": answer["say"] + " Say so. Do not guess what the team "
+               "decided."}[answer["sure"]]
+    return {"note": NOTE, "message": message, "found": [_short(x) for x in answer["cards"]]}
