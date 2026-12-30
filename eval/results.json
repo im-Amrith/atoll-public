@@ -230,7 +230,7 @@
   "secrets_measured_once": {
     "date": "2026-12-30",
     "set": "eval/data/held_out_2/secrets.jsonl, 60 secrets and 60 ordinary sentences",
-    "rules_at_commit": "98e7e3c",
+    "rules_at_commit": "bfe8f23",
     "atoll": {
       "missed": 16,
       "wrongly_changed": 4

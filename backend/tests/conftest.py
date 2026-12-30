@@ -1,6 +1,7 @@
 import itertools
 import os
 import secrets
+import uuid
 from pathlib import Path
 
 import pytest
@@ -55,7 +56,7 @@ PIN = "493817"
 @pytest.fixture(scope="session")
 def postgres_schema(postgres):
     """This run's own schema, so several test runs can use the server at once."""
-    name = f"run_{os.getpid()}"
+    name = f"run_{uuid.uuid4().hex[:12]}"
     with postgres.begin() as c:
         c.execute(text(f"create schema {name}"))
     yield postgres.url.update_query_dict({"options": f"-csearch_path={name}"})
