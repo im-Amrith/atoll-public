@@ -3,6 +3,7 @@ import { get, newKey, post, Refused, type Agent, type Card, type Happened, type 
 import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
 import { Imports } from './Import'
+import { Move } from './Move'
 import { DoubtList, Ripples } from './Ripple'
 import { ConnectDialog, Helper, InviteDialog, PinDialog, SureDialog } from './People'
 import { Dialog } from './ui'
@@ -44,6 +45,9 @@ function sentence(e: Happened): string {
     case 'invite_made': return `${e.by} made an invite`
     case 'person_joined': return `${e.person} joined`
     case 'person_returned': return `${e.person} came back with a new key`
+    case 'handoff_made': return 'You made a starter pack for a new chat'
+    case 'handoff_done': return `Your chat was moved: ${e.detail} right`
+    case 'handoff_ended': return 'You deleted a starter pack'
     case 'helper_on': return `${e.by} turned on the hosted model for the team`
     case 'helper_off': return `${e.by} turned off the hosted model for the team`
     case 'helper_private_on': return 'You allowed the hosted model to read your private cards and imports'
@@ -85,8 +89,8 @@ type Open =
   | { kind: 'connect'; again?: Agent } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
   | { kind: 'remove'; id: string; name: string } | { kind: 'stop'; agent: Agent } | { kind: 'team' }
 
-type View = 'board' | 'ripple' | 'week' | 'import'
-const VIEWS: [View, string][] = [['board', 'Decisions'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import']]
+type View = 'board' | 'ripple' | 'week' | 'import' | 'move'
+const VIEWS: [View, string][] = [['board', 'Decisions'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import'], ['move', 'Move a chat']]
 
 export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
   const [open, setOpen] = useState<Open | null>(null)
@@ -184,6 +188,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
       {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} /></main>}
       {view === 'import' && <main><Imports act={act} tick={state.now} now={state.now} reload={reload} /></main>}
+      {view === 'move' && <main><Move act={act} tick={state.now} cards={cards} me={state.me.name} /></main>}
       <main hidden={view !== 'board'}>
         <Ask list={list} tick={state.now} />
         <section aria-labelledby="h-wait" className="wait">

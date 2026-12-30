@@ -51,6 +51,9 @@ label, legend { font-weight: 600; }
 .check { display: flex; gap: 0.5rem; align-items: center; min-height: 2rem; font-weight: 400; }
 .check input { width: 1.15rem; height: 1.15rem; accent-color: var(--deep); flex: none; }
 fieldset { margin: 0; padding: 0; border: 0; }
+.choose { margin: 0.75rem 0; }
+.box .copy { margin: 0.5rem 0 0.75rem; }
+.choose .check { align-items: flex-start; padding: 0.25rem 0; overflow-wrap: anywhere; }
 input:not([type=checkbox], [type=radio]), textarea, select {
   width: 100%; padding: 0.55rem 0.7rem; border: 1.5px solid var(--soft); border-radius: 0.5rem;
   color: inherit; background: #fff; font: inherit; resize: vertical;

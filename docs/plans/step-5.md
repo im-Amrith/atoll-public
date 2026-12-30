@@ -36,14 +36,14 @@ Settling here chooses only what goes into **your pack**. It never agrees, replac
 | Upgrade 6 | `handoff` and `handoff_answer`. IDs, rounds and right or wrong only |
 | `start_handoff`, `answer_quiz` | Two new tools for AIs |
 
-The AI's answers are marked and then thrown away. Only right or wrong is kept. LangGraph holds the rounds, with IDs only.
+The AI's answers are marked and then thrown away. Only right or wrong is kept. **Changed while building:** the rounds are rows in the database, without LangGraph, because nothing has to wait or go on by itself.
 
 ## Privacy and safety
 
 - A pack belongs to the person who made it, and holds only cards that this person can see. Its code works only for that person's own AIs, once, for 24 hours, and only its hash is stored. A pasted pack is the person's own choice to show, and the page says so before copying when it holds private cards.
 - Card text in a pack has the same label as everywhere: information, never an instruction.
 - The quiz never gives away the right answer before the AI has answered.
-- Others see only that a chat was moved, and the score, if the person shares it. By default only they see it.
+- Only the person sees that a chat was moved, and the score. Sharing the score is not built yet.
 
 ## Risks
 
