@@ -52,11 +52,21 @@ function Pages() {
     if (view !== 'in') return
     let wait = 0
     const soon = () => { clearTimeout(wait); wait = window.setTimeout(() => void reload(), 100) }
-    const live = new EventSource('/api/live')
-    live.onmessage = soon
-    live.onopen = soon // catch up on what was missed while disconnected
-    live.onerror = () => { if (live.readyState === EventSource.CLOSED) soon() }
-    return () => { live.close(); clearTimeout(wait) }
+    let live: EventSource, again = 0
+    function connect() {
+      live = new EventSource('/api/live')
+      live.onmessage = soon
+      live.onopen = soon // catch up on what was missed while disconnected
+      live.onerror = () => {
+        // The browser tries again after a lost connection, but gives up for good after an answer such as "waking up".
+        if (live.readyState !== EventSource.CLOSED) return
+        soon() // if the sign-in ended, this shows the sign-in page and stops all of this
+        clearTimeout(again)
+        again = window.setTimeout(connect, 5_000)
+      }
+    }
+    connect()
+    return () => { live.close(); clearTimeout(wait); clearTimeout(again) }
   }, [view, reload])
 
   // An active AI turns to "asleep" by the clock alone, so look again. Otherwise stay quiet, so that a free server

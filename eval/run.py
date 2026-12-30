@@ -277,7 +277,7 @@ def main() -> int:
 
     file = ROOT / "eval" / "results.json"
     results = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
-    results["step_1"] = {"date": datetime.now().astimezone().isoformat(timespec="minutes"), "machine": machine(), **step}
+    results["step_1b"] = {"date": datetime.now().astimezone().isoformat(timespec="minutes"), "machine": machine(), **step}
     file.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     print("Wrote eval/results.json")
     return 0

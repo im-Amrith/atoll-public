@@ -1,0 +1,10 @@
+# Only what the Dockerfile copies. Everything else, .env included, stays out of the image.
+*
+!backend/requirements.txt
+!backend/atoll/
+!scripts/new_owner_key.py
+!frontend/
+frontend/node_modules/
+frontend/dist/
+**/__pycache__/
+**/.env*

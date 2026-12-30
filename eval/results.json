@@ -186,5 +186,44 @@
       },
       "note": "Sent from Node, as Claude Code is a Node program. Each tool the AI uses adds one more hook. Not measured inside a real Claude Code session."
     }
+  },
+  "small_server": {
+    "date": "2026-12-30T11:26+05:30",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "cpu": 0.1,
+    "memory_limit_mb": 512,
+    "cpu_really_given": 0.117,
+    "note": "This computer slowed down by Windows, with Postgres beside it. Not the real host.",
+    "start_seconds": {
+      "page_answers": 26.1,
+      "ready": 28.5
+    },
+    "idle_memory_peak_mb": 109,
+    "sign_in": {
+      "median_ms": 10,
+      "slowest_ms": 507,
+      "calls": 8
+    },
+    "first_page": {
+      "median_ms": 555,
+      "slowest_ms": 1243,
+      "calls": 8
+    },
+    "pin_check": {
+      "median_ms": 1172,
+      "slowest_ms": 1193,
+      "calls": 8
+    },
+    "another_person_quiet": {
+      "median_ms": 32,
+      "slowest_ms": 561,
+      "calls": 15
+    },
+    "another_person_during_nonstop_pin_checks": {
+      "median_ms": 611,
+      "slowest_ms": 1186,
+      "calls": 15
+    },
+    "memory_peak_mb": 111
   }
 }

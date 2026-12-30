@@ -1,0 +1,16 @@
+# Render reads this file. One free service. Never change "plan": every other plan costs money.
+services:
+  - type: web
+    name: atoll
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL # the address from Neon. Render asks for it
+        sync: false
+      - key: ATOLL_SECRET # Render makes it once and keeps it
+        generateValue: true
+      - key: ATOLL_SETUP_CODE # the same. Look it up under Environment to start your team
+        generateValue: true
