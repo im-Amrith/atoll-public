@@ -1,0 +1,100 @@
+{"a": "gaadi ka kharcha", "b": "gaadi ka driver", "same": false}
+{"a": "what time is daily standup", "b": "standup time", "same": true}
+{"a": "vehicle expenses", "b": "gaadi ka kharcha", "same": true}
+{"a": "puthiya aalude joining date", "b": "project end date", "same": false}
+{"a": "app we make mockups in", "b": "design tool", "same": true}
+{"a": "API rate limit", "b": "API version", "same": false}
+{"a": "font for body text", "b": "typeface used in paragraphs", "same": true}
+{"a": "youngest age allowed to register", "b": "min age to sign up", "same": true}
+{"a": "how often the newsletter goes out", "b": "newsletter frequency", "same": true}
+{"a": "reserving a seat at the office", "b": "desk booking", "same": true}
+{"a": "log format", "b": "log retention", "same": false}
+{"a": "contract length", "b": "probation length", "same": false}
+{"a": "sign-up bonus", "b": "min age to sign up", "same": false}
+{"a": "express shipping cost", "b": "return shipping cost", "same": false}
+{"a": "intern stipend", "b": "intern mentor", "same": false}
+{"a": "API rate limit", "b": "max requests per minute", "same": true}
+{"a": "who takes pictures at the event", "b": "event photographer", "same": true}
+{"a": "how we grade bugs", "b": "bug severity levels", "same": true}
+{"a": "naye bande ki salary", "b": "naye bande ka laptop", "same": false}
+{"a": "offsite venue", "b": "offsite date", "same": false}
+{"a": "parking spot rules", "b": "parking fee", "same": false}
+{"a": "event caterer", "b": "event photographer", "same": false}
+{"a": "table booking", "b": "table in the database", "same": false}
+{"a": "on-call rota", "b": "who is on call which week", "same": true}
+{"a": "staff birthday cake", "b": "staff birthday leave", "same": false}
+{"a": "UAT start date", "b": "UAT end date", "same": false}
+{"a": "uniform inte niram", "b": "uniform colour", "same": true}
+{"a": "training venue", "b": "പരിശീലന സ്ഥലം", "same": true}
+{"a": "outbound leads owner", "b": "inbound leads owner", "same": false}
+{"a": "largest file a user can upload", "b": "file upload limit", "same": true}
+{"a": "place for the team retreat", "b": "offsite venue", "same": true}
+{"a": "ट्रेनिंग की तारीख", "b": "ट्रेनिंग की जगह", "same": false}
+{"a": "puthiya aalude joining date", "b": "new hire start date", "same": true}
+{"a": "shop rent", "b": "दुकान का किराया", "same": true}
+{"a": "MFA for customers", "b": "MFA for staff", "same": false}
+{"a": "board member count", "b": "board meeting frequency", "same": false}
+{"a": "session timeout", "b": "how soon idle users are logged out", "same": true}
+{"a": "delivery time", "b": "डिलीवरी का समय", "same": true}
+{"a": "दुकान का नाम", "b": "दुकान का किराया", "same": false}
+{"a": "translation vendor", "b": "agency that translates for us", "same": true}
+{"a": "last day for new features", "b": "feature freeze", "same": true}
+{"a": "advertising budget", "b": "പരസ്യ ബജറ്റ്", "same": true}
+{"a": "chai ka intezaam", "b": "chai break timing", "same": false}
+{"a": "warehouse location", "b": "where the stock is kept", "same": true}
+{"a": "who can park where", "b": "parking spot rules", "same": true}
+{"a": "probation length", "b": "how long probation lasts", "same": true}
+{"a": "PTO carry over", "b": "PTO approval", "same": false}
+{"a": "QA owner", "b": "person in charge of testing", "same": true}
+{"a": "bug bounty amount", "b": "bug severity levels", "same": false}
+{"a": "file upload limit", "b": "file naming rule", "same": false}
+{"a": "paisa vapas karne ka tareeka", "b": "refund method", "same": true}
+{"a": "cold email template", "b": "cold storage temperature", "same": false}
+{"a": "travel cost", "b": "yathra chelavu", "same": true}
+{"a": "brand voice", "b": "tone of our writing", "same": true}
+{"a": "MFA for staff", "b": "two-factor login for employees", "same": true}
+{"a": "voice call provider", "b": "brand voice", "same": false}
+{"a": "who pays when an item is sent back", "b": "return shipping cost", "same": true}
+{"a": "board meeting frequency", "b": "how often the board meets", "same": true}
+{"a": "max group size", "b": "max file size", "same": false}
+{"a": "design tool", "b": "design review day", "same": false}
+{"a": "bhakshanam enthaanu", "b": "bhakshanam aaru kondu varum", "same": false}
+{"a": "feature request form", "b": "feature freeze", "same": false}
+{"a": "डिलीवरी का समय", "b": "डिलीवरी का खर्च", "same": false}
+{"a": "QA checklist", "b": "QA owner", "same": false}
+{"a": "uniform inte niram", "b": "uniform size", "same": false}
+{"a": "who brings the food", "b": "bhakshanam aaru kondu varum", "same": true}
+{"a": "what we pay interns", "b": "intern stipend", "same": true}
+{"a": "ट्रेनिंग की तारीख", "b": "training date", "same": true}
+{"a": "video call tool", "b": "video editing tool", "same": false}
+{"a": "newsletter frequency", "b": "newsletter writer", "same": false}
+{"a": "desk size", "b": "desk booking", "same": false}
+{"a": "penalty for paying late", "b": "late fee", "same": true}
+{"a": "video call tool", "b": "what we use for online meetings", "same": true}
+{"a": "yathra theeyathi", "b": "yathra chelavu", "same": false}
+{"a": "training fee", "b": "പരിശീലന സ്ഥലം", "same": false}
+{"a": "travel reimbursement", "b": "paying back travel costs", "same": true}
+{"a": "log retention", "b": "how long logs are kept", "same": true}
+{"a": "gift card expiry", "b": "how long a gift voucher is valid", "same": true}
+{"a": "on-call rota", "b": "on-call pay", "same": false}
+{"a": "session timeout", "b": "training session length", "same": false}
+{"a": "naye bande ka laptop", "b": "laptop for new joiner", "same": true}
+{"a": "how fast we must answer a ticket", "b": "SLA for tickets", "same": true}
+{"a": "മീറ്റിംഗ് ദിവസം", "b": "മീറ്റിംഗ് സ്ഥലം", "same": false}
+{"a": "late delivery policy", "b": "late fee", "same": false}
+{"a": "standup time", "b": "standup format", "same": false}
+{"a": "gift card design", "b": "gift card expiry", "same": false}
+{"a": "travel booking tool", "b": "travel reimbursement", "same": false}
+{"a": "PTO carry over", "b": "moving unused leave to next year", "same": true}
+{"a": "customer se kaun baat karega", "b": "customer contact person", "same": true}
+{"a": "Android beta testers", "b": "iOS beta testers", "same": false}
+{"a": "യാത്രാ ബജറ്റ്", "b": "പരസ്യ ബജറ്റ്", "same": false}
+{"a": "default currency", "b": "default language", "same": false}
+{"a": "meeting day", "b": "മീറ്റിംഗ് ദിവസം", "same": true}
+{"a": "warehouse location", "b": "warehouse manager", "same": false}
+{"a": "पुराने ग्राहक", "b": "नए ग्राहक", "same": false}
+{"a": "chai ka intezaam", "b": "tea arrangements", "same": true}
+{"a": "नए लोगों की भर्ती", "b": "hiring new people", "same": true}
+{"a": "supplier", "b": "വിതരണക്കാരൻ", "same": true}
+{"a": "how many people fit in one group", "b": "max group size", "same": true}
+{"a": "currency prices are shown in", "b": "default currency", "same": true}

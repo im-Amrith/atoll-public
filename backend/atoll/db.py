@@ -121,7 +121,8 @@ import_find = _table("import_find", _id(), Column("job_id", String(16), nullable
                      Column("value", Text, nullable=False), Column("text", Text, nullable=False),
                      Column("reason", Text, nullable=False), Column("proof", Text, nullable=False),
                      Column("source", Text, nullable=False), Column("said_by", Text, nullable=False),
-                     Column("said_at", String(20), nullable=False), Column("state", String(10), nullable=False),
+                     Column("said_at", String(20), nullable=False), Column("maybe", Boolean, nullable=False, default=False, server_default=false()),  # less sure
+                     Column("state", String(10), nullable=False),
                      Column("card_id", String(16)))
 
 event = _table(

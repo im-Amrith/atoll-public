@@ -246,19 +246,19 @@ def once() -> int:
     import remember
     file = ROOT / "eval" / "results.json"
     results = json.loads(file.read_text(encoding="utf-8"))
-    if "step_2_measured_once" in results:
+    if "step_2_second_time" in results:
         print("This was measured already. The set is spent. Write a new one for a new measurement.")
         return 1
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     found = {"date": datetime.now().astimezone().isoformat(timespec="minutes"), "machine": machine(), "commit": commit,
-             "questions": remember.questions(remember.new_engine(), "held_out_3"), "chats": remember.chats("held_out_3"),
-             "same_subject_suggestions": remember.subjects("held_out_3")}
+             "questions": remember.questions(remember.new_engine(), "held_out_5"), "chats": remember.chats("held_out_5"),
+             "same_subject_suggestions": remember.subjects("held_out_5")}
     if os.environ.get("ATOLL_LAYA_PYTHON"):
         helper = remember.laya()
-        found["questions"] |= remember.questions(remember.new_engine(), "held_out_3", helper=helper)
-        found["chats"] |= remember.chats("held_out_3", helper=helper)
+        found["questions"] |= remember.questions(remember.new_engine(), "held_out_5", helper=helper)
+        found["chats"] |= remember.chats("held_out_5", helper=helper)
         helper.close()
-    results["step_2_measured_once"] = found
+    results["step_2_second_time"] = found
     file.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(found, indent=1))
     return 0

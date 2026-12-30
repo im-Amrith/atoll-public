@@ -44,7 +44,8 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "NOT NULL, card_id VARCHAR(16))",
       "CREATE INDEX ix_import_find_team_id ON import_find (team_id)",
       "CREATE INDEX ix_import_find_job_id ON import_find (job_id)"]),
-    (4, "Ripples, and answers about disagreements", [
+    (4, "Ripples, answers about disagreements, and proposals that are less sure", [
+      "ALTER TABLE import_find ADD COLUMN maybe BOOLEAN NOT NULL DEFAULT false",
       "CREATE TABLE ripple (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, card_id VARCHAR(16) NOT NULL,"
       " kind VARCHAR(10) NOT NULL, person_id VARCHAR(16) NOT NULL, state VARCHAR(10) NOT NULL, opened_at BIGINT "
       "NOT NULL, told_at BIGINT, paused_at BIGINT, done_at BIGINT, untouched INTEGER, PRIMARY KEY (id))",

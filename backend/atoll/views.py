@@ -143,4 +143,12 @@ def find(store: Store, viewer: Viewer, question: str) -> dict:
     message = {"recorded": answer["say"], "unsure": answer["say"] + " Check whether one really answers the question. If "
                "not, say that nothing is recorded.", "nothing": answer["say"] + " Say so. Do not guess what the team "
                "decided."}[answer["sure"]]
-    return {"note": NOTE, "message": message, "found": [_short(x) for x in answer["cards"]]}
+    out = {"note": NOTE, "message": message, "found": [_short(x) for x in answer["cards"]]}
+    if answer["sure"] != "recorded":  # the AI that asks understands other words better than Atoll's rules do
+        with db.reading(store.engine) as c:
+            k = db.card.c
+            rows = c.execute(access.cards(viewer, k.in_force.is_(True)).order_by(k.agreed_at.desc()).limit(150)).all()
+        if rows:
+            out["subjects_in_force"] = [r.subject for r in rows]
+            out["message"] += " Look at subjects_in_force: if one of them means the same, call find_decision again with exactly that subject."
+    return out

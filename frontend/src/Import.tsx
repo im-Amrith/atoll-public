@@ -20,6 +20,7 @@ export function Imports({ act, tick, now, reload }: { act: Act; tick: number; no
     <section aria-labelledby="h-import">
       <h2 id="h-import">Import decisions you already made</h2>
       <p>Atoll reads a chat or notes and proposes cards, each with an exact quote. You choose what to keep. Nothing counts as agreed until a person agrees it, and only you see an import.</p>
+      <p>Atoll’s reader uses simple rules and misses many decisions. <b>An AI you connected reads better.</b> Paste the chat there and say: <q>Record every decision in this chat in Atoll with share_card. Keep each one private, and use the exact words as proof.</q></p>
       <Start token={!!found?.github_token} onStarted={id => { setMine(mine + 1); setOpen(id) }} />
       <Problem>{problem}</Problem>
       {found && found.imports.length > 0 && <><h3>Your imports</h3><ul className="plain">{found.imports.map(j => (
@@ -87,7 +88,10 @@ function Review({ id, act, tick, reload, onBack }: { id: string; act: Act; tick:
       {busy(job) && <progress value={job.read} max={job.parts || 1} aria-label="Parts read" />}
       {job.used_model && <small>{job.used_model} helped to find doubtful ones. Every quote is checked against the text.</small>}
       <Problem>{job.problem}</Problem>
-      <ul className="cards">{waiting.map(f => <Proposal key={f.id} find={f} job={id} act={act} onDone={() => { again(); void reload() }} />)}</ul>
+      {[false, true].map(maybe => { const some = waiting.filter(f => f.maybe === maybe); return some.length > 0 && <div key={String(maybe)}>
+        <h3>{maybe ? 'Maybe' : 'Likely decisions'} <span className="count">{some.length}</span></h3>
+        {maybe && <p>Nobody said clearly that these are settled. About half of them are not decisions, so skip those.</p>}
+        <ul className="cards">{some.map(f => <Proposal key={f.id} find={f} job={id} act={act} onDone={() => { again(); void reload() }} />)}</ul></div> })}
       {skipped.length > 0 && <details><summary>Skipped ({skipped.length})</summary><ul className="plain">{skipped.map(f => (
         <li key={f.id}>“{f.proof}” <button className="link" onClick={() => act(`/api/imports/${id}/finds/${f.id}/skip?back=true`).then(again, again)}>Bring back</button></li>))}</ul></details>}
       {job.state === 'review' && <Form button="Finish this review" onSend={async () => { await act(`/api/imports/${id}/finish`, { keep_text: keep }); onBack() }}>

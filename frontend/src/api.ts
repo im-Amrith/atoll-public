@@ -109,7 +109,7 @@ export type Import = {
 }
 export type Find = {
   id: string; type: string; subject: string; value: string; text: string; reason: string; proof: string; source: string
-  state: 'waiting' | 'kept' | 'skipped'; before: string; after: string; hidden: Record<string, string>
+  state: 'waiting' | 'kept' | 'skipped'; maybe: boolean; before: string; after: string; hidden: Record<string, string>
 }
 
 /** The address other programs should use. On Windows the name is 2 seconds slower for each request than the number. */

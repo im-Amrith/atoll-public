@@ -20,6 +20,7 @@ FIELDS = (("subject", 1.0), ("value", 0.95), ("text", 0.7), ("reason", 0.6), ("p
 # Words that ask for a kind of card, not for a subject.
 OPEN = re.compile(r"(?i)\b(?:still open|open|pending|undecided|unresolved|not (?:yet )?(?:agreed|decided)|waiting|only proposed|baaki|baki)\b|बाकी|ബാക്കി")
 CHANGED = re.compile(r"(?i)\b(?:changed?|changes|replaced?|dropped|reversed|switched|badla|badle)\b|बदल|മാറ്റ|മാറി")
+OWNS = re.compile(r"(?i)\b(?:owns?|owned|owner|belongs? to)\b")
 AGREED = re.compile(r"(?i)\b(?:agreed?|approved?|sign(?:ed)? off(?: on)?|okayed|ok'?d)\b")
 # Said about a kind of card or a moment. Taken out before looking for the subject.
 ASIDE = re.compile(r"(?i)\b(?:waiting for (?:a|the|an) (?:yes|answer|approval|ok|decision)|only proposed|proposed|sign(?:ed)? off(?: on)?|"
@@ -29,7 +30,9 @@ switched approve approved agreed sign signed proposal proposals propose proposed
 list show summary summarise summarize recap update updates latest recent recently happened happen new news made make making
 card cards everything things stuff badla badle बाकी बदला बदल ബാക്കി മാറ്റം मुझे बताओ batao bata record records exactly
 actually currently right moment person people say said says think thought call calls option options plan about regarding
-story deal status whats what's whos point sorted sort landed land ended end up went gone going""".split())
+settle settled settles decide decided decides decision decisions earlier later newer older owner owns replacing theerumanicho theerumanichu theerumanam tay hua faisla
+story deal status whats what's whos team our we enthenkilum enthokke kuch kya point sorted sort landed land ended end up went gone going""".split())
+ASKED_IDEAS = ASKED | {i for w in ASKED for i in ideas(w)}  # "settle" and "decide" are one idea, for example
 
 
 def _name_in(question: str, people) -> tuple[list, str]:
@@ -97,7 +100,7 @@ class Topic:
 
     def __init__(self, text: str, wants: str | None = None, names: set[str] = frozenset()):
         self.wants, self.names = wants, names
-        self.words = [w for w in ideas(text) if w not in ASKED][:40]  # a real question has fewer
+        self.words = [w for w in ideas(text) if w not in ASKED_IDEAS][:40]  # a real question has fewer
 
     def score(self, row, rare, near, joined_words=()) -> float:
         """How much of the question this card covers, from 0 to 1. Rare words count for more."""
@@ -184,7 +187,7 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
                 return False
             if named:
                 ids = {p.id for p in named}
-                if not (r.agreed_by in ids if AGREED.search(about) else r.owner_id in ids or r.agreed_by in ids):
+                if not (r.owner_id in ids if OWNS.search(about) else r.agreed_by in ids if AGREED.search(about) else r.owner_id in ids or r.agreed_by in ids):
                     return False
             return True
 

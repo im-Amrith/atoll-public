@@ -416,6 +416,7 @@ def read_part(store: Store, job_id: str, number: int) -> None:
     context = before.text if before and before.source == part.source else ""
     whole = context + part.text
     found, taken_back = clerk.read(whole, len(context))
+    found += clerk.maybe(whole, len(context), [x.quote for x in found])
     helped = ""
     for x in clerk.doubtful(whole, len(context))[:20] if models.of(store) else []:
         said = models.settles(models.of(store), whole[max(0, x.start - 600):x.start], x.quote, whole[x.start + len(x.quote):][:300], 30)
@@ -423,7 +424,7 @@ def read_part(store: Store, job_id: str, number: int) -> None:
             break  # none works now. The plain rules are enough to go on
         helped = said[0]
         if said[1] and said[2] >= models.SURE:
-            found.append(x)
+            found = [f for f in found if f.start != x.start] + [x]
     with db.writing(store.engine) as c:
         if _state(c, job_id) != "reading":
             return
@@ -436,7 +437,7 @@ def read_part(store: Store, job_id: str, number: int) -> None:
             c.execute(insert(db.import_find).values(
                 team_id=job.team_id, id=new_id(), job_id=job_id, part=number, place=x.start - len(context), type="decision",
                 subject=x.subject[:80], value=x.value[:120], text=x.quote, reason=x.reason[:500], proof=x.quote, source=part.source,
-                said_by=x.who[:120], said_at=x.at[:20], state="waiting"))
+                said_by=x.who[:120], said_at=x.at[:20], state="waiting", maybe="maybe" in x.flags))
         c.execute(update(db.import_part).where(p.id == part.id).values(read_at=store.clock()))
         if helped:
             c.execute(update(db.import_job).where(db.import_job.c.id == job_id).values(used_model=helped))
@@ -645,7 +646,7 @@ def shown(store: Store, viewer: Viewer, job_id: str) -> dict:
             text = part.text if part else ""
             fields = {k: getattr(x, k) for k in ("subject", "value", "text", "reason", "proof")}
             behind = _behind(store, job, part) if _marks(*fields.values()) else {}
-            out.append({"id": x.id, "type": x.type, **fields, "source": _source(x), "state": x.state, "card_id": x.card_id,
+            out.append({"id": x.id, "type": x.type, **fields, "source": _source(x), "state": x.state, "maybe": x.maybe, "card_id": x.card_id,
                         "before": text[max(0, x.place - 400):x.place], "after": text[x.place + len(x.proof):x.place + len(x.proof) + 300],
                         "hidden": {m: behind[m] for m in _marks(*fields.values()) if m in behind}})
         return {"import": _views(c, [job])[0], "finds": out}

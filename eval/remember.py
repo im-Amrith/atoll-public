@@ -143,7 +143,11 @@ def chats(split: str, show=False, helper=None) -> dict:
                 more.append(x.quote)
         return [f.quote for f in clerk.find(text)] + more
 
-    ways = [("with_model", helped)] if helper else [("atoll", lambda t: [f.quote for f in clerk.find(t)]), ("baseline", simple)]
+    def both(text):
+        sure = [f.quote for f in clerk.find(text)]
+        return sure + [f.quote for f in clerk.maybe(text, 0, sure)]
+
+    ways = [("with_model", helped)] if helper else [("atoll", lambda t: [f.quote for f in clerk.find(t)]), ("with_maybe", both), ("baseline", simple)]
     for who, work in ways:
         found = proposals = right = 0
         for chat in data:
@@ -153,7 +157,7 @@ def chats(split: str, show=False, helper=None) -> dict:
             hits = {q for q in quotes if any(q in w or w in q for w in want)}
             got = [w for w in want if any(q in w or w in q for q in quotes)]
             found, proposals, right = found + len(got), proposals + len(quotes), right + len(hits)
-            if show and who != "baseline":
+            if show and who not in ("baseline", "atoll"):
                 for w in want:
                     if w not in got:
                         print("MISSED ", chat["id"], w)
@@ -182,9 +186,11 @@ def laya():
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     helper = laya() if "--laya" in sys.argv else None
-    print(json.dumps(questions(new_engine(), "dev", True, helper)))
-    print(json.dumps(chats("dev", True, helper)))
+    for split in ("dev", "spent_3"):  # spent_3 was unseen until its first measurement
+        print("==", split)
+        print(json.dumps(questions(new_engine(), split, True, helper)))
+        print(json.dumps(chats(split, True, helper)))
+        if not helper:
+            print(json.dumps(subjects(split, True)))
     if helper:
         helper.close()
-    else:
-        print(json.dumps(subjects("dev", True)))

@@ -19,6 +19,7 @@ TURN = re.compile(r"(?i)^\W{0,4}(?P<who>you|user|human|me|chatgpt|gpt[\w. -]{0,1
                   r"(?:\s+said)?\s*\W{0,3}:\W{0,3}\s*(?P<text>.*)$")
 MACHINE = re.compile(r"(?i)^(?:chatgpt|gpt|claude|gemini|copilot|assistant|ai\b|bot\b|model)")
 HEADING = re.compile(r"^(?:#{1,6} (?P<a>.+?) ?#*|\*\*(?P<b>[^*]{2,80})\*\*:?|(?P<c>[^\W\d_][^.!?।:]{1,60})) ?:?$")
+NUMBERED = re.compile(r"^\s*\d{1,2}[.)]\s+(?P<a>[^.!?।]{2,70})$")
 BULLET = re.compile(r"^\s*(?:[-*•–]|\d{1,2}[.)])\s+(?:\[(?P<box>[ xX])\]\s*)?")
 TASKS = re.compile(r"(?i)\b(?:action items?|actions|to[ -]?dos?|tasks|next steps|follow[ -]?ups?)\b|अगले काम|कार्य सूची|അടുത്ത (?:പണി|ജോലി|കാര്യ)")
 IDEAS_ONLY = re.compile(r"(?i)\b(?:ideas|parking lot|parked|brainstorm|open questions?|questions)\b")
@@ -73,6 +74,8 @@ TAKES_BACK = re.compile(r"(?i)\b(?:instead|actually|wait|on second thought|chang
 FILLER_START = re.compile(r"(?i)^\W*(?:(?:ok(?:ay)?|so|then|and|but|also|next|last one|great|nice|hmm+|fine|alright|btw|toh|enna|appo|about|one more|oru karyam|achha|yes|morning|hi all)\b[\s,:-]*)+")
 
 
+LIKELY = 0.75  # for the second group, which the page shows as Maybe
+MACHINE_YES = re.compile(r"(?i)^\W*(?:good choice|great|perfect|understood|got it|sounds good|noted|nice|ok)\b")
 ENOUGH, MAYBE = 0.95, 0.4  # scores: a proposal, and worth asking a model about
 
 
@@ -215,13 +218,24 @@ def _heading(line: str):
     return HEADING.match(words) if len(line) <= 200 and len(line) - len(line.lstrip()) <= 3 else None
 
 
+def _numbered(lines, i: int):
+    """"1) Opening days" is a heading when the lines below it are indented further."""
+    line = lines[i][1]
+    m = NUMBERED.match(line)
+    after = next((x for _, x in lines[i + 1:i + 4] if x.strip()), "")
+    return m if m and len(line) <= 80 and len(after) - len(after.lstrip()) > len(line) - len(line.lstrip()) else None
+
+
 def _notes(lines) -> list[Said]:
     out, heading, skip = [], "", False
     for i, (at, line) in enumerate(lines):
         if not line.strip():
             continue
-        bullet, head = BULLET.match(line), _heading(line)
+        bullet, head = BULLET.match(line), _heading(line) or _numbered(lines, i)
         after = next((x for _, x in lines[i + 1:] if x.strip()), "")
+        if head and head.re is NUMBERED:
+            heading, skip = head["a"].strip(), bool(TASKS.search(head["a"]) or IDEAS_ONLY.search(head["a"]))
+            continue
         if head and not bullet and (head["a"] or head["b"] or BULLET.match(after)):
             heading = re.sub(r"^\d+[.)]\s*", "", (head["a"] or head["b"] or head["c"]).strip())
             skip = bool(TASKS.search(heading) or IDEAS_ONLY.search(heading))
@@ -282,6 +296,58 @@ def _weight(text: str) -> float:
     weak = sum(bool(p.search(text)) for p in WEAK)
     score += min(weak, 2) * 0.45
     return score - sum(w for p, w in OPEN if p.search(text))
+
+
+# The shape of the talk, for people who settle things without saying so
+LEADS = re.compile(r"(?i)^\W*(?:ok(?:ay|k)?|fine|cool|good|great|right|alright|done|deal|perfect|then|so|forget|scrap|do that|chalo|theek|thik|toh|enna|ennal|appo|sheri|ok da|haan|accha|ठीक|तो|चलो|എന്നാൽ|ശരി)\b")
+ENDS = re.compile(r"(?i)\b(?:then|it is|for now|onwards?|that's it|lock(?:ed)?|settled|hi|mathi|venam|venda|banwao|rakho|rakhte hain|rakhenge|karo|cheyyam|aakkam)\b\W*(?:$|[,.!])|(?:ാം|ാം|മതി|वाओ|रखो|करो|रहेगा|रहेगी|मिलेगा|भेजेंगे|करेंगे)\s*(?:$|[,.!।])")
+FIXED = re.compile(r"(?i)\d|\b(?:every|only|always|never|nobody|no one|everyone|everywhere|both|all|will|must|opens?|closes?|stays?|yours|mine)\b|केवल|सिर्फ|हर |एക|എല്ലാ")
+ASIDES = re.compile(r"(?i)^\W*(?:i (?:can|could|will|'ll|have|think|am|was|need|don't)|i'(?:ll|m|ve)|my |we have|there (?:is|are)|because|it depends|they |he |she |you |thanks|thank you|hi\b|hello|good (?:morning|evening|night))|\b(?:asked|said|says|offered|wrote|checked|reported|complain\w*|last (?:week|month|year)|yesterday)\b|^\W*[^\s:]{2,20}(?: [^\s:]{2,20})?:\s")
+
+
+def maybe(text: str, start_at: int = 0, but=()) -> list[Find]:
+    """The last clear thing somebody said before a yes, a new question or the end of a topic. Less sure than read()."""
+    talk = said(text)
+    chat = any(s.who for s in talk)
+    found, question, asked, topic = [], "", -99, 0
+    best: dict[int, tuple[float, Find]] = {}
+    quotes = [q.casefold() for q in but]
+    for i, s in enumerate(talk):
+        for at, part in _sentences(s):
+            if part.rstrip("\"' )😅🙂😂").endswith("?") or "??" in part:
+                if not s.machine and len(part) > 5:
+                    question, asked, topic = part, i, topic + 1
+                continue
+            words = part.split()
+            if s.machine or s.skip or not (2 <= len(words) and 6 <= len(part) <= 260) or YES.search(part) and len(words) < 3:
+                continue
+            open_ = sum(w for p, w in OPEN if p.search(part))
+            if open_ >= 1.2:
+                continue
+            score = 0.35 * bool(LEADS.search(part)) + 0.45 * bool(ENDS.search(part)) + 0.2 * bool(FIXED.search(part)) - 0.4 * bool(ASIDES.search(part)) - 0.4 * open_
+            score += 0.35 * min(1.0, max(0.0, _weight(part) + open_))
+            if chat:
+                after = [t for t in talk[i + 1:i + 4]]
+                score += 0.4 * any(YES.search(t.text) and (t.who != s.who) or t.machine and MACHINE_YES.search(t.text) for t in after[:2])
+                score += 0.2 * (not after or any("?" in t.text for t in after)) + 0.25 * (0 < i - asked <= 8)
+                group = topic
+            else:
+                last = i + 1 == len(talk) or talk[i + 1].heading != s.heading
+                score += 0.45 * (last and bool(s.heading)) + 0.15 * part.endswith((".", "।"))
+                group = -1 - i
+            if score < LIKELY:
+                continue
+            value, reason = _choice(part)
+            subject = _subject(s.heading) if s.heading and not chat else _subject(question if question and 0 <= i - asked <= 14 else part)
+            f = Find(subject, value, part[:300], s.who, s.at, at, round(score, 2), group, i, reason, ["maybe"])
+            if any(part.casefold() in q or q in part.casefold() for q in quotes):
+                continue
+            if group not in best or score >= best[group][0] - 0.05 and chat:
+                if group in best and score < best[group][0] + 0.35 and i - best[group][1].turn > 4:
+                    found.append(best[group][1])  # the talk went on for long, so this may be about something else
+                best[group] = (score, f)
+    found += [f for _, f in best.values()]
+    return sorted((f for f in found if f.start >= start_at), key=lambda f: f.start)
 
 
 def find(text: str) -> list[Find]:
