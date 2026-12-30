@@ -3,7 +3,7 @@
 export type Point = { x: number; z: number }
 /** Where one character can be. The way in goes from the path node through `via`, so nobody walks through a desk. */
 export type Slot = Point & { id: string; place: Place; face: number; up: number; node: string; via: Point[]; owner?: number }
-export type Place = 'plaza' | 'library' | 'workshop' | 'free' | 'beach' | 'gate' | 'boat'
+export type Place = 'plaza' | 'library' | 'workshop' | 'free' | 'beach' | 'gate' | 'boat' | 'table'
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -142,6 +142,17 @@ export const SIGN = { wide: 3.95, high: 1.8 }
 /** The board that opens the full list. */
 export const BOARD: Point = { x: -7.2, z: 15 }
 
+/** The round table, where two AIs sit whose decisions disagree. */
+export const TABLE: Point = { x: 12.6, z: 11.9 }
+/** Where AIs sleep: under a roof or in a hammock. The posts stand on both sides of the way in. */
+export type Rest = Point & { kind: 'hut' | 'hammock'; face: number }
+export const RESTS: Rest[] = Array.from({ length: 12 }, (_, i) => {
+  const t = i < 6 ? 1.74 + i * 0.145 : 1.3 - (i - 6) * 0.145, far_ = shore(t) * 0.885, at = { x: Math.cos(t) * far_, z: Math.sin(t) * far_ }
+  return { ...at, kind: i % 2 ? 'hammock' : 'hut', face: Math.atan2(at.x, at.z) }
+})
+export const posts = (r: Rest): Point[] => (r.kind === 'hut' ? [[-1.25, -1.1], [1.25, -1.1], [-1.25, 1.1], [1.25, 1.1]] : [[-1.45, 0], [1.45, 0]])
+  .map(([u, v]) => ({ x: r.x + u * Math.cos(r.face) + v * Math.sin(r.face), z: r.z - u * Math.sin(r.face) + v * Math.cos(r.face) }))
+
 export const SLOTS: Slot[] = [
   ...BUILDINGS.flatMap(b => THINGS[b.kind].filter(t => t.kind !== 'shelf').map((t, i): Slot => {
     const at = place(b, t.x, t.z - 1), side = t.x + 1.17
@@ -153,13 +164,13 @@ export const SLOTS: Slot[] = [
     return { id: `plaza-${i}`, place: 'plaza', x: s.x, z: s.z + 1.5, face: Math.PI, up: 0, node: first ? ['ring7', 'ring0', 'ring1'][i - 5] : side < 0 ? 'ring6' : 'ring2',
       via: first ? [] : [{ x: Math.sign(side) * 7.4, z: lane }, { x: s.x, z: lane }] }
   }),
-  ...Array.from({ length: 12 }, (_, i): Slot => { // along the beach in front, on both sides of the way in
-    const t = i < 6 ? 1.72 + i * 0.13 : 1.34 - (i - 6) * 0.13, far_ = shore(t) * 0.885, at = { x: Math.cos(t) * far_, z: Math.sin(t) * far_ }
-    const node = ['south', 'grove', 'west', 'gate', 'east', 'cove'].reduce((a, b) => (far(NODES[a], at) <= far(NODES[b], at) ? a : b))
-    return { id: `beach-${i}`, place: 'beach', ...at, face: Math.atan2(at.x, at.z), up: 0, node, via: [] }
+  ...RESTS.map((r, i): Slot => { // along the beach in front, on both sides of the way in
+    const node = ['south', 'grove', 'west', 'gate', 'east', 'cove'].reduce((a, b) => (far(NODES[a], r) <= far(NODES[b], r) ? a : b))
+    return { id: `beach-${i}`, place: 'beach', x: r.x, z: r.z, face: r.face, up: r.kind === 'hammock' ? 0.5 : 0.1, node, via: [{ x: r.x - Math.sin(r.face) * 1.9, z: r.z - Math.cos(r.face) * 1.9 }] }
   }),
   ...BOATS.map((b, i): Slot => ({ id: `boat-${i}`, place: 'boat', x: b.x, z: b.z, face: 0.35, up: 0, node: 'pier' + i, via: [] })),
-  { id: 'gate', place: 'gate', x: 3, z: 25.2, face: Math.PI, up: 0, node: 'gate', via: [] },
+  ...[0, 1].map((i): Slot => ({ id: `table-${i}`, place: 'table', x: TABLE.x + (i ? 1.75 : -1.75), z: TABLE.z, face: i ? -Math.PI / 2 : Math.PI / 2, up: 0, node: 'east', via: [{ x: TABLE.x + (i ? 1.75 : -1.75), z: TABLE.z + 2 }] })),
+  ...[3, 1.6, 4.4].map((x, i): Slot => ({ id: i ? `gate-${i}` : 'gate', place: 'gate', x, z: 25.2, face: Math.PI, up: 0, node: 'gate', via: [] })),
 ]
 // more lookouts beside the paths, wherever there is room
 for (const [a, b] of PATHS) if (!b.startsWith('pier') && !(a.startsWith('ring') && b.startsWith('ring'))) for (const t of [2, 5, 8]) for (const side of [-2.1, 2.1]) {
@@ -170,8 +181,9 @@ for (const [a, b] of PATHS) if (!b.startsWith('pier') && !(a.startsWith('ring') 
 /** Things outside the buildings: model, turn, size, and how far it reaches. Nobody walks through them and nothing grows there. */
 export type Prop = Point & { model: string; turn: number; size: number; reach: number }
 export const PROPS: Prop[] = ([
+  ['furniture-kit/tableRound', TABLE.x, TABLE.z, 0, 2.3, 1],
   ['survival-kit/signpost', 4.6, 21.6, -0.5, 3.4, 0.35], ['pirate-kit/barrel', -9.7, -6.9, 0.4, 0.7, 0.5], ['pirate-kit/chest', 24, 1.2, -0.7, 0.75, 0.6],
-  ['furniture-kit/bench', -3, 13.6, 2.4, 2.2, 0.8], ['furniture-kit/bench', 7, 13, -2.5, 2.2, 0.8], ['survival-kit/campfire-pit', 14.6, 18.4, 0, 3.6, 0.6], ['survival-kit/tree-log', 16.1, 19, 0.6, 2.2, 0.6],
+  ['furniture-kit/bench', -3, 13.6, 2.4, 2.2, 0.8], ['furniture-kit/bench', 7, 13, -2.5, 2.2, 0.8], ['survival-kit/campfire-pit', 14.2, 18.6, 0, 3.6, 0.6], ['survival-kit/tree-log', 15.3, 19.8, 0.6, 2.2, 0.6],
   ['pirate-kit/crate', -20.6, -2.1, 0.5, 0.8, 0.55], ['pirate-kit/barrel', -21.7, -1.4, 0, 0.62, 0.45], ['pirate-kit/barrel', -21.6, -2.4, 1, 0.55, 0.42], ['pirate-kit/crate', -20.6, 9.4, 1.2, 0.7, 0.5],
 ] as [string, number, number, number, number, number][]).map(([model, x, z, turn, size, reach]) => ({ model, x, z, turn, size, reach }))
 

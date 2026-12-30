@@ -8,7 +8,7 @@ import { story } from './story.ts'
 const T = 1_800_000_000_000
 const job = (more = {}) => ({ id: 'i1', kind: 'slack', name: 'Team chat', state: 'review', parts: 3, read: 3, waiting: 5, kept: 0, started_at: T, left_at: null, groups: { likely: 3, maybe: 2 }, ...more })
 const move = (more = {}) => ({ id: 'm1', goal: 'Open the shop', state: 'running', round: 1, agent: 'Asha’s Claude', agent_id: 'a1', made_at: T, questions: 4, score: 0, passed: false, merge: false, done_at: null, left_at: null, ...more })
-const at = (h: Partial<Harbour>, now = T + 60_000) => story(madeUp(now, now, null).state, [], now, {}, { ...NOTHING, ...h })
+const at = (h: Partial<Harbour>, now = T + 60_000) => story(madeUp(now, now, null).state, [], now, { ...NOTHING, ...h })
 
 test('without an import or a move nothing is there, and nobody else looks different', () => {
   const s = at({})

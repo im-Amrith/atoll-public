@@ -1,5 +1,5 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { get, type Card, type Happened, type Ripple, type State } from '../api'
+import { get, post, type Card, type Happened, type Ripple, type State } from '../api'
 import type { Action } from '../Cards'
 import { useFresh } from '../Ask'
 import { Island } from './Island'
@@ -31,6 +31,7 @@ export default function World({ state, onAct, onReplace, onPlan, onConnect, onLi
   const ripples = found?.ripples ?? [], plan = ripples.find(r => r.state === 'planned' && r.may_run && !r.paused)
   function act(what: string, id: string) {
     const card = state.cards.find(c => c.id === id)
+    if (what === 'look') { const [who, look] = id.split(' '); return post(who === 'me' ? '/api/me/look' : `/api/agents/${who}/look`, { look: look || null }) }
     if (what === 'list') onList()
     else if (what === 'plan') onPlan()
     else if (what === 'import') onImport(id)

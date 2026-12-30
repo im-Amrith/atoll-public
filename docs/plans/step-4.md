@@ -79,3 +79,10 @@ Every character, stone and building is also a real button over the scene, so Tab
 - A large ship is an import. One crate for each group on the review page. It leaves when the review is finished.
 - A rowing boat is a chat being moved, and two side by side are a merge. The new AI stays on board until it passes the quiz.
 - One ship and one boat are scenery and say "Empty". They rock with the water, and never sail.
+
+## Table, huts, people and characters
+
+- Two shared decisions that disagree: both choices stand at the round table, and the AIs that proposed them sit there until a person settles it. An AI that is asleep, blocked, reading or has a change to handle stays where it is. A private card never lies there.
+- Sleeping AIs lie in beach huts and hammocks.
+- A teammate walks in after they agreed, objected or settled, stays 45 seconds, and walks back.
+- Upgrade 8: `look` for an AI and a person. Only the owner chooses. The log keeps each choice, so a replay can show it.

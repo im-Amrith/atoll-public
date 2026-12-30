@@ -38,7 +38,8 @@ person = _table("person", _id(), Column("name", Text, nullable=False), Column("k
                 _time("pin_locked_until"), _time("joined_at"), _time("left_at"),
                 Column("zone", String(64)),  # such as Asia/Kolkata, for "last week"
                 # Their private cards may go to the hosted model too.
-                Column("helper_private", Boolean, nullable=False, default=False, server_default=false()))
+                Column("helper_private", Boolean, nullable=False, default=False, server_default=false()),
+                Column("look", String(16)))  # their character on the island, if they chose one
 
 # Calls to the hosted model and what they cost, by day. Never what was asked. The rows without a team are the server's own
 # totals. They stay when a team is deleted, so that nobody gets a new budget by making a new team.
@@ -56,7 +57,8 @@ agent = _table("agent", _id(), Column("owner_id", String(16), nullable=False), C
                Column("may_share", Boolean, nullable=False, default=False), _time("connected_at"),
                _time("stopped_at"), _time("created_at"),
                # Disconnected because its person's key was replaced, and not yet connected again.
-               Column("reconnect", Boolean, nullable=False, default=False, server_default=false()))
+               Column("reconnect", Boolean, nullable=False, default=False, server_default=false()),
+               Column("look", String(16)))  # its character on the island, if its owner chose one
 
 card = _table(
     "card", _id(), Column("owner_id", String(16), nullable=False), Column("agent_id", String(16)),

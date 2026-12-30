@@ -19,7 +19,7 @@ function lanes(from: Point, way: Step[]) {
 }
 
 /** Outside a building there is room to step aside. */
-const roomy = (s: Slot) => !s.via.length || s.place === 'plaza'
+const roomy = (s: Slot) => !s.via.length || s.place === 'plaza' || s.place === 'beach'
 
 export class Crowd {
   all = new Map<string, Walker>()

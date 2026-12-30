@@ -103,6 +103,10 @@ if __name__ == "__main__":
             shutil.copyfile(source / "Textures" / "colormap.png", out / "Textures" / "colormap.png")
         for model in models:
             (out / f"{model}.glb").write_bytes(smaller((source / f"{model}.glb").read_bytes(), clips))
+        if clips:  # small pictures, for choosing a character
+            (out / "faces").mkdir(exist_ok=True)
+            for model in models:
+                shutil.copyfile(KITS / folder / "Previews" / f"{model}.png", out / "faces" / f"{model}.png")
         size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
         total += size
         if name in ("cube-pets", "mini-characters"):

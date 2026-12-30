@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../src/style.css'
 import { Island } from '../src/world/Island'
-import { madeUp, madeUpHarbour, STEPS } from './made-up'
+import { madeUp, madeUpHarbour, madeUpTable, STEPS } from './made-up'
 import './preview.css'
 
 const start = Date.now(), ships = new URLSearchParams(location.search).get('ships'), many = Number(new URLSearchParams(location.search).get('many') ?? 0)
@@ -14,6 +14,7 @@ function Preview() {
     const all = madeUp(start, now, changed)
     // ?many=30 measures speed: the same made-up AIs again, under other names
     for (let i = all.state.agents.length; i < many; i++) all.state.agents.push({ ...all.state.agents[i % 5], id: 'm' + i, name: 'Extra AI ' + i, owner: ['Asha', 'Ravi'][i % 2], state: i % 4 ? 'active' : 'asleep', task: null })
+    if (new URLSearchParams(location.search).has('table')) madeUpTable(all.state)
     return all
   }, [now, changed])
   const port = useMemo(() => madeUpHarbour(ships === 'sail' ? start + 2000 : start - 60_000), [])

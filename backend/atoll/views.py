@@ -43,7 +43,7 @@ def agents(c: Connection, viewer: Viewer, now: int) -> list[dict]:
         state = ("stopped" if r.stopped_at else "never" if last is None else "asleep"
                  if now - last > ASLEEP_AFTER else "ended" if activity == "ended" else "active")
         mine = r.owner_id == viewer.person_id
-        out.append({"id": r.id, "name": r.name, "tool": r.tool, "owner": people[r.owner_id], "mine": mine,
+        out.append({"id": r.id, "name": r.name, "tool": r.tool, "owner": people[r.owner_id], "mine": mine, "look": r.look,
                     "state": state, "activity": activity, "activity_at": activity_at, "last_at": last, "connected_at": r.connected_at, "task": task.text if task else None,
                     "task_state": task.state if task else None, "task_at": task.changed_at if task else None,
                     "relies_on": sorted(relies.get(task.id, []), key=lambda x: x["subject"]) if task else [],
@@ -117,7 +117,7 @@ def page(store: Store, viewer: Viewer, pin_fresh: bool) -> dict:
             "helper": {"company": helper.hosted.COMPANY, "on": team.helper_on, "private": me.helper_private} if helper.of(store).key else None,
             "me": {"id": me.id, "name": me.name, "owner": team.owner_id == me.id, "has_pin": me.pin_hash is not None,
                    "pin_fresh": pin_fresh},
-            "people": [{"id": p.id, "name": p.name, "owner": p.id == team.owner_id, "left": p.left_at is not None}
+            "people": [{"id": p.id, "name": p.name, "owner": p.id == team.owner_id, "left": p.left_at is not None, "look": p.look}
                        for p in people],
             "agents": agents(c, viewer, now), "cards": cards, "cards_total": total,
             "clashes": list(pairs.values()), "events": events(c, viewer)}

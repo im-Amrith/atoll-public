@@ -99,3 +99,34 @@ test('an AI that is told later gets its light later', () => {
   const to = story(state, ripples, state.now).waves[0].to
   assert.equal(to.find(x => x.id === ripples[0].items[1].agent_id)!.since, T + 19_000)
 })
+
+const clash = (more = {}) => {
+  const { state } = madeUp(T, T, null), [a, b] = [state.cards[0], { ...state.cards[2], id: 'x2', subject: 'Database', value: 'Firebase', agent: 'Ravi’s Codex', shared_at: T, ...more }]
+  a.agent = 'Asha’s Claude'
+  state.cards.push(b); state.clashes = [{ card_id: a.id, other_id: b.id }]
+  return state
+}
+test('two AIs whose shared decisions disagree sit at the round table, and both choices are there', () => {
+  const s = story(clash(), [], T)
+  assert.deepEqual(s.table!.cards.map(c => c.value), ['MongoDB', 'Firebase'])
+  assert.deepEqual(s.beings.filter(b => b.place === 'table').map(b => [b.name, b.slot]).sort(), [['Asha’s Claude', 'table-0'], ['Ravi’s Codex', 'table-1']])
+})
+test('a private card never lies on the table, not even for its owner', () => {
+  const s = story(clash({ shared: false, shared_at: null }), [], T)
+  assert.equal(s.table, null); assert.ok(s.beings.every(b => b.place !== 'table'))
+})
+test('nobody sits there without an AI, and a settled one is gone', () => {
+  assert.deepEqual(story(clash({ agent: null }), [], T).beings.filter(b => b.place === 'table').map(b => b.name), ['Asha’s Claude'])
+  assert.equal(story(clash({ status: 'dropped' }), [], T).table, null)
+})
+test('a chosen character is used, and nobody else gets the same', () => {
+  const { state } = madeUp(T, T, null), free = story(state, [], T).beings
+  state.agents[0].look = free[1].model.replace('cube-pets/animal-', '')
+  const now = story(state, [], T).beings
+  assert.equal(now.find(b => b.id === state.agents[0].id)!.model, free[1].model); assert.equal(new Set(now.map(b => b.model)).size, now.length)
+})
+test('a person walks in, stays a while, walks back and is gone', () => {
+  const { state } = madeUp(T, T, null), e = state.events.find(e => e.kind === 'card_agreed')!
+  const at = (s: number) => { e.at = T - s * 1000; const p = story(state, [], T).beings.find(b => b.kind === 'person'); return p && p.pose }
+  assert.deepEqual([at(5), at(50), at(75)], ['settle', 'leave', undefined])
+})

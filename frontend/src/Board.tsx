@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State, type ToMove } from './api'
+import { Looks } from './Looks'
 import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
 import { Imports } from './Import'
@@ -58,6 +59,7 @@ export function sentence(e: Happened): string {
     case 'agent_connected': return `${e.agent} connected`
     case 'agent_stopped': return `${e.by} disconnected ${e.agent}`
     case 'agent_left_off': return `${e.by} left ${e.agent} disconnected`
+    case 'look_changed': return `${e.by} chose ${e.detail ? 'another character' : 'no character'} for ${e.agent ?? 'themselves'}`
     case 'agent_sharing': return `${e.by} ${e.detail === 'on' ? 'let' : 'stopped letting'} ${e.agent} share directly`
     case 'subjects_joined': return `${e.by} joined the subjects ${about} and “${e.other}”`
     case 'subjects_kept_apart': return `${e.by} said that ${about} and “${e.other}” are different`
@@ -253,6 +255,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
                   await post(`/api/agents/${a.id}/sharing`, { allowed: e.target.checked }).catch(error => setNote(error.message))
                   void reload()
                 }} /> May share cards without asking me</label>}
+                {a.mine && <Looks kind="ai" now={a.look} taken={state.agents.map(x => x.look)} onChoose={async look => { await act(`/api/agents/${a.id}/look`, { look }); void reload() }} />}
                 {(a.mine || state.me.owner) && <button className="link" onClick={() => setOpen({ kind: 'stop', agent: a })}
                   aria-label={`Disconnect ${a.name}`}>Disconnect</button>}
               </div>}
@@ -265,6 +268,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
             <li key={p.id}><span>{p.name}{p.id === state.me.id && ' (you)'}{p.owner && ', team owner'}{p.left && ', left the team'}</span>
               <div className="actions">
                 <button className="link" aria-label={`What only ${p.name} can explain`} onClick={() => setOpen({ kind: 'knows', id: p.id, name: p.name })}>{p.id === state.me.id ? 'What only you know' : 'What only they know'}</button>
+                {p.id === state.me.id && <Looks kind="person" now={p.look} taken={state.people.map(x => x.look)} onChoose={async look => { await act('/api/me/look', { look }); void reload() }} />}
                 {state.me.owner && !p.owner && !p.left && <>
                 <button className="link" aria-label={`${p.name} lost their key`} onClick={() => setOpen({ kind: 'again', id: p.id, name: p.name })}>Lost their key</button>
                 <button className="link" aria-label={`Remove ${p.name}`} onClick={() => setOpen({ kind: 'remove', id: p.id, name: p.name })}>Remove</button></>}

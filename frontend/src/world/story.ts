@@ -1,10 +1,11 @@
 // The honest part: the team's real state, events and the time go in. Who is where, doing what, since when and because of what comes out.
 // No 3D and no chance: the same input always gives the same answer. The scene draws it and adds nothing.
 import type { Agent, Card, Happened, Part, Ripple, State } from '../api'
+import { PEOPLE, PETS } from '../faces.ts'
 import { NOTHING, ships, type Harbour, type Ship } from './ships.ts'
 import { BUILDINGS, SLOTS, STONES, type Place } from './map.ts'
 
-export type Pose = 'work' | 'read' | 'free' | 'sleep' | 'needs' | 'told' | 'settle' | 'aboard'
+export type Pose = 'work' | 'read' | 'free' | 'sleep' | 'needs' | 'told' | 'settle' | 'aboard' | 'debate' | 'leave'
 export type Being = {
   id: string; kind: 'ai' | 'person'; name: string; owner: string; mine: boolean; model: string
   pose: Pose; place: Place; slot: string
@@ -22,12 +23,13 @@ export type Stone = { id: string; at: number; card: Card; look: 'agreed' | 'wait
 /** Each AI is told in its turn, so the light to each one starts at its own time. */
 export type Wave = { ripple: string; stone: string; to: { id: string; since: number }[]; since: number }
 /** more: how many there was no place for. They are in the list view. */
-export type Story = { beings: Being[]; stones: Stone[]; waves: Wave[]; more: number; ships: Ship[]; moreShips: number }
+export type Story = { beings: Being[]; stones: Stone[]; waves: Wave[]; more: number; ships: Ship[]; moreShips: number; table: Table | null }
+/** Two shared decisions that disagree, and how many more such pairs there are. */
+export type Table = { cards: [Card, Card]; more: number }
 
-export const PETS = 'fox cat panda penguin bunny koala beaver parrot tiger deer pig lion monkey polar raccoon mouse'.split(' ')
-export const PEOPLE = 'female-a male-a female-b male-b female-c male-c female-d male-d female-e male-e female-f male-f'.split(' ')
 const READS = 90_000 // how long an AI stays in the library after it read the decisions
-const STAYS = 45_000 // how long a person stays at a stone after they agreed, objected or settled
+const STAYS = 45_000 // how long a person stays at a sign after they agreed, objected or settled
+const LEAVES = 25_000 // and how long they then take to walk back
 const WORKS = 3 * 60_000 // an AI types for this long after its last sign of work
 const STROLL = 40_000 // a free AI looks for another view this often
 const SETTLES: Record<string, string> = {
@@ -38,9 +40,10 @@ const number = (text: string) => [...text].reduce((n, c) => (n * 31 + c.charCode
 const newest = (events: Happened[], fits: (e: Happened) => boolean) => events.filter(fits).reduce<Happened | null>((a, b) => (!a || b.at > a.at ? b : a), null)
 const present = (a: Agent) => a.state === 'active' || a.state === 'asleep' || a.state === 'ended'
 /** Each one gets its own model as long as there are enough. */
-function models(ids: string[], names: string[]) {
-  const out = new Map<string, string>(), used = new Set<string>()
-  for (const id of ids) {
+function models(all: { id: string; look: string | null }[], names: string[]) {
+  const out = new Map(all.filter(x => x.look && names.includes(x.look)).map(x => [x.id, x.look!])), used = new Set(out.values())
+  for (const { id } of all) {
+    if (out.has(id)) continue
     let n = number(id) % names.length
     for (let i = 0; i < names.length && used.has(names[n]); i++) n = (n + 1) % names.length
     used.add(names[n]); out.set(id, names[n])
@@ -83,16 +86,25 @@ export function stones(cards: Card[], ripples: Ripple[] = []): Stone[] {
   })
 }
 
-export function story(state: State, ripples: Ripple[], now: number, chosen: Record<string, string> = {}, harbour: Harbour = NOTHING): Story {
+/** The newest two shared decisions that disagree. A private card never lies here, not even for its owner. */
+export function tables(state: State): Table | null {
+  const live = new Map(state.cards.filter(c => c.shared && ['proposed', 'agreed', 'disputed'].includes(c.status)).map(c => [c.id, c]))
+  const pairs = state.clashes.flatMap(x => { const a = live.get(x.card_id), b = live.get(x.other_id); return a && b ? [[a, b].sort((p, q) => (p.shared_at ?? 0) - (q.shared_at ?? 0) || (p.id < q.id ? -1 : 1)) as [Card, Card]] : [] })
+    .sort((p, q) => (q[1].shared_at ?? 0) - (p[1].shared_at ?? 0) || (p[0].id < q[0].id ? -1 : 1))
+  return pairs.length ? { cards: pairs[0], more: pairs.length - 1 } : null
+}
+
+export function story(state: State, ripples: Ripple[], now: number, harbour: Harbour = NOTHING): Story {
   const fleet = ships(harbour, now)
   const events = state.events.filter(e => e.at <= now)
   const agents = state.agents.filter(present).sort(byArrival)
   const all = owners(agents)
-  const looks = models(agents.map(a => a.id), PETS), faces = models(state.people.map(p => p.id), PEOPLE)
+  const looks = models(agents, PETS), faces = models(state.people, PEOPLE)
   const desk = Array.from({ length: WORKSHOPS }, (_, i) => giver('workshop', i)), library = giver('library'), beach = giver('beach'), free = giver('free'), plaza = giver('plaza')
   const standing = stones(state.cards, ripples)
   const open = ripples.filter(r => r.state === 'running' || r.state === 'back' && late(r) || r.state === 'done' && now - (r.done_at ?? 0) < 60_000)
 
+  const table = tables(state), gate = giver('gate')
   let more = 0
   const beings = agents.flatMap((a): Being[] => {
     const own = (e: Happened) => e.agent === a.name && e.by_ai || e.by === a.name
@@ -101,7 +113,7 @@ export function story(state: State, ripples: Ripple[], now: number, chosen: Reco
     const home = all.indexOf(a.owner) % WORKSHOPS, wish = agents.filter(x => x.owner === a.owner).indexOf(a)
     const atDesk = () => [0, 1, 2].reduce<string | null>((got, k) => got ?? desk[(home + k) % WORKSHOPS]?.(wish) ?? null, null)
     const busy = a.state === 'active' && (a.activity === 'using_tool' || a.activity === 'working') && !!a.activity_at && now - a.activity_at < WORKS
-    const base = { busy, id: a.id, kind: 'ai' as const, name: a.name, owner: a.owner, mine: a.mine, model: `cube-pets/animal-${chosen[a.id] ?? looks.get(a.id)}` }
+    const base = { busy, id: a.id, kind: 'ai' as const, name: a.name, owner: a.owner, mine: a.mine, model: `cube-pets/animal-${looks.get(a.id)}` }
     let now_: Pick<Being, 'pose' | 'place' | 'word' | 'since' | 'because'> & { slot: string | null }
     const somewhere = () => free(number(a.id) + Math.floor((now + (number(a.id) % STROLL)) / STROLL) * 5) ?? beach(0)
     if (a.state !== 'active') {
@@ -124,6 +136,12 @@ export function story(state: State, ripples: Ripple[], now: number, chosen: Reco
     const parts = (r: Ripple) => r.items.filter(i => i.agent_id === a.id && i.group === 'must' && i.status !== 'gone' && i.status !== 'skipped')
     const ripple = open.find(r => parts(r).some(i => i.status !== 'confirmed')) ?? open.find(r => parts(r).length)
     const part = ripple && (parts(ripple).find(i => i.status === 'told' || i.status === 'seen') ?? parts(ripple).find(i => i.status !== 'confirmed') ?? parts(ripple)[0])
+    // two shared decisions disagree: the AIs that proposed them sit at the table until a person settles it
+    const seat = table?.cards.findIndex(c => c.agent === a.name) ?? -1
+    if (seat >= 0 && (here.pose === 'work' || here.pose === 'free') && (!part || part.status === 'confirmed')) {
+      const [x, y] = [table!.cards[seat], table!.cards[1 - seat]]
+      return [{ ...base, busy: false, ...here, pose: 'debate', place: 'table', slot: `table-${seat}`, word: `Says ${x.subject}: ${x.value || x.text}. ${y.agent ?? y.owner} says ${y.value || y.text}`, since: Math.max(x.shared_at ?? 0, y.shared_at ?? 0) || null, because: `cards:${x.id} ${y.id}` }]
+    }
     if (!ripple || !part) return [{ ...base, ...here }]
     const change = { ripple: ripple.id, order: part.place, status: part.status }, stone = ripple.card?.id
     if (part.status !== 'told') return [{ ...base, ...here, change, stone }]
@@ -132,12 +150,12 @@ export function story(state: State, ripples: Ripple[], now: number, chosen: Reco
   })
 
   for (const p of state.people) {
-    const did = newest(events, e => e.by === p.name && !e.by_ai && e.kind in SETTLES && now - e.at < STAYS)
+    const did = newest(events, e => e.by === p.name && !e.by_ai && e.kind in SETTLES && now - e.at < STAYS + LEAVES)
     const stone = did && standing.find(s => s.id === did.card_id)
     if (!did || !stone) continue
-    const at = plaza(stone.at)
-    if (at) beings.push({ id: p.id, kind: 'person', name: p.name, owner: p.name, mine: p.id === state.me.id, model: `mini-characters/character-${chosen[p.id] ?? faces.get(p.id)}`,
-      pose: 'settle', place: 'plaza', slot: at, word: `${SETTLES[did.kind]} ${stone.card.subject}: ${stone.card.value || stone.card.text}`, since: did.at, because: did.id, stone: stone.id })
+    const over = now - did.at >= STAYS, at = over ? gate(0) : plaza(stone.at)
+    if (at) beings.push({ id: p.id, kind: 'person', name: p.name, owner: p.name, mine: p.id === state.me.id, model: `mini-characters/character-${faces.get(p.id)}`,
+      pose: over ? 'leave' : 'settle', place: over ? 'gate' : 'plaza', slot: at, word: `${SETTLES[did.kind]} ${stone.card.subject}: ${stone.card.value || stone.card.text}`, since: did.at, because: did.id, stone: stone.id })
   }
 
   const waves = open.flatMap((r): Wave[] => {
@@ -145,5 +163,5 @@ export function story(state: State, ripples: Ripple[], now: number, chosen: Reco
     for (const i of r.items) if (i.agent_id && i.told_at && i.told_at <= now && ['told', 'seen', 'confirmed'].includes(i.status)) first.set(i.agent_id, Math.min(first.get(i.agent_id) ?? Infinity, i.told_at))
     return r.card && first.size ? [{ ripple: r.id, stone: r.card.id, since: Math.min(...first.values()), to: [...first].map(([id, since]) => ({ id, since })) }] : []
   })
-  return { beings, stones: standing, waves, more, ships: fleet.ships, moreShips: fleet.more }
+  return { beings, stones: standing, waves, more, ships: fleet.ships, moreShips: fleet.more, table }
 }

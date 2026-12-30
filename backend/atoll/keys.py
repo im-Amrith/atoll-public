@@ -306,6 +306,20 @@ def allow_sharing(store: Store, viewer: Viewer, agent_id: str, allowed: bool) ->
                     detail="on" if allowed else "off")
 
 
+def choose_look(store: Store, viewer: Viewer, look: str | None, agent_id: str | None = None) -> None:
+    """The character of one's own AI, or of oneself. Everybody in the team sees it. None: Atoll picks one."""
+    with change(store, viewer.team_id, viewer) as w:
+        if agent_id is None:
+            table, row = db.person, access.person_in(w.c, viewer, viewer.person_id)
+        else:
+            table, row = db.agent, access.agent_in(w.c, viewer, agent_id)
+            if viewer.person_id != row.owner_id:
+                raise Refused(403, "not_yours", "Only the owner of this AI can choose its character.")
+        if row.look != look:
+            w.c.execute(update(table).where(table.c.id == row.id).values(look=look))
+            w.event("look_changed", viewer.actor, agent_id=agent_id, detail=look)
+
+
 # PINs
 
 def _step_aside() -> None:

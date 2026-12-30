@@ -7,7 +7,7 @@ import { time } from './time.ts'
 
 const LOOK = { agreed: ['✓', '#2f9e5e'], waiting: ['?', '#d99a17'], disputed: ['!', '#dd5a3f'], changing: ['↻', '#2486b0'] } as const
 
-const words = (g: CanvasRenderingContext2D, text: string, weight: number, from: number, to: number, room: number) => {
+export const words = (g: CanvasRenderingContext2D, text: string, weight: number, from: number, to: number, room: number) => {
   let size = from
   do g.font = `${weight} ${size}px "Segoe UI", system-ui, sans-serif`; while (g.measureText(text).width > room && (size -= 3) >= to)
   while (g.measureText(text).width > room) text = text.replace(/.…?$/u, '…')

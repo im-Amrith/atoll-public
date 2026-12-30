@@ -17,6 +17,8 @@ export type Agent = {
   state: 'never' | 'active' | 'asleep' | 'ended' | 'stopped'; activity: string | null; last_at: number | null; connected_at: number | null
   task: string | null; task_state: string | null; may_share: boolean | null
   reconnect: boolean
+  /** The character that its owner chose, if any. */
+  look: string | null
 }
 export type Happened = {
   id: string; kind: string; at: number; by: string; by_ai: boolean; card_id: string | null; subject: string | null
@@ -25,7 +27,7 @@ export type Happened = {
 export type State = {
   now: number; team: { id: string; name: string }
   me: { id: string; name: string; owner: boolean; has_pin: boolean; pin_fresh: boolean }
-  people: { id: string; name: string; owner: boolean; left: boolean }[]
+  people: { id: string; name: string; owner: boolean; left: boolean; look: string | null }[]
   agents: Agent[]; cards: Card[]; cards_total: number
   clashes: { card_id: string; other_id: string }[]; events: Happened[]
   helper: { company: string; on: boolean; private: boolean } | null

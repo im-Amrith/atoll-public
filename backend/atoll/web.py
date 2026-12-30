@@ -553,6 +553,30 @@ def allow_sharing(agent_id: str, person: PersonIn, body: Allowed, store: StoreIn
     return {}
 
 
+Pet = Literal["fox", "cat", "panda", "penguin", "bunny", "koala", "beaver", "parrot", "tiger", "deer", "pig", "lion", "monkey", "polar", "raccoon", "mouse"]
+Face = Literal["female-a", "female-b", "female-c", "female-d", "female-e", "female-f", "male-a", "male-b", "male-c", "male-d", "male-e", "male-f"]
+
+
+class PetLook(BaseModel):
+    look: Pet | None
+
+
+class OwnLook(BaseModel):
+    look: Face | None
+
+
+@router.post("/agents/{agent_id}/look")
+def choose_pet(agent_id: str, person: PersonIn, body: PetLook, store: StoreIn) -> dict:
+    keys.choose_look(store, person.viewer, body.look, agent_id)
+    return {}
+
+
+@router.post("/me/look")
+def choose_own(person: PersonIn, body: OwnLook, store: StoreIn) -> dict:
+    keys.choose_look(store, person.viewer, body.look)
+    return {}
+
+
 # People and the team
 
 @router.post("/invites")

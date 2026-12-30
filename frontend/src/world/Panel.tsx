@@ -3,7 +3,8 @@ import type { Card, Happened, Ripple, State } from '../api'
 import { sentence, when } from '../Board'
 import { Words } from '../Cards'
 import type { Ship } from './ships.ts'
-import type { Being, Stone } from './story.ts'
+import { Looks } from '../Looks'
+import type { Being, Stone, Table } from './story.ts'
 
 export type Chosen = { kind: 'being' | 'stone' | 'place' | 'ship'; id: string }
 export type History = (kind: 'card' | 'agent' | 'person', id: string) => Promise<Happened[]>
@@ -29,9 +30,9 @@ function Day({ events, now, onOpen, cards }: { events: Happened[]; now: number; 
 }
 
 /** Everything about one AI, person, decision or building, in ordinary text. It shows only what the server gave this viewer. */
-export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings, name, ship, ships, moreShips, onOpen, onClose, onAct, history }: { name: string; ship?: Ship; ships: Ship[]; moreShips: number;
+export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings, name, table, ship, ships, moreShips, onOpen, onClose, onAct, history }: { name: string; table: Table | null; ship?: Ship; ships: Ship[]; moreShips: number;
   chosen: Chosen; being?: Being; stone?: Stone; state: State; ripples: Ripple[]; on_the_way: boolean; beings: Being[]
-  onOpen: (c: Chosen) => void; onClose: () => void; onAct: (what: string, id: string) => void; history?: History
+  onOpen: (c: Chosen) => void; onClose: () => void; onAct: (what: string, id: string) => void | Promise<unknown>; history?: History
 }) {
   const top = useRef<HTMLHeadingElement>(null)
   useEffect(() => { top.current?.focus({ preventScroll: true }) }, [chosen.id])
@@ -52,7 +53,7 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
   const relies = agent?.relies_on ?? [], must = ripple?.items.filter(i => i.group === 'must').length
   const order = ['disputed', 'proposed', 'agreed'], decisions = state.cards.filter(c => c.type === 'decision' && c.shared && order.includes(c.status)).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
   const plan = card && ripples.find(r => r.state === 'planned' && !r.paused && r.card?.id === card.id)
-  const title = ship?.title ?? being?.name ?? card?.subject ?? name, harbour = chosen.id === 'harbour'
+  const title = ship?.title ?? being?.name ?? card?.subject ?? (chosen.id === 'table' ? 'Round table' : name), harbour = chosen.id === 'harbour', atTable = chosen.id === 'table', me = state.people.find(p => p.id === state.me.id)
   const here = being || card ? [] : beings.filter(b => b.slot.startsWith(chosen.id))
   return (
     <aside className="panel" aria-label={title}>
@@ -68,6 +69,8 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
         {being.kind === 'ai' && <>
           <section><h3>Relies on</h3>{relies.length ? <ul>{relies.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">Nothing that you can see is recorded.</p>}</section>
           <section><h3>Proposed</h3>{proposed.length ? <ul>{proposed.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">No decision yet.</p>}</section></>}
+        {agent?.mine && <Looks kind="ai" now={agent.look} taken={state.agents.map(a => a.look)} onChoose={look => onAct('look', `${agent.id} ${look ?? ''}`)} />}
+        {being.id === state.me.id && <Looks kind="person" now={me?.look ?? null} taken={state.people.map(p => p.look)} onChoose={look => onAct('look', `me ${look ?? ''}`)} />}
         <section><h3>Today</h3><Day events={about} now={now} cards={state.cards} onOpen={onOpen} /></section>
       </>}
       {!being && card && <>
@@ -97,7 +100,14 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
         {moreShips > 0 && <p>{moreShips} more {moreShips === 1 ? 'is' : 'are'} on the Import and Move pages.</p>}
         <p>A ship brings an import. A rowing boat brings a chat to a new AI, and two boats bring two merged chats. Only you see yours. The empty ones are scenery.</p>
         <div className="act"><button onClick={() => onAct('import', '')}>Import decisions</button><button className="second" onClick={() => onAct('move', '')}>Move a chat</button></div></section>}
-      {!ship && !harbour && !being && !card && <section><h3>{chosen.id === 'plaza' ? 'Decisions' : 'Who is here'}</h3>
+      {atTable && (table ? <section>
+        <p className="now disputed"><b>{table.cards[0].subject}</b><small>! These two decisions disagree</small></p>
+        <ul className="all">{table.cards.map(c => <li key={c.id}><button className="link" onClick={() => onOpen({ kind: 'stone', id: c.id })}>{c.value || c.text}</button>, from {c.agent ?? c.owner}{c.in_force ? ', agreed and in force' : ', not agreed yet'}</li>)}</ul>
+        <p>Only a person can settle this. Open one of them to agree to it, change it or object.</p>
+        {table.more > 0 && <p>{table.more} more {table.more === 1 ? 'pair disagrees' : 'pairs disagree'}. They are in the full list.</p>}
+        <div className="act"><button onClick={() => onAct('list', '')}>Open the full list</button></div>
+      </section> : <p className="empty">No shared decisions disagree right now. When two do, both choices stand here, and the AIs that proposed them come to the table.</p>)}
+      {!ship && !harbour && !atTable && !being && !card && <section><h3>{chosen.id === 'plaza' ? 'Decisions' : 'Who is here'}</h3>
         {chosen.id === 'plaza' ? <><p>The signs show the 8 that matter most now: disputed, changing, waiting, then the newest.</p>
           <ul className="all">{decisions.map(c => <CardLine key={c.id} card={c} mark={MARK[c.status]} onOpen={onOpen} />)}</ul>
           {decisions.length === 0 && <p className="empty">No decision is shared yet.</p>}

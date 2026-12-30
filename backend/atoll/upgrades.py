@@ -87,6 +87,9 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "ALTER TABLE clash_guess ADD COLUMN card_b VARCHAR(16)",
       "ALTER TABLE import_job ADD COLUMN summary TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE handoff ADD COLUMN summary TEXT NOT NULL DEFAULT ''"]),
+    (8, "The choice of character", [
+      "ALTER TABLE agent ADD COLUMN look VARCHAR(16)",
+      "ALTER TABLE person ADD COLUMN look VARCHAR(16)"]),
 ]
 
 

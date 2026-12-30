@@ -10,7 +10,8 @@ import { course, type Harbour } from './ships.ts'
 import { Character } from './Character'
 import { Crowd } from './crowd.ts'
 import { Ground } from './Ground'
-import { BOARD, BUILDINGS, EMPTY, floor, height, HOME as START, HUT, SIGN, slot, STONES, type Point } from './map.ts'
+import { BOARD, BUILDINGS, EMPTY, floor, height, HOME as START, HUT, SIGN, slot, STONES, TABLE, type Point } from './map.ts'
+import { Places } from './Places'
 import { Panel, type Chosen, type History } from './Panel'
 import { covered, Plants } from './Plants'
 import { Light, lightWay, long, PACE, StoneMark } from './Stones'
@@ -177,10 +178,10 @@ function Move({ now, crowd, still, reached }: { now: Story; crowd: RefObject<Cro
 }
 const slotFace = (id: string) => slot(id).face
 
-export function Island({ state, ripples, onAct, history, chosenModels, ready, harbour }: { harbour?: Harbour; state: State; ripples: Ripple[]; history?: History; onAct: (what: string, id: string) => void; chosenModels?: Record<string, string>; ready?: () => void }) {
+export function Island({ state, ripples, onAct, history, ready, harbour }: { harbour?: Harbour; state: State; ripples: Ripple[]; history?: History; onAct: (what: string, id: string) => void | Promise<unknown>; ready?: () => void }) {
   const { quiet, hidden } = useQuiet(), box = useRef<HTMLDivElement>(null), layer = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<string | null>(null), [chosen, setChosen] = useState<Chosen | null>(null)
-  const now = useMemo(() => story(state, ripples, state.now, chosenModels, harbour), [state, ripples, chosenModels, harbour])
+  const now = useMemo(() => story(state, ripples, state.now, harbour), [state, ripples, harbour])
   const crowd = useRef(new Crowd())
   // people walk in from the beach in front. Everybody else is already there when the page opens
   const first = useRef(true)
@@ -202,6 +203,7 @@ export function Island({ state, ripples, onAct, history, chosenModels, ready, ha
     if (c.kind === 'stone') { const s = now.stones.find(x => x.id === c.id), p = s && STONES[s.at]; return p ? { x: p.x, z: p.z, y: height(p.x, p.z) + p.low, face: 0, near: 14 } : null }
     if (c.kind === 'ship') { const s = now.ships.find(x => x.id === c.id), p = s && course(s, time.now(), quiet); return p ? { ...p, y: 0.2, face: 0.3, near: s.kind === 'import' ? 19 : 13 } : null }
     if (c.id === 'harbour') return { x: HUT.x, z: HUT.z, y: height(HUT.x, HUT.z) + 0.4, face: 0.5, near: 20 }
+    if (c.id === 'table') return { ...TABLE, y: height(TABLE.x, TABLE.z) + 0.6, face: 0, near: 14 }
     if (c.id === 'plaza') return { ...BOARD, y: height(BOARD.x, BOARD.z) + 0.6, face: 0.3, near: 13 }
     const b = BUILDINGS.find(x => x.id === c.id)
     return b ? { x: b.x, y: height(b.x, b.z) + 0.6, z: b.z, face: b.turn, near: 17 } : null
@@ -216,6 +218,7 @@ export function Island({ state, ripples, onAct, history, chosenModels, ready, ha
     ...now.beings.map((b): Spot => ({ key: 'being' + b.id, chosen: { kind: 'being', id: b.id }, label: `${b.name}, ${b.kind === 'ai' ? `${b.owner}’s AI` : 'teammate'}: ${b.word}`, at: () => latest.current({ kind: 'being', id: b.id }), tall: 1.75, need: b.pose === 'needs' })),
     ...now.stones.map((s): Spot => ({ key: 'stone' + s.id, chosen: { kind: 'stone', id: s.id }, label: `Decision, ${s.look}: ${s.card.subject}, ${s.card.value}`, at: () => latest.current({ kind: 'stone', id: s.id }), tall: SIGN.high, wide: SIGN.wide / SIGN.high, need: false })),
     ...now.ships.map((s): Spot => ({ key: 'ship' + s.id, chosen: { kind: 'ship', id: s.id }, label: `${s.kind === 'import' ? 'Ship' : s.kind === 'merge' ? 'Two rowing boats' : 'Rowing boat'}: ${s.title}. ${s.far}`, at: () => latest.current({ kind: 'ship', id: s.id }), tall: s.kind === 'import' ? 4.6 : 1, wide: s.kind === 'import' ? 0.95 : s.kind === 'merge' ? 4 : 2.2, need: false })),
+    { key: 'placetable', chosen: { kind: 'place', id: 'table' }, label: now.table ? `Round table: they disagree about ${now.table.cards[0].subject}, ${now.table.cards.map(c => c.value || c.text).join(' or ')}` : 'Round table', at: () => ({ ...TABLE, y: height(TABLE.x, TABLE.z) }), tall: now.table ? 3 : 1, wide: 1.1, need: false },
     { key: 'placeharbour', chosen: { kind: 'place', id: 'harbour' }, label: 'Harbour', at: () => ({ x: HUT.x, z: HUT.z, y: height(HUT.x, HUT.z) }), tall: 3, wide: 1, need: false },
     { key: 'emptyship', chosen: { kind: 'place', id: 'harbour' }, label: 'Empty ship', at: () => ({ ...EMPTY.ship, y: 0 }), tall: 4.6, wide: 0.95, need: false },
     { key: 'emptyboat', chosen: { kind: 'place', id: 'harbour' }, label: 'Empty rowing boat', at: () => ({ ...EMPTY.boat, y: 0 }), tall: 0.8, wide: 2.6, need: false },
@@ -242,7 +245,7 @@ export function Island({ state, ripples, onAct, history, chosenModels, ready, ha
         <Ground />
         <Move now={now} crowd={crowd} still={quiet} reached={reached} />
         <Suspense fallback={null}>
-          <Plants /><Buildings owners={owners} /><Port ships={now.ships} still={quiet} lit={hover?.startsWith('ship') ? hover.slice(4) : chosen?.kind === 'ship' ? chosen.id : null} />
+          <Plants /><Buildings owners={owners} /><Places table={now.table} /><Port ships={now.ships} still={quiet} lit={hover?.startsWith('ship') ? hover.slice(4) : chosen?.kind === 'ship' ? chosen.id : null} />
           {now.stones.map(s => <StoneMark key={s.id} stone={s} lit={hover === 'stone' + s.id || chosen?.id === s.id} flash={now.waves.find(w => w.stone === s.id)?.since ?? null} />)}
           <Ready done={ready} />
         </Suspense>
@@ -269,7 +272,7 @@ export function Island({ state, ripples, onAct, history, chosenModels, ready, ha
         {now.more > 0 && <p className="more">{now.more} more {now.more === 1 ? 'AI is' : 'AIs are'} in the list.</p>}
       </div>
     </div>
-      {chosen && <Panel chosen={chosen} being={chosenBeing} ship={chosen.kind === 'ship' ? now.ships.find(s => s.id === chosen.id) : undefined} ships={now.ships} moreShips={now.moreShips} stone={now.stones.find(s => s.id === chosen.id)} state={state} ripples={ripples} beings={now.beings} on_the_way={!!walker?.moving && !walker.halted} name={spots.find(s => s.chosen.id === chosen.id)?.label ?? ''} onOpen={setChosen} onClose={close} onAct={onAct} history={history} />}
+      {chosen && <Panel chosen={chosen} being={chosenBeing} ship={chosen.kind === 'ship' ? now.ships.find(s => s.id === chosen.id) : undefined} table={now.table} ships={now.ships} moreShips={now.moreShips} stone={now.stones.find(s => s.id === chosen.id)} state={state} ripples={ripples} beings={now.beings} on_the_way={!!walker?.moving && !walker.halted} name={spots.find(s => s.chosen.id === chosen.id)?.label ?? ''} onOpen={setChosen} onClose={close} onAct={onAct} history={history} />}
     </div>
   )
 }
