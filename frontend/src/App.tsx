@@ -113,7 +113,8 @@ function Pages() {
       ? <><Problem>{problem}</Problem><button onClick={() => void reload()}>Try again</button></>
       : <p role="status">Opening…</p>}</main>
   }
-  if (view === 'out' || !state) return <Door onKey={enter} onSignedIn={reload} />
+  // an invite link wins over a demo that is still open
+  if (view === 'out' || !state || state.demo && inviteInAddress()) return <Door onKey={enter} onSignedIn={reload} />
   if (!state.me.has_pin) return <ChoosePin onDone={reload} />
   return <Board key={state.team.id} state={state} reload={reload} offline={problem} />
 }

@@ -86,7 +86,7 @@ def fetch(repository: str, number: int, token: str | None) -> dict:
 
 def lines(pull: dict) -> list[tuple[str, int, str]]:
     """(file, line, words) with secrets removed. The title and the description come first, as line 0 of no file."""
-    out = [("", 0, x) for x in (pull["title"], pull["body"][:1500]) if x.strip()]
+    out = [("", 0, x) for x in (pull["title"], redact(pull["body"][:20_000])[:1500]) if x.strip()]
     for path, new in pull["files"]:
         room = MOST_LINES + 1 - len(out)  # one more than is read, to know that there was more
         if room <= 0:
@@ -116,7 +116,7 @@ def compare(new: list[tuple[str, int, str]], may: list, ask) -> tuple[list[tuple
             whole = False
             continue
         helped = hosted.COMPANY
-        found += [(*part[x["line"]][:2], short[x["card"]]) for x in said if isinstance(x, dict) and x.get("does") == "against" and x.get("line") in part and x.get("card") in short]
+        found += [(*part[x["line"]][:2], short[x["card"]]) for x in said if isinstance(x, dict) and x.get("does") == "against" and str(x.get("line")) in part and str(x.get("card")) in short]
     return list(dict.fromkeys(found)), helped, whole
 
 

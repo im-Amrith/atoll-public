@@ -34,8 +34,12 @@ These are ordinary tests in `backend/tests`. Each runs on SQLite and on Postgres
 | Damaged zips, zips that grow without end, odd files, null bytes, half characters, deep JSON | `test_attack.py`, `test_attack_2.py` |
 | Changing the event log directly in the database | `test_log.py`, `test_attack.py` |
 | A server or database that stops in the middle of a change | `test_postgres.py`, `test_attack_1b.py`, `test_attack_2.py` |
+| Orders hidden in a pull request, with a pretend model that obeys them | `test_attack_7.py` |
+| Leaving, deleting or "start over" in the middle of anything in the demo | `test_attack_7.py`, `test_attack_7b.py` |
 
-**Not tested:** an attack by a security professional, orders hidden in a pull request, a real model that is talked into a wrong suggestion (code checks what it returns, but it can still suggest a wrong card), and a server owner with bad intentions, who can read the database.
+**Not tested:** an attack by a security professional, a real model that is talked into a wrong suggestion (code checks what it returns, but it can still suggest a wrong card), and a server owner with bad intentions, who can read the database.
+
+**Found by the last tester on 31 December, and fixed:** deleting a dropped decision while its change was still going on made the log check say "changed outside Atoll", although nothing was. One failed step stopped the simulated team. A visitor who left while the model was working could cost the real teams' budget one call. A log that was marked wrongly before the fix is read correctly now.
 
 ## All results
 

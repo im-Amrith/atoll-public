@@ -84,7 +84,7 @@ export default function World({ state, onAct, onReplace, onPlan, onConnect, onLi
       {wait.startsWith('✕') && <p className="problem">{wait}</p>}
       {problem && <p className="problem">✕ Changes on their way could not be loaded. {problem}</p>}
       {plan && <p>{plan.card ? <><b>{plan.card.subject}</b> changed.</> : 'A decision changed.'} Nobody was told yet. <button onClick={onPlan}>See who must catch up</button></p>}
-      {!film && !state.agents.some(a => a.state !== 'never' && a.state !== 'stopped') && <p>No AI is here yet. <button onClick={onConnect}>Connect an AI</button></p>}
+      {!film && !state.agents.some(a => a.state !== 'never' && a.state !== 'stopped') && !state.demo && <p>No AI is here yet. <button onClick={onConnect}>Connect an AI</button></p>}
       <button className="second open-replay" disabled={wait === 'Loading…'} onClick={() => void open(false)}>↺ Replay the day</button>
     </div>}
   </Safe>

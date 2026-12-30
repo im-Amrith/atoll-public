@@ -9,7 +9,7 @@ type Way = 'paste' | 'file' | 'github'
 const WAYS: [Way, string][] = [['paste', 'Paste a chat'], ['file', 'Upload a file'], ['github', 'Read from GitHub']]
 const busy = (j: Job) => j.state === 'cleaning' || j.state === 'reading'
 
-export function Imports({ act, tick, now, reload, onMove, first }: { first: string; act: Act; tick: number; now: number; reload: () => Promise<void>; onMove: (m: ToMove) => void }) {
+export function Imports({ act, tick, now, reload, onMove, first, demo }: { demo: boolean; first: string; act: Act; tick: number; now: number; reload: () => Promise<void>; onMove: (m: ToMove) => void }) {
   const [move, setMove] = useState<ToMove | null>(null)
   const [open, setOpen] = useState(first)
   const [mine, setMine] = useState(0)
@@ -24,7 +24,7 @@ export function Imports({ act, tick, now, reload, onMove, first }: { first: stri
         <button onClick={() => onMove(move)}>Move this chat</button> <button className="link" onClick={() => setMove(null)}>Not now</button></div>}
       <p>Atoll reads a chat or notes and proposes cards, each with an exact quote. You choose what to keep. Nothing counts as agreed until a person agrees it, and only you see an import.</p>
       <p>Atoll’s reader uses simple rules and misses many decisions. <b>An AI you connected reads better.</b> Paste the chat there and say: <q>Record every decision in this chat in Atoll with share_card. Keep each one private, and use the exact words as proof.</q></p>
-      <Start token={!!found?.github_token} onStarted={id => { setMine(mine + 1); setOpen(id) }} />
+      <Start demo={demo} token={!!found?.github_token} onStarted={id => { setMine(mine + 1); setOpen(id) }} />
       <Problem>{problem}</Problem>
       {found && found.imports.length > 0 && <><h3>Your imports</h3><ul className="plain">{found.imports.map(j => (
         <li key={j.id} className="row"><span><b>{j.name}</b> <small>{when(j.created_at, now)}</small></span>
@@ -34,7 +34,7 @@ export function Imports({ act, tick, now, reload, onMove, first }: { first: stri
   )
 }
 
-function Start({ token, onStarted }: { token: boolean; onStarted: (id: string) => void }) {
+function Start({ token, onStarted, demo }: { demo: boolean; token: boolean; onStarted: (id: string) => void }) {
   const [way, setWay] = useState<Way>('paste')
   const [text, setText] = useState('')
   const [name, setName] = useState('')
@@ -52,7 +52,7 @@ function Start({ token, onStarted }: { token: boolean; onStarted: (id: string) =
     else onStarted(made.id)
   }
   return <div className="start">
-    <div className="actions" role="group" aria-label="Where are the decisions?">{WAYS.map(([w, label]) => (
+    <div className="actions" role="group" aria-label="Where are the decisions?">{WAYS.filter(([w]) => !demo || w !== 'github').map(([w, label]) => (
       <button key={w} className={way === w ? '' : 'second'} aria-pressed={way === w} onClick={() => { setWay(w); setSame('') }}>{label}</button>))}</div>
     <Form button={way === 'github' ? 'Read this repository' : way === 'file' ? 'Read this file' : 'Read this chat'} onSend={() => send()}>
       <NoPasswords />

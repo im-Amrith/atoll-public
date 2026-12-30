@@ -132,6 +132,9 @@ class Change:
         for name, table, hashed in (("card_id", db.card, _card_hash), ("work_id", db.work, _work_hash)):
             if about.get(name) and kind != "card_deleted":
                 item = self.c.execute(select(table).where(table.c.id == about[name])).one()
+                if name == "card_id" and item.status == "deleted":  # its words and salt are gone, but a change about it can still go on
+                    item_hash = None
+                    continue
                 links, objections = _attached(self.c, item=item.id)
                 item_hash = hashed(item, links.get(item.id, []), objections.get(item.id, []))
         self.count += 1
@@ -200,8 +203,9 @@ def intact(store: Store, team_id: str) -> bool:
         for table, hashed in ((db.card, _card_hash), (db.work, _work_hash)):
             for row in c.execute(select(table).where(table.c.team_id == team_id)):
                 expected = items.pop(row.id, (0, "never recorded"))[1]
-                actual = None if table is db.card and row.status == "deleted" else \
-                    hashed(row, links.get(row.id, []), objections.get(row.id, []))
+                actual = hashed(row, links.get(row.id, []), objections.get(row.id, []))
+                if table is db.card and row.status == "deleted" and expected is None:
+                    continue  # before 31 December 2026, an event after the deletion kept the hash of the blanked card
                 if actual != expected:
                     return False
     return not items

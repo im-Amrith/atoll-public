@@ -120,12 +120,15 @@ def take(store: Store, viewer: Viewer, code: str, known: str | None = None) -> d
     """An AI of the same person starts in the new chat. The first AI that comes keeps it.
     known: its ID instead of a code, for the made-up AIs of the demo."""
     h = db.handoff.c
+    free = or_(h.agent_id.is_(None), h.agent_id == viewer.agent_id)
+    if known:  # a chat whose AI was disconnected goes to the next one
+        free = or_(free, h.agent_id.in_(select(db.agent.c.id).where(db.agent.c.team_id == viewer.team_id, db.agent.c.stopped_at.is_not(None))))
     with change(store, viewer.team_id, viewer) as w:
         c = w.c
         row = c.execute(select(db.handoff).where(h.id == known if known else h.code_hash == digest(code.strip()), h.team_id == viewer.team_id, h.owner_id == viewer.person_id,
-                                                 h.created_at > store.clock() - DAY, or_(h.agent_id.is_(None), h.agent_id == viewer.agent_id),
+                                                 h.created_at > store.clock() - DAY, free,
                                                  h.state.in_(("open", "running")))).first()
-        if row is None or not c.execute(update(db.handoff).where(h.id == row.id, or_(h.agent_id.is_(None), h.agent_id == viewer.agent_id))
+        if row is None or not c.execute(update(db.handoff).where(h.id == row.id, free)
                                         .values(agent_id=viewer.agent_id, state="running")).rowcount:
             raise Refused(404, "bad_code", "This code does not work. It may be used, older than a day, or from somebody else. "
                                            "Your person can make a new starter pack in Atoll.")

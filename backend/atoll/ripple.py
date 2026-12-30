@@ -790,6 +790,9 @@ def follow(store, ripple_id: str) -> None:
     try:
         from langgraph.types import Command
         with _one, _saver(store) as saver:
+            with store.engine.connect() as c:
+                if c.scalar(select(db.ripple.c.id).where(db.ripple.c.id == ripple_id)) is None:
+                    return  # its team was deleted. removed() waits for this lock, so nothing is left behind
             graph = _graph(store, saver)
             settings = {"configurable": {"thread_id": "ripple-" + ripple_id}, "recursion_limit": 20}
             if graph.get_state(settings).created_at is None:
@@ -815,6 +818,6 @@ def resume(store) -> None:
 def removed(store, ripple_ids: list[str]) -> None:
     """The team is gone, so its checkpoints go, too."""
     if ripple_ids:
-        with _saver(store) as saver:
+        with _one, _saver(store) as saver:
             for ripple_id in ripple_ids:
                 saver.delete_thread("ripple-" + ripple_id)

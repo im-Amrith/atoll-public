@@ -646,7 +646,8 @@ def _drop_flows(store: Store, active: set[str]) -> None:
     with store.engine.connect() as c:
         if not inspect(c).has_table("checkpoints"):
             return
-        there = set(c.scalars(sql("SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id NOT LIKE 'ripple-%'")))
+        there = set(c.scalars(sql("SELECT DISTINCT thread_id FROM checkpoints")))
+        there -= {"ripple-" + x for x in c.scalars(select(db.ripple.c.id))}  # only those of teams that are gone
         there -= active | set(c.scalars(select(db.import_job.c.id).where(db.import_job.c.state == "review")))
     if there:
         with _saver(store) as saver:

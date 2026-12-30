@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { DemoBar, hadDemo } from './Demo'
 import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State, type ToMove } from './api'
-import { useFresh, useSlowly } from './Ask'
+import { useFresh, message, useSlowly } from './Ask'
 import { Looks } from './Looks'
 import { drafts, Talk, type Post } from './Talk'
 import { Changed, Limits, Paused } from './Limits'
@@ -221,7 +221,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
         <div><h1>Atoll</h1><p>{state.team.name}</p></div>
         <div className="me">
           <span>{state.me.name}</span>
-          <button className="second" onClick={async () => { await post('/api/signout').then(() => hadDemo(false), () => {}); void reload() }}>{state.demo ? 'Leave the demo' : 'Sign out'}</button>
+          <button className="second" onClick={async () => { await post('/api/signout').then(() => hadDemo(false), e => setNote(message(e))); void reload() }}>{state.demo ? 'Leave the demo' : 'Sign out'}</button>
         </div>
       </header>
       {state.demo && <DemoBar state={state} view={view} act={act} reload={reload} go={go} say={setNote} onAgree={card => setOpen({ kind: 'act', action: 'agree', card })} onReplay={() => { go('island'); setReplay(n => n + 1) }} />}
@@ -245,11 +245,13 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World replay={replay} state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
         onReplace={card => setOpen({ kind: 'write', replaces: card })} onPlan={() => { setFromIsland(true); setView('ripple') }} onConnect={() => setOpen({ kind: 'connect' })} onList={() => go('board')}
         onImport={id => { setShip(id); setView('import') }} onMove={id => { setShip(id); setView('move') }} post={letters} onTalk={id => { setShip(id); setView('talk') }} /></Suspense></main>}
-      {view === 'pull' && <main><Pull act={act} tick={state.now} now={state.now} say={setNote} helper={!!state.helper?.on} /></main>}
+      {view === 'pull' && state.demo && <main><section aria-labelledby="h-nopull"><h2 id="h-nopull">Check a pull request</h2>
+        <p>In a real team, Atoll reads a pull request on GitHub and names the lines that go against a decision. <b>This is switched off in the demo</b>, because it would reach real projects.</p></section></main>}
+      {view === 'pull' && !state.demo && <main><Pull act={act} tick={state.now} now={state.now} say={setNote} helper={!!state.helper?.on} /></main>}
       {view === 'talk' && <main><Talk post={letters} problem={lost} act={act} now={state.now} reload={reload} say={setNote} first={ship} /></main>}
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
       {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} onTold={fromIsland ? () => { setView('island'); setFromIsland(false) } : undefined} /></main>}
-      {view === 'import' && <main><Imports first={ship} act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
+      {view === 'import' && <main><Imports demo={!!state.demo} first={ship} act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
       {view === 'move' && <main><Move demo={!!state.demo} first={ship} act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
       <main hidden={view !== 'board'}>
         <Ask list={list} tick={asked.current} offer={!!state.demo} />
@@ -284,7 +286,8 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       <aside hidden={view === 'island'}>
         <section aria-labelledby="h-ai">
           <div className="row"><h2 id="h-ai">AIs</h2>
-            <button className="second" onClick={() => setOpen({ kind: 'connect' })}>Connect an AI</button></div>
+            {!state.demo && <button className="second" onClick={() => setOpen({ kind: 'connect' })}>Connect an AI</button>}</div>
+          {state.demo && <p className="empty">Your real AIs can connect to a real team, not to the demo.</p>}
           {state.agents.length === 0 && <p className="empty">No AI is connected.</p>}
           <ul className="plain">{state.agents.map(a => (
             <li key={a.id} className={`agent ${a.state}`}>
@@ -308,14 +311,14 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
         </section>
         <section aria-labelledby="h-people">
           <div className="row"><h2 id="h-people">People</h2>
-            {state.me.owner && <button className="second" onClick={() => setOpen({ kind: 'invite' })}>Invite a person</button>}</div>
+            {state.me.owner && !state.demo && <button className="second" onClick={() => setOpen({ kind: 'invite' })}>Invite a person</button>}</div>
           <ul className="plain">{state.people.map(p => (
             <li key={p.id}><span>{p.name}{p.id === state.me.id && ' (you)'}{p.owner && ', team owner'}{p.left && ', left the team'}</span>
               <div className="actions">
                 <button className="link" aria-label={`What only ${p.name} can explain`} onClick={() => setOpen({ kind: 'knows', id: p.id, name: p.name })}>{p.id === state.me.id ? 'What only you know' : 'What only they know'}</button>
                 {p.id === state.me.id && <Looks kind="person" now={p.look} taken={state.people.map(x => x.look)} onChoose={async look => { await act('/api/me/look', { look }); void reload() }} />}
                 {state.me.owner && !p.owner && !p.left && <>
-                <button className="link" aria-label={`${p.name} lost their key`} onClick={() => setOpen({ kind: 'again', id: p.id, name: p.name })}>Lost their key</button>
+                {!state.demo && <button className="link" aria-label={`${p.name} lost their key`} onClick={() => setOpen({ kind: 'again', id: p.id, name: p.name })}>Lost their key</button>}
                 <button className="link" aria-label={`Remove ${p.name}`} onClick={() => setOpen({ kind: 'remove', id: p.id, name: p.name })}>Remove</button></>}
               </div>
             </li>))}</ul>

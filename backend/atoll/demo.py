@@ -15,7 +15,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from sqlalchemy import func, insert, select
+from sqlalchemy import delete, func, insert, select
 
 from . import access, db, handoff, helper, keys, pack, record, ripple
 from .access import Refused, Viewer
@@ -101,12 +101,22 @@ def start(store, address: str, request: str, token: str = "", fresh: bool = Fals
         raise Refused(409, "signed_in", "You are signed in to a team in this browser. Sign out there first, or open the demo in a private window.")
     if have and not fresh:
         return token
+    gone = Refused(409, "demo_again", "This copy has ended, or another tab replaced it.")
+    if fresh and token and not have:  # the page then loads again, and shows the new copy or offers one
+        raise gone
     key = record.keyed(store.secret, request)
     with _making:
         with db.writing(store.engine) as c:
             made = c.execute(select(db.team).join(db.request_key, k.team_id == t.id).where(k.actor_id == "new demo", k.key == key, t.demo_until > now)).first()
             if made:  # its answer was lost on the way
+                s = db.session.c
+                old = c.scalars(select(s.token_hash).where(s.team_id == made.id).order_by(s.expires_at.desc(), s.token_hash).offset(4)).all()
+                c.execute(delete(db.session).where(s.token_hash.in_(old)))
                 return keys._start_session(c, made.id, made.owner_id, now, made.demo_until - now)
+        if have:
+            with store.engine.connect() as c:
+                if access.session(c, token, now) is None:
+                    raise gone
         sweep(store)
         with store.engine.connect() as c:
             there, first = c.execute(select(func.count(), func.min(t.demo_until)).where(t.demo_until > now, t.id != (have.team_id if have else ""))).one()
@@ -236,6 +246,7 @@ class Stage:
         self.until: dict[str, int] = {}
         self.due: list[tuple[float, str]] = []
         self.waiting: set[str] = set()
+        self.failed: dict[str, int] = {}  # how often in a row
         self.bell, self.closed, self.thread = threading.Condition(), False, None
         store.live.also = self.wake
 
@@ -244,7 +255,7 @@ class Stage:
             self.until[team_id] = until
         self.wake(team_id)
 
-    def wake(self, team_id: str) -> None:
+    def wake(self, team_id: str, later: float = 0) -> None:
         """Something changed there. Look again in a moment."""
         if team_id not in self.until:  # a real team
             return
@@ -252,7 +263,7 @@ class Stage:
             if self.closed or team_id not in self.until or team_id in self.waiting:
                 return
             self.waiting.add(team_id)
-            heapq.heappush(self.due, (time.monotonic() + self.pace, team_id))
+            heapq.heappush(self.due, (time.monotonic() + self.pace + later, team_id))
             if self.thread is None:
                 self.thread = threading.Thread(target=self._run, name="demo", daemon=True)
                 self.thread.start()
@@ -279,12 +290,19 @@ class Stage:
             try:
                 if team_id == "":
                     sweep(self.store)
-                elif team_id in self.until and tick(self.store, team_id):
-                    self.wake(team_id)
+                elif team_id in self.until:
+                    more = tick(self.store, team_id)
+                    self.failed.pop(team_id, None)
+                    if more:
+                        self.wake(team_id)
             except Refused:
                 pass  # the visitor changed something at the same moment. That change wakes this again
             except Exception as error:
                 log.warning("A step of the demo failed: %s", type(error).__name__)
+                if team_id:  # a database that blinked is soon back. After about 2 minutes only a change wakes it
+                    self.failed[team_id] = times = self.failed.get(team_id, 0) + 1
+                    if times <= 6:
+                        self.wake(team_id, 2.0 ** times)
 
     def close(self) -> None:
         with self.bell:

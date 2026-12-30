@@ -57,7 +57,8 @@ class Helper:
         day = datetime.fromtimestamp(self.store.clock() / 1000, UTC).strftime("%Y-%m-%d")
         mine, all_, whose, dollars, calls = keyed(self.store.secret, "helper", viewer.person_id, day)[:16], f"all {day}", "", self.day, self.calls
         with self.store.engine.connect() as c:
-            demo = is_demo(c, viewer.team_id)
+            team = c.execute(select(db.team.c.demo_until).where(db.team.c.id == viewer.team_id)).first()
+        demo = team is not None and team.demo_until is not None
         if demo:
             mine, all_, whose, dollars, calls = _demo_row(self.store, viewer.team_id), f"demo {day}", "demo", self.demo_day, self.demo_calls
         u, engine = db.helper_use.c, self.store.engine
@@ -67,6 +68,9 @@ class Helper:
             from sqlalchemy.dialects.sqlite import insert as add
         try:
             with db.writing(engine) as c:
+                # held until this is saved, so that a team cannot be deleted in between and leave a row
+                if c.execute(select(db.team.c.id).where(db.team.c.id == viewer.team_id).with_for_update(read=True)).first() is None:
+                    raise _Full
                 for team_id, row_id in ((whose, all_), (viewer.team_id, mine)):
                     c.execute(add(db.helper_use).values(team_id=team_id, id=row_id, calls=0, cost=0).on_conflict_do_nothing())
                 room = c.execute(update(db.helper_use).where(u.id == all_, u.cost + limit <= int(dollars * BILLION))
@@ -200,6 +204,8 @@ def judge_later(store, viewer: Viewer, most: int = 8) -> None:
         if not on(store, c, viewer):
             return
         known, most = clash.guesses(c, viewer.team_id), _few(c, viewer, most)
+        if is_demo(c, viewer.team_id):
+            most = max(0, most - len(known))  # once for a copy, however often somebody looks
         pairs = [(a, b) for a, b in clash.unsure(c, viewer) if clash.pair_id(a, b) not in known and len(may_send(c, viewer, [a, b])) == 2][:most]
     helper = of(store)
     with helper.lock:

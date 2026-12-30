@@ -42,7 +42,8 @@ class Person:
         self.demo = session.demo_until is not None  # a visitor in their own copy of the made-up team
         if self.demo:
             demo.remember(store, session.team_id, session.demo_until)
-        if self.demo and request.method not in ("GET", "HEAD"):
+        # leaving and switching the model off always work
+        if self.demo and request.method not in ("GET", "HEAD") and not request.url.path.startswith(("/api/signout", "/api/helper")):
             demo.may_change(store, session.team_id, session.events)
         self.until = session.expires_at
         self.has_pin = session.pin_hash is not None
