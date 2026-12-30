@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, clash, db, helper, imports, joins, keys, record, ripple, views
+from . import access, ask, clash, db, handoff, helper, imports, joins, keys, record, ripple, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -564,6 +564,41 @@ def invite_again(person_id: str, person: PinnedIn, store: StoreIn, key: Key) -> 
 @router.post("/people/{person_id}/remove")
 def remove_person(person_id: str, person: PinnedIn, store: StoreIn) -> dict:
     keys.remove_person(store, person.viewer, person_id)
+    return {}
+
+
+# Moving a chat
+
+class Move(BaseModel):
+    goal: Text
+    next_step: Text
+    cards: Annotated[list[Id], Field(max_length=200)]
+
+
+class Answers(BaseModel):
+    round: Annotated[int, Field(ge=1, le=100)]
+    answers: Annotated[dict[Id, Annotated[str, Field(max_length=2000)]], Field(max_length=20)]
+
+
+@router.get("/handoffs")
+def handoffs(person: PersonIn, store: StoreIn) -> dict:
+    return {"handoffs": handoff.listed(store, person.viewer)}
+
+
+@router.post("/handoffs")
+def make_handoff(person: PersonIn, body: Move, store: StoreIn, key: Key) -> dict:
+    return handoff.make(store, person.viewer, body.goal, body.next_step, body.cards, key)
+
+
+@router.post("/handoffs/{handoff_id}/answer")
+def answer_handoff(handoff_id: str, person: PersonIn, body: Answers, store: StoreIn) -> dict:
+    """The person pasted what the new chat answered."""
+    return handoff.answer(store, person.viewer, handoff_id, body.round, body.answers)
+
+
+@router.post("/handoffs/{handoff_id}/end")
+def end_handoff(handoff_id: str, person: PersonIn, store: StoreIn) -> dict:
+    handoff.end(store, person.viewer, handoff_id)
     return {}
 
 

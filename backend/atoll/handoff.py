@@ -1,0 +1,161 @@
+"""Moving a chat to a new one: the starter pack, the quiz and its rounds.
+
+It belongs to one person and their own AIs. Answers are marked and thrown away: only right or wrong is kept. The goal and
+the next step are the only words saved here, and they go when it ends or after 7 days. Nothing here agrees a decision.
+"""
+
+import json
+
+from sqlalchemy import delete, func, insert, or_, select, update
+
+from . import access, db, helper, hosted, pack
+from .access import Refused, Viewer, digest
+from .record import Store, change, new_id, once, show, tidy
+
+DAY = 86_400_000
+ROUNDS = 3
+
+
+def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list[str], key: str) -> dict:
+    """The code is shown once. Only its hash is saved."""
+    from .keys import _new
+    goal, next_step, code = tidy("goal", goal, 300), tidy("next step", next_step, 300), _new("m")
+    if not goal or not next_step:
+        raise Refused(422, "empty", "Write the goal and the next step first.")
+    ids = list(dict.fromkeys(card_ids))
+    if not ids:
+        raise Refused(422, "empty", "Choose at least one card.")
+    with change(store, viewer.team_id, viewer) as w:
+        for card_id in ids:
+            access.find_card(w.c, viewer, card_id)
+        made = new_id()
+        once(w, viewer.person_id, key, "handoff", made)
+        w.c.execute(insert(db.handoff).values(team_id=viewer.team_id, id=made, owner_id=viewer.person_id, code_hash=digest(code), goal=goal,
+                                              next_step=next_step, cards=json.dumps(ids), state="open", round=1, questions=0, created_at=w.now))
+        w.event("handoff_made", viewer.actor, only_for=viewer.person_id)
+    return {"id": made, "code": code}
+
+
+def _mine(c, viewer: Viewer, handoff_id: str):
+    h = db.handoff.c
+    row = None if "\0" in handoff_id else c.execute(select(db.handoff).where(
+        h.id == handoff_id, h.team_id == viewer.team_id, h.owner_id == viewer.person_id,
+        h.agent_id == viewer.agent_id if viewer.agent_id else h.id == handoff_id)).first()
+    if row is None:
+        raise access.missing()
+    return row
+
+
+def _pack(c, viewer: Viewer, row) -> pack.Pack:
+    """From the cards as they are now, so that a change in the middle is not missed."""
+    k, ids = db.card.c, json.loads(row.cards)
+    rows = {r.id: r for r in c.execute(access.cards(viewer, k.id.in_(ids), k.status != "deleted"))}
+    instead = {}
+    for card in show(c, viewer, list(rows.values())):
+        force = next((x["other"]["id"] for x in card["clashes"] if x["other"]["in_force"]), None)
+        if force and not card["in_force"]:
+            instead[card["id"]] = force
+    force = {r.id: r for r in c.execute(access.cards(viewer, k.id.in_(instead.values())))} if instead else {}
+    return pack.build(row.goal, row.next_step, [rows[i] for i in ids if i in rows], {a: force[b] for a, b in instead.items() if b in force})
+
+
+def _right(c, handoff_id: str) -> dict[str, int]:
+    """Which questions were answered, and in which round."""
+    a = db.handoff_answer.c
+    return dict(c.execute(select(a.item, a.round).where(a.handoff_id == handoff_id)).all())
+
+
+def _status(c, viewer: Viewer, row, wrong: tuple = ()) -> dict:
+    made = _pack(c, viewer, row)
+    asked, right = pack.questions(made), _right(c, row.id)
+    score, done = sum(q.card_id in right for q in asked), row.state in ("done", "ended")
+    left = [q for q in asked if q.card_id not in right]
+    return {"handoff": row.id, "round": row.round, "score": f"{score} of {len(asked)}", "done": done, "passed": score >= pack.PASS * len(asked),
+            "note": pack.NOTE, "read_again": [f"{q.words} {q.answer}" for q in left if q.card_id in wrong],
+            "questions": [] if done else [{"id": q.card_id, "question": q.words} for q in left]}
+
+
+def take(store: Store, viewer: Viewer, code: str) -> dict:
+    """An AI of the same person starts in the new chat. The first AI that comes keeps it."""
+    h = db.handoff.c
+    with db.writing(store.engine) as c:
+        if not access.still_allowed(c, viewer):
+            raise access.missing()
+        row = c.execute(select(db.handoff).where(h.code_hash == digest(code.strip()), h.team_id == viewer.team_id, h.owner_id == viewer.person_id,
+                                                 h.created_at > store.clock() - DAY, or_(h.agent_id.is_(None), h.agent_id == viewer.agent_id),
+                                                 h.state.in_(("open", "running")))).first()
+        if row is None or not c.execute(update(db.handoff).where(h.id == row.id, or_(h.agent_id.is_(None), h.agent_id == viewer.agent_id))
+                                        .values(agent_id=viewer.agent_id, state="running")).rowcount:
+            raise Refused(404, "bad_code", "This code does not work. It may be used, older than a day, or from somebody else. "
+                                           "Your person can make a new starter pack in Atoll.")
+        return {"pack": pack.words(_pack(c, viewer, row)), **_status(c, viewer, row),
+                "next": "Read the pack. Then call answer_quiz with this handoff, this round and your answers by question ID, from what you now know."}
+
+
+def answer(store: Store, viewer: Viewer, handoff_id: str, number: int, answers: dict[str, str]) -> dict:
+    with db.reading(store.engine) as c:
+        row = _mine(c, viewer, handoff_id)
+        if number < row.round:  # the same answers again
+            return _status(c, viewer, row, tuple(q.card_id for q in pack.questions(_pack(c, viewer, row))))
+        if number > row.round or row.state in ("done", "ended"):
+            raise Refused(409, "over", "This round is not open. Nothing was changed.")
+        have = _right(c, row.id)
+        asked = [q for q in pack.questions(_pack(c, viewer, row)) if q.card_id not in have]
+    said = {q.card_id: answers.get(q.card_id, "")[:1000] for q in asked}
+    marks = {q.card_id: pack.mark(q.answer, said[q.card_id]) for q in asked}
+    unclear = [q for q in asked if marks[q.card_id] == "unclear"]
+    if unclear and helper.own_text(store, viewer):
+        try:
+            for i in hosted.same_answers(helper.of(store).asker(viewer), [(q.words, q.answer, said[q.card_id]) for q in unclear]):
+                marks[unclear[i].card_id] = "right"
+        except hosted.Failed:
+            pass  # unclear counts as wrong
+    h = db.handoff.c
+    with change(store, viewer.team_id, viewer) as w:
+        row = _mine(w.c, viewer, handoff_id)
+        if row.round == number and row.state in ("open", "running"):
+            right = [i for i, x in marks.items() if x == "right"]
+            if right:
+                w.c.execute(insert(db.handoff_answer), [dict(team_id=viewer.team_id, id=new_id(), handoff_id=row.id, item=i, round=number) for i in right])
+            total = len(asked) + len(have)
+            over = len(right) == len(asked) or number == ROUNDS
+            w.c.execute(update(db.handoff).where(h.id == row.id).values(round=number + 1, questions=total, state="done" if over else "running"))
+            if over:
+                w.event("handoff_done", viewer.actor, only_for=viewer.person_id, detail=f"{len(have) + len(right)} of {total}")
+            row = _mine(w.c, viewer, handoff_id)
+        return _status(w.c, viewer, row, tuple(i for i, x in marks.items() if x != "right"))
+
+
+def listed(store: Store, viewer: Viewer) -> list[dict]:
+    sweep(store)
+    h, out = db.handoff.c, []
+    with db.reading(store.engine) as c:
+        names = dict(c.execute(select(db.agent.c.id, db.agent.c.name).where(db.agent.c.team_id == viewer.team_id)).all())
+        for row in c.execute(select(db.handoff).where(h.team_id == viewer.team_id, h.owner_id == viewer.person_id, h.state != "ended")
+                             .order_by(h.created_at.desc()).limit(10)).all():
+            made, right = _pack(c, viewer, row), _right(c, row.id)
+            asked = pack.questions(made)
+            out.append({"id": row.id, "goal": row.goal, "state": row.state, "round": row.round, "agent": names.get(row.agent_id), "made_at": row.created_at,
+                        "pack": pack.words(made), "private": any(x.shared_at is None for x in made.cards), "questions": len(asked),
+                        "scores": [sum(n <= r for n in right.values()) for r in range(1, row.round)],
+                        "missing": [{"id": q.card_id, "question": q.words} for q in asked if q.card_id not in right]})
+    return out
+
+
+def end(store: Store, viewer: Viewer, handoff_id: str) -> None:
+    """Its words go now."""
+    with change(store, viewer.team_id, viewer) as w:
+        row = _mine(w.c, viewer, handoff_id)
+        if row.state != "ended":
+            w.c.execute(update(db.handoff).where(db.handoff.c.id == row.id).values(state="ended", goal="", next_step="", cards="[]"))
+            w.event("handoff_ended", viewer.actor, only_for=viewer.person_id)
+
+
+def sweep(store: Store) -> None:
+    h, a, old = db.handoff.c, db.handoff_answer.c, store.clock() - 7 * DAY
+    with store.engine.connect() as c:
+        if not c.scalar(select(func.count()).select_from(db.handoff).where(h.created_at < old)):
+            return
+    with db.writing(store.engine) as c:
+        c.execute(delete(db.handoff_answer).where(a.handoff_id.in_(select(h.id).where(h.created_at < old))))
+        c.execute(delete(db.handoff).where(h.created_at < old))

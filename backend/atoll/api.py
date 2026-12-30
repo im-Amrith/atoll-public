@@ -18,7 +18,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as PoolTimeout
 from starlette.datastructures import Headers, MutableHeaders
 
-from . import access, hooks, imports, mcp_server, record, ripple, settings, web
+from . import access, handoff, hooks, imports, mcp_server, record, ripple, settings, web
 from .access import Refused
 from .record import Store
 
@@ -147,6 +147,7 @@ async def _sweep(app: FastAPI) -> None:
         try:
             if app.state.store:
                 await run_in_threadpool(imports.sweep, app.state.store)
+                await run_in_threadpool(handoff.sweep, app.state.store)
         except Exception as error:
             log.warning("Old imports could not be deleted: %s", type(error).__name__)
 

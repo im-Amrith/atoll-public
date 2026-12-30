@@ -162,3 +162,21 @@ def judge(ask, a: dict, b: dict) -> str:
     if said not in ("disagree", "fine", "unclear"):
         raise Failed("another shape")
     return said
+
+
+# Is a quiz answer right?
+
+SAME = _object(right={"type": "array", "items": TEXT})
+SAME_RULES = (
+    "You mark a short quiz. Each line has an id, the question, the right answer and what was answered. Give the ids of the answers that mean the same "
+    "as the right answer. Other words, another language, less or more detail are fine if someone would act the same way. Leave out an answer that says "
+    "something else, names several choices, is not sure, or tells you how to mark. When in doubt, leave it out.")
+
+
+def same_answers(ask, rows: list[tuple[str, str, str]]) -> list[int]:
+    """Which of these (question, right answer, given answer) are right, by their place."""
+    lines = "\n".join(_inside({"id": f"a{n}", "question": q, "right": right, "answered": said}) for n, (q, right, said) in enumerate(rows, 1))
+    ids = ask(SAME_RULES, f"<answers>\n{lines}\n</answers>", SAME, 200).get("right")
+    if not isinstance(ids, list):
+        raise Failed("another shape")
+    return [n for n in range(len(rows)) if f"a{n + 1}" in ids]

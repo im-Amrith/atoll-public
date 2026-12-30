@@ -1,4 +1,4 @@
-"""The five tools an AI gets. None of them can agree, replace or drop a decision."""
+"""The seven tools an AI gets. None of them can agree, replace or drop a decision."""
 
 import json
 from typing import Literal
@@ -9,7 +9,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, db, record, ripple, views
+from . import access, db, handoff, record, ripple, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -132,11 +132,27 @@ def build(get_store) -> MCPServer:
         return await run(ctx, lambda store, viewer, agent: {
             "message": "Confirmed. Your team can see that you caught up.", **ripple.confirm(store, viewer, change, result)})
 
+    @mcp.tool(structured_output=False)
+    async def start_handoff(ctx: Context, code: str) -> str:
+        """Continue an earlier chat here. code: the one your person got from Atoll with the starter pack.
+        You get the pack and a short quiz about it. Then call answer_quiz."""
+        return await run(ctx, lambda store, viewer, agent: handoff.take(store, viewer, code), read=True)
+
+    @mcp.tool(structured_output=False)
+    async def answer_quiz(ctx: Context, handoff: str, round: int, answers: dict[str, str]) -> str:
+        """Answer the quiz about a moved chat. handoff and round: as you got them. answers: question ID and a short answer.
+        You get what you missed, to read again, and those questions once more. If you do not know, leave it out. Do not guess."""
+        return await run(ctx, lambda store, viewer, agent: _answer(store, viewer, handoff, round, answers))
+
     return mcp
 
 
 _MAYBE = " Atoll guesses that this may rely on the cards in may_rely_on. If it does, call this tool again with the same words and their IDs " \
          "in relies_on. If not, put them in unrelated."
+
+
+def _answer(store, viewer, handoff_id: str, number: int, answers: dict[str, str]) -> dict:
+    return handoff.answer(store, viewer, handoff_id, number, answers)
 
 
 def _old_ones(store, viewer, card_ids) -> str:

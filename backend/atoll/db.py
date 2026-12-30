@@ -137,6 +137,15 @@ import_find = _table("import_find", _id(), Column("job_id", String(16), nullable
                      Column("state", String(10), nullable=False),
                      Column("card_id", String(16)))
 
+# Moving a chat. Only its owner can see it. The goal and the next step are the only words, and they go after 7 days.
+handoff = _table("handoff", _id(), Column("owner_id", String(16), nullable=False), Column("agent_id", String(16)),
+                 Column("code_hash", String(64), unique=True, nullable=False), Column("goal", Text, nullable=False), Column("next_step", Text, nullable=False),
+                 Column("cards", Text, nullable=False),  # their IDs
+                 Column("state", String(10), nullable=False), Column("round", Integer, nullable=False), Column("questions", Integer, nullable=False),
+                 _time("created_at", nullable=False))
+handoff_answer = _table("handoff_answer", _id(), Column("handoff_id", String(16), nullable=False, index=True),
+                        Column("item", String(16), nullable=False), Column("round", Integer, nullable=False))  # a question that was answered right
+
 event = _table(
     "event", Column("seq", Integer, nullable=False), _id(), Column("kind", String(24), nullable=False),
     Column("actor_kind", String(8), nullable=False), Column("actor_id", String(16), nullable=False),

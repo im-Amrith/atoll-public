@@ -73,6 +73,15 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "CREATE TABLE clash_guess (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, versions VARCHAR(40) NOT NULL, "
       "said VARCHAR(8) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (id))",
       "CREATE INDEX ix_clash_guess_team_id ON clash_guess (team_id)"]),
+    (6, "Moving a chat", [
+      "CREATE TABLE handoff (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, owner_id VARCHAR(16) NOT NULL, agent_id VARCHAR(16), "
+      "code_hash VARCHAR(64) NOT NULL, goal TEXT NOT NULL, next_step TEXT NOT NULL, cards TEXT NOT NULL, state VARCHAR(10) NOT NULL, "
+      "round INTEGER NOT NULL, questions INTEGER NOT NULL, created_at BIGINT NOT NULL, PRIMARY KEY (id), UNIQUE (code_hash))",
+      "CREATE INDEX ix_handoff_team_id ON handoff (team_id)",
+      "CREATE TABLE handoff_answer (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, handoff_id VARCHAR(16) NOT NULL, "
+      "item VARCHAR(16) NOT NULL, round INTEGER NOT NULL, PRIMARY KEY (id))",
+      "CREATE INDEX ix_handoff_answer_handoff_id ON handoff_answer (handoff_id)",
+      "CREATE INDEX ix_handoff_answer_team_id ON handoff_answer (team_id)"]),
 ]
 
 
