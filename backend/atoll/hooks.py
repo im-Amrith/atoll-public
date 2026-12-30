@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 
-from . import access, db, record
+from . import access, db, record, ripple
 from .access import Refused
 from .mcp_server import bearer
 
@@ -21,6 +21,8 @@ REMINDER = ("This project uses Atoll, the team's shared record of decisions. The
             "team decided), find_decision (look one up), share_card (record a decision, fact, task, question or limit "
             "from this chat) and update_status (what you are working on, visible to the team). Decisions made in this "
             "chat reach teammates only through share_card.")
+
+CHANGED = " A team decision that this work relies on has changed. Call the Atoll tool get_brief before you go on."
 
 
 @router.get("/connect.ps1", response_class=PlainTextResponse)
@@ -69,11 +71,13 @@ async def hook(request: Request) -> dict:
     except Refused:
         return {}  # far too many at once: keep quiet and keep nothing
 
-    def save() -> None:
+    def save() -> bool:
         record.connected(store, agent)
         record.activity(store, agent, kind)
+        return name in ("SessionStart", "UserPromptSubmit") and ripple.unseen(store, agent)
 
-    await run_in_threadpool(save)
-    if name == "SessionStart":
-        return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": REMINDER}}
+    waiting = await run_in_threadpool(save)
+    say = (REMINDER if name == "SessionStart" else "") + (CHANGED if waiting else "")
+    if say:
+        return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": say.strip()}}
     return {}

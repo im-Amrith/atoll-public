@@ -44,6 +44,25 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "NOT NULL, card_id VARCHAR(16))",
       "CREATE INDEX ix_import_find_team_id ON import_find (team_id)",
       "CREATE INDEX ix_import_find_job_id ON import_find (job_id)"]),
+    (4, "Ripples, and answers about disagreements", [
+      "CREATE TABLE ripple (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, card_id VARCHAR(16) NOT NULL,"
+      " kind VARCHAR(10) NOT NULL, person_id VARCHAR(16) NOT NULL, state VARCHAR(10) NOT NULL, opened_at BIGINT "
+      "NOT NULL, told_at BIGINT, paused_at BIGINT, done_at BIGINT, untouched INTEGER, PRIMARY KEY (id))",
+      "CREATE INDEX ix_ripple_card_id ON ripple (card_id)",
+      "CREATE INDEX ix_ripple_team_id ON ripple (team_id)",
+      "CREATE TABLE ripple_part (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, ripple_id VARCHAR(16) "
+      "NOT NULL, item_kind VARCHAR(4) NOT NULL, item_id VARCHAR(16) NOT NULL, agent_id VARCHAR(16), person_id "
+      "VARCHAR(16) NOT NULL, only_for VARCHAR(16), grp VARCHAR(6) NOT NULL, why VARCHAR(10) NOT NULL, via "
+      "VARCHAR(16), place INTEGER NOT NULL, after TEXT NOT NULL, circle BOOLEAN DEFAULT false NOT NULL, note "
+      "VARCHAR(6) NOT NULL, note_at BIGINT, told_at BIGINT, seen_at BIGINT, confirmed_at BIGINT, ended "
+      "VARCHAR(8) NOT NULL, PRIMARY KEY (id))",
+      "CREATE INDEX ix_ripple_part_ripple_id ON ripple_part (ripple_id)",
+      "CREATE INDEX ix_ripple_part_team_id ON ripple_part (team_id)",
+      "CREATE TABLE clash_answer (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, card_a VARCHAR(16) NOT "
+      "NULL, card_b VARCHAR(16) NOT NULL, disagree BOOLEAN NOT NULL, person_id VARCHAR(16) NOT NULL, at BIGINT "
+      "NOT NULL, PRIMARY KEY (id))",
+      "CREATE INDEX ix_clash_answer_card_a ON clash_answer (card_a)",
+      "CREATE INDEX ix_clash_answer_team_id ON clash_answer (team_id)"]),
 ]
 
 

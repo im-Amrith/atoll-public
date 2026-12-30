@@ -122,6 +122,7 @@ class Change:
         self.c, self.team, self.now, self.secret = c, team, now, secret
         self.count, self.last_hash = team.events, team.last_hash or ""
         self.audience: set[str | None] = set()
+        self.follow: list[str] = []  # ripples that can move on once this is saved
 
     def event(self, kind: str, actor: tuple[str, str], only_for: str | None = None, **about) -> None:
         item_hash = None
@@ -166,6 +167,8 @@ def change(store: Store, team_id: str, viewer: Viewer | None = None) -> Iterator
         w.save()
     if w.audience:
         store.live.tell(team_id, w.audience)
+    for ripple_id in dict.fromkeys(w.follow):
+        ripple.follow(store, ripple_id)
 
 
 def intact(store: Store, team_id: str) -> bool:
@@ -378,10 +381,13 @@ def _targets(w: Change, viewer: Viewer, relies_on: list[str] | None) -> list:
 def _add_links(w: Change, viewer: Viewer, from_kind: str, item_id: str, owner_id: str, shared: bool, targets) -> int:
     """Adds the links that are new, with one event each. Only people who can see both ends see the event."""
     l, added = db.link.c, 0
-    have = set(w.c.scalars(select(l.to_card).where(l.from_id == item_id, l.kind == "relies_on")))
+    have = {x.to_card: x for x in w.c.execute(select(db.link).where(l.from_id == item_id, l.kind.in_(("relies_on", "unrelated"))))}
     for target in targets:
-        if target.id not in have and target.id != item_id:
-            _link(w, from_kind, item_id, target.id, "relies_on")
+        if target.id != item_id and not ((old := have.get(target.id)) and old.confirmed and old.kind == "relies_on"):
+            if old:  # it was only suggested, or someone had said no
+                w.c.execute(update(db.link).where(l.id == old.id).values(confirmed=True, kind="relies_on"))
+            else:
+                _link(w, from_kind, item_id, target.id, "relies_on")
             w.event("link_added", viewer.actor, None if shared and target.shared_at else owner_id,
                     **{f"{from_kind}_id": item_id, "other_id": target.id})
             added += 1
@@ -566,6 +572,8 @@ def agree(store, viewer, card_id, version, key, replacing: list[dict]) -> dict:
                 w.card(before.id, status="replaced", in_force=False)
                 _close_objections(w, before.id)
                 w.event("card_replaced", viewer.actor, card_id=before.id, other_id=card_id)
+            if old:
+                ripple.opened(w, viewer, card_id, "replaced")
         return show_one(w.c, viewer, card_id)
 
 
@@ -583,6 +591,8 @@ def object_to(store, viewer, card_id, version, key, reason: str) -> dict:
                                                     person_id=viewer.person_id, created_at=w.now))
             w.card(card_id, status="disputed")
             w.event("card_objected", viewer.actor, card_id=card_id)
+            if row.in_force:
+                ripple.paused(w, viewer, card_id)
         return show_one(w.c, viewer, card_id)
 
 
@@ -596,9 +606,12 @@ def settle(store, viewer, card_id, version, key, keep: bool) -> dict:
             if keep:
                 w.card(card_id, status="agreed" if row.in_force else "proposed")
                 w.event("card_kept", viewer.actor, card_id=card_id)
+                ripple.resumed(w, viewer, card_id)
             else:
                 w.card(card_id, status="dropped", in_force=False)
                 w.event("card_dropped", viewer.actor, card_id=card_id)
+                if row.in_force and not ripple.turned_back(w, viewer, card_id):
+                    ripple.opened(w, viewer, card_id, "dropped")
         return show_one(w.c, viewer, card_id)
 
 
@@ -614,6 +627,8 @@ def drop(store, viewer, card_id, version, key) -> dict:
             _close_objections(w, card_id)
             w.card(card_id, status="dropped", in_force=False)
             w.event("card_dropped", viewer.actor, _about(row), card_id=card_id)
+            if row.in_force:
+                ripple.opened(w, viewer, card_id, "dropped")
         return show_one(w.c, viewer, card_id)
 
 
@@ -754,3 +769,6 @@ def set_task(store: Store, viewer: Viewer, task: str, state: str, relies_on: lis
                 _link(w, "work", work_id, target.id, "relies_on")
             w.event("task_changed", viewer.actor, work_id=work_id, agent_id=viewer.agent_id, detail=state)
         return {"task": text, "state": state}
+
+
+from . import ripple  # noqa: E402  (it needs the functions above)

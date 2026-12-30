@@ -17,7 +17,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as PoolTimeout
 from starlette.datastructures import Headers, MutableHeaders
 
-from . import access, hooks, imports, mcp_server, record, settings, web
+from . import access, hooks, imports, mcp_server, record, ripple, settings, web
 from .access import Refused
 from .record import Store
 
@@ -125,6 +125,7 @@ async def _open_store(app: FastAPI) -> None:
         try:
             app.state.store = await run_in_threadpool(settings.open_store)
             await run_in_threadpool(imports.resume, app.state.store)
+            await run_in_threadpool(ripple.resume, app.state.store)
             return
         except NOT_ANSWERING:
             log.warning("The database is not answering, or its address or password is wrong. Trying again in %s s.", wait)
@@ -165,6 +166,7 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
                 app.state.store = await run_in_threadpool(settings.open_store)
         if app.state.store:
             await run_in_threadpool(imports.resume, app.state.store)
+            await run_in_threadpool(ripple.resume, app.state.store)
         sweeping = asyncio.create_task(_sweep(app))
         async with mcp.session_manager.run():
             yield

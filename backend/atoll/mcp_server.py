@@ -1,4 +1,4 @@
-"""The four tools an AI gets. None of them can agree, replace or drop a decision."""
+"""The five tools an AI gets. None of them can agree, replace or drop a decision."""
 
 import json
 from typing import Literal
@@ -9,7 +9,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, record, views
+from . import access, db, record, ripple, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -17,6 +17,7 @@ INSTRUCTIONS = """Atoll keeps what this team decided, for every person and AI in
 - Call get_brief when you start, and work from the decisions in force.
 - When your chat settles a decision, or a fact, limit, task or open question that teammates need, record it with \
 share_card. Do it as it happens: nothing is shared by itself.
+- If get_brief lists "changes_for_you", do those first. Call confirm_change only when that work is really in line with the change.
 - Ask find_decision before you assume what the team chose. If nothing is recorded, say so.
 - Call update_status when you start or finish a task. The whole team can see that text.
 - You can propose a decision. Only a person can agree, replace or drop one, in Atoll.
@@ -44,6 +45,8 @@ def build(get_store) -> MCPServer:
             if read:
                 record.activity(store, agent, "reading")
             answer = work(store, Viewer(agent.team_id, agent.owner_id, agent.id), agent)
+            if "changes_for_you" not in answer and ripple.unseen(store, agent):
+                answer["first"] = "A decision that your work relies on changed. Call get_brief now."
             return json.dumps(answer, ensure_ascii=False)
 
         try:
@@ -100,6 +103,7 @@ def build(get_store) -> MCPServer:
                            "unless a person changes it, and tell your person now."
             elif clashes:
                 message += " Warning: another card says something else on this subject. Tell your person now."
+            message += _old_ones(store, viewer, relies_on)
             return {"message": message, "clashes": clashes,
                     "card": {k: card[k] for k in ("id", "type", "subject", "value", "status", "in_force", "shared")}}
         return await run(ctx, work)
@@ -111,9 +115,21 @@ def build(get_store) -> MCPServer:
         anything private. It is cut to 200 characters. Use "blocked" when you need a person.
         relies_on: IDs of the cards this work depends on."""
         return await run(ctx, lambda store, viewer, agent: {
-            "message": "Saved. The team can see this.", **record.set_task(store, viewer, task, state, relies_on)})
+            "message": "Saved. The team can see this." + _old_ones(store, viewer, relies_on), **record.set_task(store, viewer, task, state, relies_on)})
+
+    @mcp.tool(structured_output=False)
+    async def confirm_change(ctx: Context, change: str, result: Literal["changed", "unchanged"] = "changed") -> str:
+        """Say that your work is in line with a changed decision. result: "unchanged" if you checked and nothing had to change. change: the ID from "changes_for_you" in get_brief.
+        Call it only after you did the work, or checked that nothing needs to change. Not for notes that say wait or on hold."""
+        return await run(ctx, lambda store, viewer, agent: {
+            "message": "Confirmed. Your team can see that you caught up.", **ripple.confirm(store, viewer, change, result)})
 
     return mcp
+
+
+def _old_ones(store, viewer, card_ids) -> str:
+    with db.reading(store.engine) as c:
+        return "".join(" Warning: " + x for x in ripple.outdated(c, viewer, card_ids))
 
 
 def as_app(mcp: MCPServer):

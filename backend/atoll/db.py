@@ -83,6 +83,26 @@ subject_match = _table("subject_match", _id(), Column("card_a", String(16), null
                        Column("person_id", String(16), nullable=False), _time("at", nullable=False),
                        _time("undone_at"))
 
+# A changed decision and what happens because of it. ripple.py has the states and the notes.
+ripple = _table("ripple", _id(), Column("card_id", String(16), nullable=False, index=True), Column("kind", String(10), nullable=False),
+                Column("person_id", String(16), nullable=False), Column("state", String(10), nullable=False),
+                _time("opened_at", nullable=False), _time("told_at"), _time("paused_at"), _time("done_at"), Column("untouched", Integer))
+
+ripple_part = _table("ripple_part", _id(), Column("ripple_id", String(16), nullable=False, index=True),
+                     Column("item_kind", String(4), nullable=False), Column("item_id", String(16), nullable=False),
+                     Column("agent_id", String(16)), Column("person_id", String(16), nullable=False),
+                     Column("only_for", String(16)),  # the owner of the private card that this part comes from
+                     Column("grp", String(6), nullable=False), Column("why", String(10), nullable=False), Column("via", String(16)),
+                     Column("place", Integer, nullable=False), Column("after", Text, nullable=False),  # item IDs
+                     Column("circle", Boolean, nullable=False, default=False, server_default=false()),
+                     Column("note", String(6), nullable=False), _time("note_at"), _time("told_at"), _time("seen_at"),
+                     _time("confirmed_at"), Column("ended", String(8), nullable=False))
+
+# A person said that two cards do disagree, or do not. The newest answer counts.
+clash_answer = _table("clash_answer", _id(), Column("card_a", String(16), nullable=False, index=True),
+                      Column("card_b", String(16), nullable=False), Column("disagree", Boolean, nullable=False),
+                      Column("person_id", String(16), nullable=False), _time("at", nullable=False))
+
 # Imports. Only their owner can see them. Secrets are removed before anything is saved here.
 import_job = _table("import_job", _id(), Column("owner_id", String(16), nullable=False),
                     Column("kind", String(10), nullable=False), Column("name", Text, nullable=False),

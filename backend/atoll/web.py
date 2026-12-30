@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, db, imports, joins, keys, record, views
+from . import access, ask, db, imports, joins, keys, record, ripple, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -301,6 +301,52 @@ def delete(card_id: str, person: PersonIn, body: Seen, store: StoreIn, key: Key)
 def agree(card_id: str, person: PinnedIn, body: Agree, store: StoreIn, key: Key) -> dict:
     replacing = [r.model_dump() for r in body.replacing]
     return {"card": record.agree(store, person.viewer, card_id, body.version, key, replacing)}
+
+
+@router.get("/cards/{card_id}/touches")
+def touches(card_id: str, person: PersonIn, store: StoreIn) -> dict:
+    """What agreeing this proposal, or dropping this decision, would affect."""
+    with db.reading(store.engine) as c:
+        return ripple.preview(c, person.viewer, card_id)
+
+
+class Tell(BaseModel):
+    seen: Id
+    include: Annotated[list[Id], Field(max_length=500)] = []
+
+
+class Caught(BaseModel):
+    result: Literal["changed", "unchanged"] = "changed"
+
+
+@router.get("/ripples")
+def ripples(person: PersonIn, store: StoreIn) -> dict:
+    with db.reading(store.engine) as c:
+        return {"ripples": ripple.listed(c, person.viewer)}
+
+
+@router.post("/ripples/{ripple_id}/tell")
+def tell(ripple_id: str, person: PinnedIn, body: Tell, store: StoreIn, key: Key) -> dict:
+    ripple.tell(store, person.viewer, ripple_id, body.seen, body.include, key)
+    return {}
+
+
+@router.post("/ripples/seen")
+def ripples_seen(person: PersonIn, store: StoreIn) -> dict:
+    """The person opened the page that shows their own parts."""
+    ripple.notes_for(store, person.viewer)
+    return {}
+
+
+@router.post("/changes/{part_id}/confirm")
+def confirm_part(part_id: str, person: PersonIn, body: Caught, store: StoreIn) -> dict:
+    return ripple.confirm(store, person.viewer, part_id, body.result)
+
+
+@router.post("/changes/{part_id}/skip")
+def skip_part(part_id: str, person: PersonIn, store: StoreIn) -> dict:
+    ripple.go_on_without(store, person.viewer, part_id)
+    return {}
 
 
 @router.post("/cards/{card_id}/settle")

@@ -16,7 +16,7 @@ from contextlib import contextmanager, suppress
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import access, db, imports, record, when
+from . import access, db, imports, record, ripple, when
 from .access import Refused, Viewer, digest
 from .record import Store, change, new_id, tidy
 
@@ -231,10 +231,12 @@ def delete_team(store: Store, viewer: Viewer, name: str) -> None:
         if name.strip() != w.team.name:
             raise Refused(422, "wrong_name", "Type the team's name exactly to delete it.")
         gone = list(w.c.scalars(select(db.import_job.c.id).where(db.import_job.c.team_id == w.team.id)))
+        ripples = list(w.c.scalars(select(db.ripple.c.id).where(db.ripple.c.team_id == w.team.id)))
         for table in reversed(db.metadata.sorted_tables):
             w.c.execute(delete(table).where((table.c.id if table is db.team else table.c.team_id) == w.team.id))
     store.live.tell(viewer.team_id, [None])
     imports.removed(store, gone)
+    ripple.removed(store, ripples)
 
 
 def new_owner_key(store: Store, team_id: str) -> str:
