@@ -207,3 +207,13 @@ def test_a_short_request_key_never_shows_a_key_again(team):
     body = {"team": "Palm", "name": "Zoya"}
     Person(team, "Zoya").ok("/api/teams", body, key="1")
     assert Person(team, "Eve").post("/api/teams", body, key="1").status_code == 409
+
+
+def test_the_health_check_says_which_version_runs_only_on_render(engine, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from atoll.api import create_app
+    http = TestClient(create_app(engine=engine, secret="test"))
+    assert http.get("/api/health").json() == {"status": "ok"}
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abcdef1234567890")
+    assert http.get("/api/health").json() | {"started": "", "peak_memory_mb": ""} == {"status": "ok", "version": "abcdef1", "started": "", "peak_memory_mb": ""}

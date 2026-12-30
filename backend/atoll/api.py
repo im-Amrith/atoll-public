@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import os
+import time
 import traceback
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -30,6 +31,7 @@ SAFE_HEADERS = {
     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}
 
 
+STARTED = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 BODY_LIMIT = 1_000_000
 IMPORT_BODY_LIMIT = 11_000_000  # 5 MB of text, which can double inside JSON. imports.py checks the real size
 HOOK_BODY_LIMIT = 20_000_000  # hooks send whole tool outputs, which are read past and thrown away
@@ -149,6 +151,19 @@ async def _sweep(app: FastAPI) -> None:
             log.warning("Old imports could not be deleted: %s", type(error).__name__)
 
 
+def _running() -> dict[str, str]:
+    """On Render: which version answers, since when, and the most memory it used. Nothing about any team."""
+    version = os.environ.get("RENDER_GIT_COMMIT", "")[:7]
+    if not version:
+        return {}
+    try:
+        used = Path("/proc/self/status").read_text()
+        peak = int(used.split("VmHWM:")[1].split()[0]) // 1024
+    except (OSError, IndexError, ValueError):
+        peak = 0
+    return {"version": version, "started": STARTED, "peak_memory_mb": str(peak)}
+
+
 def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = "", clock=None, hosted: bool = False,
                setup_code: str = "") -> FastAPI:
     mcp = mcp_server.build(lambda: app.state.store)
@@ -210,7 +225,7 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
         if app.state.store is None:
             response.status_code = 503
             return {"status": "starting"}
-        return {"status": "ok"}
+        return {"status": "ok"} | _running()
 
     app.include_router(web.router)
     app.include_router(hooks.router)
