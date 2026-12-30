@@ -1,0 +1,80 @@
+{"a": "Add a colour-blind mode", "b": "Add a left-handed mode", "same": false}
+{"a": "Make the sign-in mail look right in Outlook", "b": "Fix the broken layout of the login link e-mail in Outlook", "same": true}
+{"a": "Answer the insurer's questions about the Osei referral", "b": "Reply to the insurance company on Mr Osei's referral", "same": true}
+{"a": "Plan holiday cover for Marta", "b": "Plan Marta's leaving present", "same": false}
+{"a": "Plan the delivery route to the cafés", "b": "Plan the menu for the café tasting", "same": false}
+{"a": "Book the PA for the main stage", "b": "Hire the sound system for the big stage", "same": true}
+{"a": "Design the Easter window display", "b": "Design the Easter gift voucher", "same": false}
+{"a": "Write the privacy page", "b": "Answer a customer's request to delete their data", "same": false}
+{"a": "Write tests for the webhook retries", "b": "Add automated tests that cover resending failed webhooks", "same": true}
+{"a": "Set up the ticket shop", "b": "Set up the ticket scanners at the gate", "same": false}
+{"a": "Send keys to reviewers", "b": "Read the reviews from the playtest", "same": false}
+{"a": "Fix the sound that stops after a phone call", "b": "Compose the sound for the storm", "same": false}
+{"a": "Write the store description in English", "b": "Draft the English text for the app store page", "same": true}
+{"a": "Find 40 volunteers for the bar", "b": "Recruit forty helpers to serve drinks", "same": true}
+{"a": "Scan the old paper files from 2017", "b": "Shred the old magazines in the waiting room", "same": false}
+{"a": "Fix the time zone bug in the CSV export", "b": "Add a filter by date to the CSV export", "same": false}
+{"a": "Order rye flour for February", "b": "Count how much rye flour is left in the store", "same": false}
+{"a": "Upgrade Postgres on staging", "b": "Back up Postgres in production", "same": false}
+{"a": "Shrink the texture files", "b": "Compress the textures so they take less space", "same": true}
+{"a": "Compare two booking systems and recommend one", "b": "Evaluate the options for appointment software and pick a winner", "same": true}
+{"a": "Remove the old label printer code", "b": "Add support for a new label printer", "same": false}
+{"a": "Write the volunteer handbook", "b": "Write the thank-you mail to volunteers", "same": false}
+{"a": "Work out what one croissant costs us to make", "b": "Calculate the cost of ingredients and labour per croissant", "same": true}
+{"a": "Check the fire extinguishers", "b": "Check the first-aid boxes", "same": false}
+{"a": "Check the weather plan", "b": "Order rain ponchos with our logo", "same": false}
+{"a": "Write the dialogue for chapter 3", "b": "Proofread the dialogue for chapter 3", "same": false}
+{"a": "Find a sponsor for the children's programme", "b": "Write the children's programme", "same": false}
+{"a": "Photograph the new loaves for the website", "b": "Take pictures of our latest breads to put online", "same": true}
+{"a": "Collect the technical riders from every band", "b": "Ask all acts for their list of stage equipment", "same": true}
+{"a": "Translate the menus into Korean", "b": "Translate the menus into Danish", "same": false}
+{"a": "Delete courier positions automatically when they get old", "b": "Set up a scheduled job that purges stale courier location data", "same": true}
+{"a": "Write the allergy notice for the shop window", "b": "Draft the sign at the front that tells people with allergies what we do", "same": true}
+{"a": "Chase cafés that haven't paid their invoice", "b": "Send payment reminders to wholesale customers who are overdue", "same": true}
+{"a": "Show the parcel's weight on the tracking page", "b": "Show the parcel's weight on the shipping label", "same": false}
+{"a": "Document the endpoint for creating a shipment", "b": "Write the API docs for POST /shipments", "same": true}
+{"a": "Test the game on old Android phones", "b": "Test the game on tablets", "same": false}
+{"a": "Paint the market background", "b": "Paint the market traders", "same": false}
+{"a": "Clean the deck oven", "b": "Get quotes for a second deck oven", "same": false}
+{"a": "Rotate the keys of the storage bucket", "b": "Replace the access credentials for our file storage with new ones", "same": true}
+{"a": "Fix the rattling mixer", "b": "Clean the flour dust behind the mixer", "same": false}
+{"a": "Make the lighthouse level easier", "b": "Lower the difficulty of the level with the lighthouse", "same": true}
+{"a": "Set up alerts for slow API calls", "b": "Set up alerts for full disks", "same": false}
+{"a": "Add an index to the shipments table", "b": "Add a column to the shipments table", "same": false}
+{"a": "Set up video calls for follow-ups", "b": "Write a guide for patients on how to join a video call", "same": false}
+{"a": "Speed up the depot list, it takes four seconds", "b": "Optimise the slow page that shows all depots", "same": true}
+{"a": "Test bake with less salt", "b": "Order sea salt in bulk", "same": false}
+{"a": "Book a stand at the fair in Aarhus", "b": "Print stickers for the Aarhus stand", "same": false}
+{"a": "Animate the keeper walking", "b": "Animate the keeper climbing the ladder", "same": false}
+{"a": "Refactor the inventory code", "b": "Draw icons for the inventory", "same": false}
+{"a": "Draw the site map with stages and exits", "b": "Create the plan of the grounds that shows the stages and the ways out", "same": true}
+{"a": "Record seagull and wave sounds", "b": "Capture audio of gulls and the sea for the game", "same": true}
+{"a": "Set up the January rota for the counter", "b": "Plan who serves in the shop on which day next month (January)", "same": true}
+{"a": "Cut a 30-second trailer", "b": "Edit a half-minute promo video of the game", "same": true}
+{"a": "Review Anjali's pull request on refunds", "b": "Build the refund form", "same": false}
+{"a": "Schedule Saturday's acts", "b": "Schedule Sunday's acts", "same": false}
+{"a": "Update prices on the website", "b": "Update opening hours on the website", "same": false}
+{"a": "Write the knee exercise sheet", "b": "Write the shoulder exercise sheet", "same": false}
+{"a": "Prepare the hygiene inspection in February", "b": "Get everything ready for the health office visit in February", "same": true}
+{"a": "Count how many patients came in autumn", "b": "Ask patients how happy they were in autumn", "same": false}
+{"a": "Book a plumber for the pool", "b": "Book a photographer for the pool reopening", "same": false}
+{"a": "Write to neighbours about the noise", "b": "Send a letter to people living nearby to warn them it will be loud", "same": true}
+{"a": "Make a leaflet with exercises for back pain", "b": "Put together a handout of stretches for patients with a sore back", "same": true}
+{"a": "Apply for the road closure", "b": "Apply for the fire permit", "same": false}
+{"a": "Call patients whose appointment moved", "b": "Call patients who still owe us money", "same": false}
+{"a": "Train Yusuf on the till", "b": "Train Yusuf on shaping baguettes", "same": false}
+{"a": "Update the line-up page", "b": "Make a playlist of the line-up", "same": false}
+{"a": "Plan how visitors get here by bus", "b": "Organise the shuttle from the railway station", "same": true}
+{"a": "Find a new supplier for paper bags", "b": "Look for another company that can sell us bags made of paper", "same": true}
+{"a": "Import Norrpost's hourly status files", "b": "Build the reader that takes in the carrier files Norrpost sends each hour", "same": true}
+{"a": "Translate the consent form into Turkish", "b": "Make a Turkish version of the form patients sign to agree to treatment", "same": true}
+{"a": "Write a thank-you note to the food bank", "b": "Renew the hygiene certificates", "same": false}
+{"a": "Rate limit the public API", "b": "Write a status page for the public API", "same": false}
+{"a": "Rent toilets", "b": "Rent fences", "same": false}
+{"a": "Reorder tape and resistance bands", "b": "Restock elastic bands and kinesio tape", "same": true}
+{"a": "Pay the deposit for the tents", "b": "Collect the deposit cups after the show", "same": false}
+{"a": "Write the recipe card for the seeded loaf", "b": "Write the recipe card for the cinnamon knots", "same": false}
+{"a": "Fix the crash when the boat leaves the harbour", "b": "Stop the game from crashing as the ship sails out of port", "same": true}
+{"a": "Design the festival poster", "b": "Hang up the festival posters in town", "same": false}
+{"a": "Find out why reminder texts arrive twice", "b": "Debug the duplicate SMS reminders", "same": true}
+{"a": "Update the therapist profiles on the website", "b": "Update the price table on the website", "same": false}

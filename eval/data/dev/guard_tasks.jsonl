@@ -1,0 +1,60 @@
+{"a": "Buy tickets for the cave", "b": "Write a worksheet about the cave", "same": false}
+{"a": "Translate the stops into Japanese", "b": "Record the stops in Japanese", "same": false}
+{"a": "Draw up the room list for the hostel", "b": "Decide which pupils share a room", "same": true}
+{"a": "Proofread the wine catalogue", "b": "Translate the wine catalogue", "same": false}
+{"a": "Add wind speed to the map", "b": "Add wind speed to the weekly mail", "same": false}
+{"a": "Translate the safety manual into Polish", "b": "Translate the safety manual into Dutch", "same": false}
+{"a": "Translate the annual report into Spanish", "b": "Produce the Spanish version of the yearly report", "same": true}
+{"a": "Plan the opening party", "b": "Send the press invitation for the opening party", "same": false}
+{"a": "Repair the headphone socket in gallery 2", "b": "Buy cleaning wipes for headphones", "same": false}
+{"a": "Test the guide with blind visitors", "b": "Try out the audio tour with people who can't see", "same": true}
+{"a": "Prepare the parents' evening", "b": "Get the information night for mums and dads ready", "same": true}
+{"a": "Plan the team lunch", "b": "Plan the workload for February", "same": false}
+{"a": "Record the Irish version of the guide", "b": "Get the guide's Irish texts read and taped", "same": true}
+{"a": "Find a home for the old piano", "b": "Clear out the attic", "same": false}
+{"a": "Write the text for the lace room", "b": "Write the text for the ship room", "same": false}
+{"a": "Draft the contract with the builder", "b": "Check the builder's last invoice", "same": false}
+{"a": "Check the light in gallery 4", "b": "Check the reception in gallery 4", "same": false}
+{"a": "Find a substitute for Hanneke's lessons", "b": "Find a second person for first aid", "same": false}
+{"a": "Order batteries", "b": "Recycle the old batteries", "same": false}
+{"a": "Convert the PDF into an editable file", "b": "Convert the subtitles to SRT", "same": false}
+{"a": "Apply for the heat pump subsidy", "b": "File the request for state money towards the heat pump", "same": true}
+{"a": "Make a page to download the readings as CSV", "b": "Let visitors export the weather data to a spreadsheet file", "same": true}
+{"a": "Pay the deposit to the hostel", "b": "Ask the hostel for its house rules", "same": false}
+{"a": "Teach the class ten Slovenian phrases", "b": "Order the class photo", "same": false}
+{"a": "Collect the meter readings", "b": "Replace the electricity meters", "same": false}
+{"a": "Paint the stairwell", "b": "Paint the garden fence", "same": false}
+{"a": "Find out why station 7 loses contact when it pours", "b": "Investigate the dropouts of station 7 in heavy rain", "same": true}
+{"a": "Write the driver for the rain gauge", "b": "Clean the leaves out of the rain gauges", "same": false}
+{"a": "Count last year's visitors", "b": "Interview visitors about the guide", "same": false}
+{"a": "Mount station 12 on the library", "b": "Mount station 13 on the fire station", "same": false}
+{"a": "Lower the power use in sleep mode", "b": "Cut how much current the board draws while sleeping", "same": true}
+{"a": "Translate the website into French", "b": "Make the website faster", "same": false}
+{"a": "Plan the walk through the old town", "b": "Plan the evening programme at the hostel", "same": false}
+{"a": "Write building instructions for volunteers", "b": "Create a guide that shows helpers how to assemble a station", "same": true}
+{"a": "Find a freelancer who does Finnish", "b": "Recruit a Finnish translator", "same": true}
+{"a": "Set up the client portal for Halden", "b": "Create Halden's access to the portal", "same": true}
+{"a": "Clean up duplicates in the translation memory", "b": "Remove repeated entries from the TM", "same": true}
+{"a": "Back up the database every night", "b": "Set up a nightly copy of the readings file", "same": true}
+{"a": "Book train seats for the whole class", "b": "Reserve places on the train for all of us", "same": true}
+{"a": "Fix the leak in the cellar", "b": "Repair the spot where water gets into the basement", "same": true}
+{"a": "Make signs with QR codes for each stop", "b": "Produce the little plates visitors scan at every station of the guide", "same": true}
+{"a": "Update the glossary for Halden", "b": "Send Halden their invoice", "same": false}
+{"a": "Update the firmware over the air", "b": "Write tests for the firmware", "same": false}
+{"a": "Shorten the stops that are too long", "b": "Trim every recording that runs over time", "same": true}
+{"a": "Tell residents about the water cut on Monday", "b": "Announce to everyone in the house that there's no water on Monday", "same": true}
+{"a": "Take photos of the coin collection", "b": "Catalogue the coin collection", "same": false}
+{"a": "Write a style guide for German", "b": "Hire a proofreader for German", "same": false}
+{"a": "Get three offers for the new windows", "b": "Ask several firms for prices on replacing the windows", "same": true}
+{"a": "Write a quote for the hospital leaflets", "b": "Work out a price offer for the hospital's brochures", "same": true}
+{"a": "Update the page with opening times", "b": "Update the page with school offers", "same": false}
+{"a": "Write the letter to parents about costs", "b": "Write the letter to parents about the timetable", "same": false}
+{"a": "Fix the font in the Arabic brochure", "b": "Check the numbers in the Arabic brochure", "same": false}
+{"a": "Collect the consent slips", "b": "Collect the health insurance cards", "same": false}
+{"a": "Choose new door handles", "b": "Choose new letterboxes", "same": false}
+{"a": "Write the packing list for the pupils", "b": "Make a list of what the kids should bring along", "same": true}
+{"a": "Find out who needs special food", "b": "Collect the pupils' allergies and diets", "same": true}
+{"a": "Inspect the roof for damage", "b": "Insulate the roof", "same": false}
+{"a": "Take minutes at the members' meeting", "b": "Write the protocol of the general assembly", "same": true}
+{"a": "Calibrate the humidity sensors", "b": "Buy new humidity sensors", "same": false}
+{"a": "Extend the scaffolding permit", "b": "Hang a net on the scaffolding", "same": false}
