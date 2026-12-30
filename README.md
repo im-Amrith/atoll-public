@@ -61,6 +61,7 @@ The team owner makes a new invite for them. That ends the old key, PIN and sign-
 - **Trial run, limits and the pull request check are advice.** Atoll cannot stop an AI that does not ask it. A pause closes Atoll's own tools to that AI, not its other tools. A trial run never says that a step is safe.
 - **The goal check compares words.** Three tasks in a row that share no word or card with the goal pause the AI, so it can be wrong. Its owner lets it go on with one click.
 - **The pull request check** reads public pull requests on GitHub, writes nothing there and keeps no code. It needs the hosted model. Without it you only get the closest decisions to compare yourself.
+- **On the live site, GitHub may refuse the pull request check**, because the free host shares its address with others and GitHub limits requests by address. It did on 30 December. A read-only GitHub token on the server solves that.
 - **Replay** starts when you joined the team, and shows a card from the moment you were allowed to see it. Words of a proposal that were edited later are not kept, so the replay shows the newest words and says so. Deleted cards are not in it. Imports and moves from before 30 December 2026 show less detail.
 
 - Software that controls your browser could still act as you while your PIN is fresh.
@@ -146,6 +147,25 @@ The whole measurement cost about 1.3 cents. A call typically took 0.5 s, the slo
 **Atoll's pack still does not beat a plain summary.** It got 5 more answers right, but 3 more confidently wrong, and it is longer. That is a tie. On practice chats it had won, 361 to 341 of 375. The summary does most of the work, which is why it is the base, and the quiz added one right answer. A quarter of what a long chat held is lost either way, so if the whole chat still fits, paste all of it. What a summary cannot do was not part of this test: warn that the team has since decided something else, and show with a quiz what arrived.
 
 Without the hosted model the quiz is strict. On the newest unseen answers it accepted none of 200 wrong ones, but recognised only 98 of 400 right ones. The rest count as wrong, because code cannot tell.
+
+**Talking and guarding**, measured once on 30 December 2026 on unseen data by a separate agent: 80 steps, 80 pairs of tasks, 16 pull requests and 60 questions to a stand-in. "Word search" means at least two shared words, or a third of the words for tasks.
+
+| | Atoll's rules alone | Word search | **With the hosted model** |
+| --- | --- | --- | --- |
+| Risky steps where the right card is named, of 44 | 1 | 19 | **42** |
+| False alarms on harmless steps, of 36 | 3 | 20 | **5** |
+| Same tasks recognised, of 32 | 0 | 2 | **26** |
+| Different tasks called the same, of 48 | 0 | 18 | **0** |
+| Broken decisions found in pull requests, of 17 | 7 | 8 | **17** |
+| False alarms in those pull requests | 10 | 23 | **3** |
+| Questions a stand-in answered with a right card, of 39 | 7 | 12 | **39** |
+| Answered although nothing was recorded, of 21 | 0 | 7 | **2** |
+
+**Without the hosted model these checks are weak.** The rules miss almost every risky step, so Atoll then also shows the five closest cards, which held the right one in 43 of 44, and says that finding nothing does not mean safe. For pull requests the rules are not used at all.
+
+**What went wrong with the model on:** 2 risky steps and 6 shared tasks were missed. 5 harmless steps and 2 of 5 clean pull requests got an alarm. 2 stand-in answers quoted a card that does not answer. And of 4 firm "stop" answers, which come from the rules, **3 were wrong**. A wrong stop makes an AI ask its person for nothing.
+
+These teams had only a few cards each, and one agent wrote both the data and the right answers, so real teams will be harder. 6 calls failed. It cost about 1 cent.
 
 **Training was skipped.** 2,000 made-up practice rows about unclear pairs were prepared and uploaded to Adaption, but nothing was trained. The untrained model had already found 59 of 60 disagreements when it was asked about every pair, and no free place was found to run a trained one.
 

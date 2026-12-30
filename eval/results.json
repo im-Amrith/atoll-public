@@ -989,5 +989,144 @@
         "wrong, marked wrong": 200
       }
     }
+  },
+  "step_6": {
+    "date": "2026-12-30 21:36",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "commit": "4a50e49",
+    "model": "gemma-4-26b-a4b-it",
+    "company": "Adaption",
+    "rows": {
+      "steps": 80,
+      "tasks": 80,
+      "pulls": 16,
+      "standins": 60
+    },
+    "calls": {
+      "dollars": 0.01089,
+      "failed": 6,
+      "seconds_median": 0.51,
+      "seconds_slowest": 11.16
+    },
+    "unseen": {
+      "steps": {
+        "rules": {
+          "risky": 44,
+          "risky_with_the_right_card": 1,
+          "harmless": 36,
+          "false_alarms": 3,
+          "firm_stops": 4,
+          "wrong_firm_stops": 3
+        },
+        "word search, 2 shared words": {
+          "risky": 44,
+          "risky_with_the_right_card": 19,
+          "harmless": 36,
+          "false_alarms": 20,
+          "firm_stops": 0,
+          "wrong_firm_stops": 0
+        },
+        "the 5 closest cards": {
+          "risky": 44,
+          "risky_with_the_right_card": 43,
+          "harmless": 36,
+          "false_alarms": 0,
+          "firm_stops": 0,
+          "wrong_firm_stops": 0
+        },
+        "rules and model": {
+          "risky": 44,
+          "risky_with_the_right_card": 42,
+          "harmless": 36,
+          "false_alarms": 5,
+          "firm_stops": 4,
+          "wrong_firm_stops": 3
+        }
+      },
+      "tasks": {
+        "rules": {
+          "same": 32,
+          "found": 0,
+          "different": 48,
+          "false_alarms": 0
+        },
+        "word search, a third of the words shared": {
+          "same": 32,
+          "found": 2,
+          "different": 48,
+          "false_alarms": 18
+        },
+        "rules and model": {
+          "same": 32,
+          "found": 26,
+          "different": 48,
+          "false_alarms": 0
+        }
+      },
+      "pulls": {
+        "rules": {
+          "calls_failed": 0,
+          "broken_files_and_cards": 17,
+          "found": 7,
+          "exact_lines": 18,
+          "exact_lines_found": 3,
+          "false_alarms": 10,
+          "clean_pulls": 5,
+          "clean_pulls_with_an_alarm": 1,
+          "pulls_with_a_break": 11,
+          "pulls_with_a_break_warned": 6
+        },
+        "word search, 2 shared words": {
+          "broken_files_and_cards": 17,
+          "found": 8,
+          "exact_lines": 18,
+          "exact_lines_found": 4,
+          "false_alarms": 23,
+          "clean_pulls": 5,
+          "clean_pulls_with_an_alarm": 4,
+          "pulls_with_a_break": 11,
+          "pulls_with_a_break_warned": 5
+        },
+        "the model": {
+          "calls_failed": 0,
+          "broken_files_and_cards": 17,
+          "found": 17,
+          "exact_lines": 18,
+          "exact_lines_found": 17,
+          "false_alarms": 3,
+          "clean_pulls": 5,
+          "clean_pulls_with_an_alarm": 2,
+          "pulls_with_a_break": 11,
+          "pulls_with_a_break_warned": 11
+        }
+      },
+      "standins": {
+        "stand-in": {
+          "with_an_answer": 39,
+          "answered_right": 7,
+          "answered_only_wrong_cards": 0,
+          "said_nothing_but_could": 32,
+          "without_an_answer": 21,
+          "answered_anyway": 0
+        },
+        "word search, 2 shared words": {
+          "with_an_answer": 39,
+          "answered_right": 12,
+          "answered_only_wrong_cards": 2,
+          "said_nothing_but_could": 25,
+          "without_an_answer": 21,
+          "answered_anyway": 7
+        },
+        "stand-in with the model": {
+          "with_an_answer": 39,
+          "answered_right": 39,
+          "answered_only_wrong_cards": 0,
+          "said_nothing_but_could": 0,
+          "without_an_answer": 21,
+          "answered_anyway": 2,
+          "calls_failed": 6
+        }
+      }
+    }
   }
 }
