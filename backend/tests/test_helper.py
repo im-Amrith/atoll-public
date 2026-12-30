@@ -116,7 +116,7 @@ def test_a_lying_broken_or_slow_model_changes_nothing(ready, said):
     assert ready.asha.state()["cards"] == before
 
 
-@pytest.mark.parametrize("status", [401, 402, 429, 500])
+@pytest.mark.parametrize("status", [401, 402, 500])
 def test_when_the_company_refuses_the_rules_answer(ready, status):
     ready.asha.card("Database", "Postgres")
     pretend = ready.use(Pretend(status=status))
@@ -124,6 +124,25 @@ def test_when_the_company_refuses_the_rules_answer(ready, status):
         answer = ask(ready.ravi, "which database do we use?")
         assert answer["sure"] == "recorded" and answer["helped"] == ""
     assert len(pretend.sent) == 3  # then it is left alone for a while
+
+
+def test_too_many_calls_a_minute_means_waiting_as_long_as_the_company_asks(ready, monkeypatch):
+    ready.asha.card("Database", "Postgres")
+    sent = []
+
+    def busy(request):
+        sent.append(1)
+        return httpx.Response(429, headers={"Retry-After": "7"})
+    ready.use(busy)
+    now = [time.monotonic()]
+    monkeypatch.setattr(helper, "time", type("Clock", (), {"monotonic": staticmethod(lambda: now[0])}))
+    for _ in range(3):
+        assert ask(ready.ravi, "which database do we use?")["sure"] == "recorded"
+    assert len(sent) == 1
+    now[0] += 8
+    ask(ready.ravi, "which database do we use?")
+    assert len(sent) == 2
+    assert all(cost == 0 for _, cost in spent(ready).values())
 
 
 def test_private_cards_never_leave_without_their_owners_yes(ready):
@@ -176,7 +195,7 @@ def test_what_a_call_cost_is_written_down_without_its_words(ready):
     ready.asha.card("Database", "Postgres")
     ready.use(Pretend(choose("Database"), tokens=(1000, 50)))
     ask(ready.asha, "where do ZEBRAWORD rows live?")
-    cost = round((1000 * 0.09 + 50 * 0.34) / 1e6 * helper.BILLION)
+    cost = round((1000 * 0.077 + 50 * 0.26) / 1e6 * helper.BILLION)
     assert set(spent(ready).values()) == {(1, cost)}
     assert "ZEBRAWORD" not in ready.everything()
 

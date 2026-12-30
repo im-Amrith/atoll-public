@@ -1,5 +1,6 @@
 """Compares hosted models with the plain rules and with word search. Costs credits, so every call is kept and paid only once.
 
+    python eval/hosted.py once                              unseen data, one time only
     python eval/hosted.py questions|chats|pairs MODEL... [--show]     practice data. --show prints every mistake
 """
 
@@ -21,6 +22,7 @@ from atoll import hosted  # noqa: E402
 
 LEDGER, KEPT = ROOT / ".cache" / "adaption_ledger", ROOT / ".cache" / "adaption_calls"
 MOST = 50.0  # dollars, for everything before training
+PACE = 2.6  # seconds between two calls. The free plan allows 25 calls a minute for the whole account, so run one of these at a time
 STARTED = round(time.time())
 lock = threading.Lock()
 
@@ -42,7 +44,7 @@ class Asker:
 
     def __init__(self, model: str, what: str):
         self.model, self.what, self.web, self.key = model, what, httpx.Client(), key()
-        self.cost, self.failed, self.took = 0.0, 0, []
+        self.cost, self.failed, self.took, self.next = 0.0, 0, [], 0.0
         KEPT.mkdir(parents=True, exist_ok=True)
         LEDGER.mkdir(parents=True, exist_ok=True)
 
@@ -55,6 +57,9 @@ class Asker:
             with lock:
                 if spent() > MOST:
                     raise SystemExit("The limit of 50 dollars is reached.")
+                self.next = max(self.next + PACE, time.monotonic())
+                wait = self.next - time.monotonic()
+            time.sleep(wait if wait > 0 else 0)
             began, cost, said = time.perf_counter(), 0.0, None
             try:
                 said, cost = hosted.call(self.web, self.key, self.model, rules, words, shape, tokens, 60)
@@ -68,9 +73,9 @@ class Asker:
             if said is not None:
                 file.write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
                 return said
-            if why != "status 429":
+            if why != "too many calls":
                 break
-            time.sleep(8 * (turn + 1))
+            time.sleep(20)
         self.failed += 1
         raise hosted.Failed(why)
 
@@ -167,8 +172,34 @@ def questions(ask, file: Path, show: bool) -> dict:
     return {"questions": len(asked), **n}
 
 
+def once(split: str = "held_out_6") -> None:
+    """The rules, word search and the model on sets that nobody has looked at. Only totals, and only one time."""
+    import subprocess
+
+    import remember
+    import ripple
+    import run
+
+    from atoll import helper
+    file, data = ROOT / "eval" / "results.json", ROOT / "eval" / "data" / split
+    results = json.loads(file.read_text(encoding="utf-8"))
+    if "hosted_model" in results:
+        raise SystemExit("This was measured already. The set is spent. Write a new one for a new measurement.")
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    ask, found = Asker(helper.MODEL, "unseen, once"), {}
+    found["questions"] = remember.questions(remember.new_engine(), split) | {"with_model": questions(ask, data / "questions.jsonl", False)}
+    found["chats"] = remember.chats(split) | {"with_model": chats(ask, data / "chats.jsonl", False)}
+    found["disagreements"] = ripple.clashes(data / "clashes.jsonl") | {"with_model": pairs(ask, data / "clashes.jsonl", False)}
+    results["hosted_model"] = {"date": time.strftime("%Y-%m-%d %H:%M"), "machine": run.machine(), "commit": commit, "model": helper.MODEL,
+                               "company": hosted.COMPANY, "calls": ask.about(), **found}
+    file.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(results["hosted_model"], indent=1))
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
+    if sys.argv[1:] == ["once"]:
+        raise SystemExit(once())
     what, *names = sys.argv[1:]
     for model in [x for x in names if x != "--show"]:
         ask = Asker(model, what)

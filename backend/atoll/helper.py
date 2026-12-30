@@ -19,7 +19,7 @@ from . import access, clash, db, hosted
 from .access import Refused, Viewer
 
 log = logging.getLogger("uvicorn.error")
-MODEL = "gemma-4-31b-it"
+MODEL = "gemma-4-26b-a4b-it"  # chosen on practice data, see eval/hosted.py
 CALLS = 60  # for each person and day
 DAY, TOTAL = 1.0, 10.0  # dollars, for the whole server
 PATIENCE = 6.0
@@ -97,6 +97,9 @@ class Helper:
                     return found
                 except hosted.Failed as error:
                     cost, why = error.cost, str(error)
+                    if error.wait:  # nothing is wrong. The company allows only so many calls a minute
+                        self.resting = time.monotonic() + error.wait
+                        raise
                     self.failures += 1
                     if self.failures >= 3:
                         self.failures, self.resting = 0, time.monotonic() + REST
