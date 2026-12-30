@@ -107,14 +107,14 @@ def start(store, address: str, request: str, token: str = "", fresh: bool = Fals
             made = c.execute(select(db.team).join(db.request_key, k.team_id == t.id).where(k.actor_id == "new demo", k.key == key, t.demo_until > now)).first()
             if made:  # its answer was lost on the way
                 return keys._start_session(c, made.id, made.owner_id, now, made.demo_until - now)
-        if have:
-            keys.wipe(store, have.team_id)
         sweep(store)
         with store.engine.connect() as c:
-            there, first = c.execute(select(func.count(), func.min(t.demo_until)).where(t.demo_until > now)).one()
+            there, first = c.execute(select(func.count(), func.min(t.demo_until)).where(t.demo_until > now, t.id != (have.team_id if have else ""))).one()
         if there >= COPIES:
             raise Refused(429, "demo_full", f"All {COPIES} demo copies are in use. The next one is free in {_minutes(first - now)}.")
         store.demo.often.use(address)
+        if have:  # only now, so that a refused visitor keeps the copy they have
+            keys.wipe(store, have.team_id)
         team_id, tables = _copy(now)
         until = now + LIFE
         tables["team"][0] |= {"demo_until": until, "helper_on": bool(helper.of(store).key)}

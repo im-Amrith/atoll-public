@@ -328,6 +328,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
               : log === 'failed' ? '✕ The log could not be checked. Try again.' : ''}</p>
         </section>
         {state.me.owner && <button className="link stop" onClick={() => setOpen({ kind: 'team' })}>Delete this team</button>}
+        {state.me.owner && <small>Team ID: {state.team.id}. Only the server's settings need it.</small>}
       </aside>
 
       {open?.kind === 'act' && <ActDialog action={open.action} card={open.card} act={act} onClose={() => { setOpen(null); void reload() }} onDone={done} />}

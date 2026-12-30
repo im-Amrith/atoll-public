@@ -423,3 +423,13 @@ def test_leaving_deletes_the_copy(stage):
     asha = visitor(stage)
     asha.ok("/api/signout")
     assert teams(stage) == [] and asha.get("/api/state").status_code == 401
+
+
+def test_start_over_at_a_limit_keeps_the_copy(stage, monkeypatch):
+    monkeypatch.setattr(demo, "EACH", 2)
+    monkeypatch.setattr(demo, "COPIES", 1)
+    asha = visitor(stage)
+    asha.ok("/api/demo", {"fresh": True}, key="j" * 24)  # its own copy does not take a place away from it
+    team = asha.state()["team"]["id"]
+    assert asha.post("/api/demo", {"fresh": True}, key="k" * 24).json()["code"] == "demo_often"
+    assert asha.state()["team"]["id"] == team

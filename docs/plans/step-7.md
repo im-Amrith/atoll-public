@@ -1,6 +1,12 @@
 # Step 7 plan: prove
 
-Status: **waits for the user's yes.** Steps 3, 5 and 6 were approved in advance, this one was not. Written on 30 December 2026. Nothing of it is built.
+Status: **approved by the user on 31 December 2026, with changes.** 7a is built. The changes, which win over the text below:
+
+- The hosted model is **on** in the demo, with its own limits: 20 calls for each copy, 1 dollar a day for all copies.
+- 10 new copies an hour for each address, not 5.
+- The first page shows one sentence, a picture and a large "Try the demo" button. The guide leads to the ripple within a minute.
+- When a copy ends, the page offers a new one and never shows an error. The demo must work until at least 9 January.
+- A firm "stop" becomes "ask your person first".
 
 ## What a judge will be able to do
 

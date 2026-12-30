@@ -2,7 +2,7 @@
 
 Render (free) runs Atoll. Neon (free) keeps the data. **Never choose a paid plan and never add a card.** Render says that its free services need no card, but some people report being asked for one to verify a new account. If that happens, stop and tell Claude: the backup plan is Azure for Students.
 
-The limits below were read on the hosts' own pages on 30 December 2026.
+The limits below were read on the hosts' own pages on 31 December 2026.
 
 ## Your clicks
 
@@ -35,11 +35,15 @@ Then tell Claude the site's address, and nothing else. Claude runs the checks be
 | Render memory and CPU | 512 MB, 0.1 CPU | Measured in `eval/results.json` under `small_server` |
 | Render hours | 750 a month for the whole account | One service awake all month uses 744. A second one would stop both before the month ends |
 | Render sleep | After 15 minutes without a visitor | The next visit waits about a minute |
+| Render traffic | 5 GB a month | A first visit with the island loads about 3 MB, later ones much less. That is roughly 1,500 first visits |
+| Render builds | 500 minutes a month | Then new versions wait until the next month. The site stays online |
 | Render files | Lost on every restart | Atoll refuses to start there without Postgres |
 | Neon computing | 100 hours a month at full size, 400 at the smallest | It rests after 5 quiet minutes. The health check and an idle open page never wake it |
 | Neon storage and traffic | 1 GB, and 5 GB a month | |
 
-If the hours of either run out, the site stops until the next month. Nothing is charged without a card.
+If the hours or the traffic of either run out, the site stops until the next month. Nothing is charged without a card.
+
+**Will the demo work from 1 to 9 January?** Yes, by these limits. Both hosts count by the month, so everything starts again on 1 January. One service awake all of January uses 744 of Render's 750 hours, so **do not run a second free service in the same workspace**. Neon would use about 48 of its 100 hours if it never rested for 8 days. The traffic is the tightest limit: look at **Billing** in Render on 4 January. Do not pause the uptime checker.
 
 ## Settings on the server
 
@@ -59,6 +63,20 @@ It answers questions in other words, reads imported chats and judges unclear dis
 3. Sign in as the team's owner. Under **Help from a hosted model**, press **Allow sending text to Adaption**. Until then nothing is sent.
 
 Limits without any other setting: 60 calls for each person and day, 1 dollar a day and 10 dollars in all, for the whole server. To change them, add `ATOLL_HELPER_CALLS`, `ATOLL_HELPER_DAY_DOLLARS` or `ATOLL_HELPER_TOTAL_DOLLARS`. Adaption's free plan allows 25 calls a minute. Above any limit, Atoll's own rules answer.
+
+## Read private repositories, or stop GitHub's refusals (optional)
+
+GitHub limits requests by address, and Render shares its address with others. So the pull request check can be refused there without a token.
+
+1. On GitHub, open **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**. Make one with access to only the repositories you choose, and only **Contents: read** and **Pull requests: read**.
+2. **Find the value for `ATOLL_GITHUB_TEAM`:** it is your team's ID. Sign in to Atoll as the team's owner, open **List**, and scroll to the end of the right column (on a phone, the end of the page). It says **Team ID**, 16 letters and numbers. It is not a secret.
+3. In Render, open the `atoll` service, then **Environment**. Add `ATOLL_GITHUB_TOKEN` with the token, and `ATOLL_GITHUB_TEAM` with the ID. Press **Save changes**.
+
+Only that team can use the token. Every other team reads public repositories without it.
+
+## The demo
+
+It is always on, and needs no setting. Each visitor gets a copy for 2 hours. At most 30 copies run at once, and one address can start 10 an hour. If `ADAPTION_API_KEY` and `ATOLL_HOSTED_MODELS` are set, the model is on in every copy, with limits of its own: 20 calls for a copy and 1 dollar a day for all copies. To change them, add `ATOLL_DEMO_CALLS` or `ATOLL_DEMO_DAY_DOLLARS`. With 0 dollars the rules answer. The limits of real teams are not touched.
 
 ## If something goes wrong
 
