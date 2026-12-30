@@ -665,5 +665,23 @@
     "asked_needlessly": 0
    }
   }
+ },
+ "step_3_simulation": {
+  "SIMULATED": "100 made-up teams, not real work. All links are known in the first part.",
+  "done_twice": {
+   "atoll": 27,
+   "oldest_first": 459,
+   "no_order": 807,
+   "work_items": 1529
+  },
+  "links_missing": {
+   "share_removed": 0.2,
+   "affected": 1529,
+   "still_must_change": 1094,
+   "shown_as_should_check": 159,
+   "silently_missed": 276,
+   "needless_checks": 565,
+   "truly_not_affected": 1105
+  }
  }
 }
