@@ -33,7 +33,7 @@ export function Move({ act, tick, cards, me, from, onUsed }: { act: Act; tick: n
       <section aria-labelledby="h-move">
         <h2 id="h-move">Move a chat</h2>
         <p>A chat that got too long can go on in a new one, in any tool or account. First bring the old chat in under <b>Import</b> and keep the
-          cards that matter. Then choose them here. The new chat gets a short starter pack and a quiz, so you can see what arrived.</p>
+          cards that matter. Then choose them here. The new chat gets a short starter pack and a quiz, so you can see what arrived. If the whole chat still fits into the new one, pasting all of it loses less.</p>
         {code && <div className="box">
           <h3>The starter pack is ready</h3>
           <p>In a new chat with your connected AI, paste this line. The code works for one of your AIs, for 24 hours, and is shown only now.</p>

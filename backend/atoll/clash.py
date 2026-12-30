@@ -383,24 +383,29 @@ class _Open:
         return compare(a, b, same)
 
 
-def related(c: Connection, viewer: Viewer, card_id: str, most: int = 8) -> list[tuple]:
-    """The cards nearest to this one of which the rules say nothing. Rare words that both use count most."""
-    from .record import LIVE
-    k = db.card.c
-    rows = c.execute(access.cards(viewer, k.status.in_(LIVE), k.type.in_(KINDS)).order_by(k.in_force.desc(), k.changed_at.desc()).limit(600)).all()
-    about = {r.id: set(ideas(f"{r.subject} {r.text} {r.value}")) for r in rows}
-    one = next((r for r in rows if r.id == card_id), None)
-    if one is None:
-        return []
+def nearest(one, rows: list) -> list:
+    """The other cards, the nearest first. Rare words that both use count most. Cards with nothing in common are left out."""
+    about = {r.id: set(ideas(f"{r.subject} {r.text} {r.value}")) for r in [*rows, one]}
     many = Counter(w for x in about.values() for w in x)
-    weigh = lambda some: sum(math.log(1 + len(rows) / many[w]) for w in some)
-    left, near_ = _Open(c, viewer), []
+    weigh = lambda some: sum(math.log(1 + len(about) / many[w]) for w in some)
+    mine, found = weigh(about[one.id]), []
     for r in rows:
         shared = about[r.id] & about[one.id]
         if shared and r.id != one.id:
-            near_.append((alike(one.subject, r.subject) + weigh(shared) / max(0.01, min(weigh(about[r.id]), weigh(about[one.id]))), r.id, r))
-    out = []
-    for _, _, r in sorted(near_, key=lambda x: (-x[0], x[1])):
+            found.append((-alike(one.subject, r.subject) - weigh(shared) / max(0.01, min(weigh(about[r.id]), mine)), r.id, r))
+    return [x[2] for x in sorted(found, key=lambda x: x[:2])]
+
+
+def related(c: Connection, viewer: Viewer, card_id: str, most: int = 8) -> list[tuple]:
+    """The cards nearest to this one of which the rules say nothing."""
+    from .record import LIVE
+    k = db.card.c
+    rows = c.execute(access.cards(viewer, k.status.in_(LIVE), k.type.in_(KINDS)).order_by(k.in_force.desc(), k.changed_at.desc()).limit(600)).all()
+    one = next((r for r in rows if r.id == card_id), None)
+    if one is None:
+        return []
+    left, out = _Open(c, viewer), []
+    for r in nearest(one, rows):
         if len(out) == most:
             break
         if left.compare(one, r) == "":

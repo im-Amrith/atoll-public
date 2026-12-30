@@ -27,7 +27,7 @@ It runs on free servers. **The first load can take about a minute**, because the
 
 ```
 Claude Code, Codex, other AIs          People in a browser
-   5 MCP tools, status hooks          personal key, session, PIN
+   7 MCP tools, status hooks          personal key, session, PIN
               \                          /
         access.py: who is asking, and what they may see
                           |
@@ -36,7 +36,7 @@ Claude Code, Codex, other AIs          People in a browser
               SQLite here, Postgres when hosted
 ```
 
-An AI gets five tools: `get_brief`, `find_decision`, `share_card`, `update_status` and `confirm_change`. It can propose a decision. Only a signed-in person with a PIN can agree, replace or drop one.
+An AI gets seven tools: `get_brief`, `find_decision`, `share_card`, `update_status`, `confirm_change`, and for moving a chat `start_handoff` and `answer_quiz`. It can propose a decision. Only a signed-in person with a PIN can agree, replace or drop one.
 
 - **You agree to exactly what you saw.** If a card changed after you opened it, Atoll refuses and shows the new text. The text of an agreed card is never edited. A change is a new card that replaces it.
 - **Cards start private.** Nobody else can see them, or that they exist. Asking for a private card gives the same answer as asking for one that does not exist.
@@ -116,6 +116,20 @@ The chats pass the plan's target of 85%. **The questions, at 75%, stay below the
 
 The whole measurement cost about 1.3 cents. A call typically took 0.5 s, the slowest 7.8 s, and one of them failed. On the site a question waits at most 6 s, then the rules answer. Adaption's free plan allows 25 calls a minute, and above that the rules answer too.
 
+**Moving a chat.** A new chat answered 10 questions about each of 10 unseen chats, written by a separate agent, from three texts. The same hosted model answered each time. Measured once:
+
+| The new chat was given | Right, of 100 | Said it does not know | **Confident and wrong** | Words for each chat |
+| --- | --- | --- | --- | --- |
+| The whole chat | **99** | 1 | 0 | 1,349 |
+| A plain summary | 83 | 13 | 4 | 347 |
+| Atoll's starter pack | 83 | 10 | **7** | 493 |
+
+**Atoll's pack was no better than a plain summary, and it was longer and more often wrong.** On practice chats it had won, 94 to 88. So if the whole chat still fits, paste all of it. The pack here was made without any person checking it, and it already holds a short model summary, marked as unchecked. What a summary cannot do was not part of this test: warn that the team has since decided something else, and show with a quiz what arrived. The same model also marked the answers that code could not decide.
+
+Without the hosted model the quiz is strict. On the unseen answers it accepted none of 100 wrong ones, but only 76 of 219 right answers in other words. The rest count as wrong.
+
+**Training was skipped.** 2,000 made-up practice rows about unclear pairs were prepared and uploaded to Adaption, but nothing was trained. The untrained model had already found 59 of 60 disagreements when it was asked about every pair, and no free place was found to run a trained one.
+
 **The ripple.** When a decision changes, code finds what relies on it and the best order. A tester wrote a separate solver from the description alone: on 1,500 random made-up teams, both gave the same groups and the same lowest amount of repeated work.
 
 **Simulation, not real teams:** 100 made-up teams with 1,529 pieces of affected work.
@@ -182,6 +196,7 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 | Codex and Antigravity | **Not tested.** Their setup was tried against stand-ins, and follows their documentation |
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
 | Hosted model | Measured with real calls on made-up data. Its switch, limits and failures are tested against a pretend server. **Not tested** on the live site, where no key is set yet |
+| Moving and merging chats | Clicked through in Chrome with a scripted AI, on this laptop, and moving also on the live site. **Not tested** with a real AI tool |
 | Databases | Every database test runs on SQLite and on Postgres 18 |
 | Hosting | Live on Render with Neon since 30 December 2026. Checked there with a made-up team: sign-in, PIN, agreeing, an import, a full ripple, live updates, a scripted AI, hooks, and that a half-finished ripple survived a restart. The team was then deleted |
 

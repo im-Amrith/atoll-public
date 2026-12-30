@@ -1,6 +1,7 @@
 """Compares hosted models with the plain rules and with word search. Costs credits, so every call is kept and paid only once.
 
     python eval/hosted.py once                              unseen data, one time only
+    python eval/hosted.py related [once]                    disagreements in whole teams, when the model also checks 8 related cards
     python eval/hosted.py questions|chats|pairs MODEL... [--show]     practice data. --show prints every mistake
 """
 
@@ -172,6 +173,71 @@ def questions(ask, file: Path, show: bool) -> dict:
     return {"questions": len(asked), **n}
 
 
+def practice_teams() -> list[dict]:
+    """Teams of 40 cards, made from the practice pairs."""
+    data = [json.loads(x) for x in (ROOT / "eval" / "data" / "dev" / "clashes.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    out = []
+    for n in range(0, len(data), 20):
+        some = data[n:n + 20]
+        out.append({"cards": [r[s] | {"id": f"{i}{s}"} for i, r in enumerate(some) for s in "ab"], "new": [f"{i}b" for i in range(len(some))][:8],
+                    "disagree": [[f"{i}a", f"{i}b"] for i, r in enumerate(some) if r["disagree"]]})
+    return out
+
+
+def related(ask, teams: list[dict], show: bool = False) -> dict:
+    """Each new card arrives in its team. What a person is told or asked, by the rules alone and with the model."""
+    from types import SimpleNamespace
+
+    from atoll import clash
+    from atoll.matcher import SUGGEST, alike
+    from atoll.subjects import subject_key
+    n, work = Counter(), {}
+    for t, team in enumerate(teams):
+        cards = {x["id"]: SimpleNamespace(**x) for x in team["cards"]}
+        true = {frozenset(x) for x in team["disagree"]}
+        n["cards"] += len(cards)
+        n["new_cards"] += len(team["new"])
+        for one in (cards[i] for i in team["new"]):
+            sent = 0
+            for other in clash.nearest(one, list(cards.values())):
+                pair = frozenset((one.id, other.id))
+                same = subject_key(one.subject) == subject_key(other.subject)
+                rule = clash.compare(one, other, same)
+                if (t, pair) in work:
+                    continue
+                if rule:
+                    work[t, pair] = (one, other, rule, pair in true)
+                elif sent < 8 and (same or alike(one.subject, other.subject) < SUGGEST or "limit" in (one.type, other.type)):
+                    sent += 1
+                    work[t, pair] = (one, other, "", pair in true)
+        reach = {p for p in true if p & set(team["new"])}
+        n["disagreements"] += len(reach)
+        n["disagreements_never_looked_at"] += sum((t, p) not in work for p in reach)
+
+    def one_pair(x):
+        a, b, rule, truth = x
+        said = "disagree" if rule == "disagree" else ""
+        if not said:
+            try:
+                said = hosted.judge(ask, *({k: getattr(y, k) for k in ("type", "subject", "value", "text")} for y in (a, b)))
+            except hosted.Failed:
+                said = "failed"
+        if show and truth != (said == "disagree"):
+            print("MISSED" if truth else "FALSE ", rule or "nothing", said, "|", a.subject, ":", a.value or a.text, "|", b.subject, ":", b.value or b.text)
+        return rule, said, truth
+    with ThreadPoolExecutor(4) as pool:
+        for rule, said, truth in pool.map(one_pair, work.values()):
+            kind = "right" if truth else "false_alarm"
+            n["pairs_sent"] += rule != "disagree"
+            n["rules_warned_" + kind] += rule == "disagree"
+            n["rules_asked_" + kind] += rule == "ask"
+            n["with_model_warned_" + kind] += rule == "disagree"
+            n["with_model_asked_before_" + kind] += rule == "ask" and said not in ("fine",)
+            n["with_model_asked_extra_" + kind] += rule == "" and said == "disagree"
+            n["failed"] += said == "failed"
+    return dict(n)
+
+
 def once(split: str = "held_out_6") -> None:
     """The rules, word search and the model on sets that nobody has looked at. Only totals, and only one time."""
     import subprocess
@@ -200,6 +266,23 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if sys.argv[1:] == ["once"]:
         raise SystemExit(once())
+    if sys.argv[1:2] == ["related"]:
+        from atoll import helper
+        ask = Asker(helper.MODEL, "related")
+        if sys.argv[2:] != ["once"]:
+            print(json.dumps(related(ask, practice_teams(), "--show" in sys.argv), indent=1), json.dumps(ask.about()), "spent in all:", round(spent(), 4))
+            raise SystemExit
+        file = ROOT / "eval" / "results.json"
+        if "related_cards" in json.loads(file.read_text(encoding="utf-8")):
+            raise SystemExit("This was measured already. The set is spent.")
+        import subprocess
+
+        import run
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        found = related(ask, [json.loads(x) for x in (ROOT / "eval" / "data" / "held_out_8" / "teams.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()])
+        about = {"date": time.strftime("%Y-%m-%d %H:%M"), "machine": run.machine(), "commit": commit, "model": helper.MODEL, "calls": ask.about(), **found}
+        file.write_text(json.dumps(json.loads(file.read_text(encoding="utf-8")) | {"related_cards": about}, indent=2) + "\n", encoding="utf-8")
+        raise SystemExit(print(json.dumps(about, indent=1)))
     what, *names = sys.argv[1:]
     for model in [x for x in names if x != "--show"]:
         ask = Asker(model, what)

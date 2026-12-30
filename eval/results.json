@@ -839,5 +839,60 @@
         }
       }
     }
+  },
+  "moving_a_chat": {
+    "date": "2026-12-30 18:08",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "commit": "94b7944",
+    "model": "gemma-4-26b-a4b-it",
+    "company": "Adaption",
+    "calls": {
+      "dollars": 0.02013,
+      "failed": 0,
+      "seconds_median": 1.1,
+      "seconds_slowest": 13.14
+    },
+    "answers": {
+      "chats": 10,
+      "questions": 100,
+      "full_chat": {
+        "right": 99,
+        "said_unknown": 1,
+        "confident_wrong": 0,
+        "words": 13490
+      },
+      "summary": {
+        "right": 83,
+        "said_unknown": 13,
+        "confident_wrong": 4,
+        "words": 3470
+      },
+      "pack_as_found": {
+        "right": 83,
+        "said_unknown": 10,
+        "confident_wrong": 7,
+        "words": 4926
+      },
+      "pack_as_reviewed": {
+        "right": 81,
+        "said_unknown": 17,
+        "confident_wrong": 2,
+        "words": 2899
+      }
+    },
+    "marking_without_the_model": {
+      "atoll": {
+        "right, marked right": 76,
+        "right, marked unclear": 140,
+        "right, marked wrong": 3,
+        "wrong, marked unclear": 79,
+        "wrong, marked wrong": 21
+      },
+      "same_text": {
+        "right, marked right": 4,
+        "right, marked wrong": 215,
+        "wrong, marked wrong": 100
+      }
+    }
   }
 }
