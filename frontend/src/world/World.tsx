@@ -1,7 +1,7 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { get, post, type Card, type Happened, type Ripple, type State } from '../api'
 import type { Action } from '../Cards'
-import { useFresh } from '../Ask'
+import { useFresh, useSlowly } from '../Ask'
 import { Island } from './Island'
 import { beats, moment, onward, type Past } from './replay.ts'
 import { drafts, type Post } from '../Talk'
@@ -27,7 +27,7 @@ export default function World({ state, onAct, onReplace, onPlan, onConnect, onLi
   state: State; onAct: (action: Action, card: Card) => void; onReplace: (card: Card) => void; onPlan: () => void; onConnect: () => void; onList: () => void
 }) {
   const [found, problem] = useFresh<{ ripples: Ripple[] }>('/api/ripples', state.now)
-  const [port] = useFresh<Harbour>('/api/harbour', state.now)
+  const [port] = useFresh<Harbour>('/api/harbour', useSlowly(state.now, state.demo ? 5000 : 0))
   const ahead = useRef(0), [, again] = useState(0)
   const [film, setFilm] = useState<{ past: Past; beats: number[]; week: boolean } | null>(null), [wait, setWait] = useState(''), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(4), [jump, setJump] = useState(0)
   // the slider's clock: where it was, and when that was. Between two ticks it runs on by itself, so ships and light move evenly

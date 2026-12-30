@@ -18,6 +18,16 @@ function once<T>(path: string, tick: number): Promise<T> {
   return request
 }
 
+/** The newest value, but at most once in this time. The last one always arrives. */
+export function useSlowly(value: number, ms: number): number {
+  const [slow, setSlow] = useState(value), at = useRef(0)
+  useEffect(() => {
+    const t = window.setTimeout(() => { at.current = Date.now(); setSlow(value) }, Math.max(0, at.current + ms - Date.now()))
+    return () => clearTimeout(t)
+  }, [value, ms])
+  return ms ? slow : value
+}
+
 /** Loads something again whenever the team's record changes. Shows the last answer meanwhile. */
 export function useFresh<T>(path: string, tick: number): [T | null, string] {
   const [found, setFound] = useState<{ path: string; data: T } | null>(null)

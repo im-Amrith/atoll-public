@@ -776,6 +776,12 @@ def _state(store, ripple_id: str) -> str:
         return c.scalar(select(db.ripple.c.state).where(db.ripple.c.id == ripple_id)) or "gone"
 
 
+def warm() -> None:
+    import langgraph.checkpoint.postgres
+    import langgraph.checkpoint.sqlite
+    import langgraph.graph  # noqa: F401
+
+
 def follow(store, ripple_id: str) -> None:
     """Moves one ripple on. If the flow itself breaks, the step is still taken: the record never waits for it."""
     if getattr(store, "direct", False):  # only while demo_story.py writes its past, in a database without a file

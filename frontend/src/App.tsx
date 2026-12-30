@@ -59,10 +59,12 @@ function Pages() {
 
   useEffect(() => { void reload() }, [reload])
 
+  // In the demo a script makes two changes within a moment, many times over, so the page waits for both.
+  const calm = state?.demo ? 600 : 100
   useEffect(() => {
     if (view !== 'in') return
     let wait = 0
-    const soon = () => { clearTimeout(wait); wait = window.setTimeout(() => void reload(), 100) }
+    const soon = () => { clearTimeout(wait); wait = window.setTimeout(() => void reload(), calm) }
     let live: EventSource, again = 0
     function connect() {
       live = new EventSource('/api/live')
@@ -78,7 +80,7 @@ function Pages() {
     }
     connect()
     return () => { live.close(); clearTimeout(wait); clearTimeout(again) }
-  }, [view, reload])
+  }, [view, reload, calm])
 
   // A demo copy ends by itself. Then the first page offers a new one.
   const left = state?.demo ? state.demo.until - state.now : 0

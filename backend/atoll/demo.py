@@ -302,3 +302,5 @@ def begin(store) -> None:
         there = c.execute(select(db.team.c.id, db.team.c.demo_until).where(db.team.c.demo_until.is_not(None))).all()
     for team_id, until in there:
         store.demo.know(team_id, until)
+    # The first ripple or import after a start loads LangGraph, which takes 5 seconds on the free host. Better now than while somebody waits.
+    ripple.warm()

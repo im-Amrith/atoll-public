@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { DemoBar, hadDemo } from './Demo'
 import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State, type ToMove } from './api'
-import { useFresh } from './Ask'
+import { useFresh, useSlowly } from './Ask'
 import { Looks } from './Looks'
 import { drafts, Talk, type Post } from './Talk'
 import { Changed, Limits, Paused } from './Limits'
@@ -136,7 +136,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
   const [view, setView] = useState<View>(state.demo ? 'island' : first)
   const [replay, setReplay] = useState(0) // the guide asks the island to play the night
   const [fromIsland, setFromIsland] = useState(false)
-  const [letters, lost] = useFresh<Post>('/api/messages', state.now), letterCount = drafts(letters).length + (letters?.reminders.length ?? 0)
+  const [letters, lost] = useFresh<Post>('/api/messages', useSlowly(state.now, state.demo ? 5000 : 0)), letterCount = drafts(letters).length + (letters?.reminders.length ?? 0)
   const [ship, setShip] = useState('') // the import or the move that was opened from the island
   const go = (v: View) => {
     setView(v); setNote(''); setFromIsland(false); setShip('')
