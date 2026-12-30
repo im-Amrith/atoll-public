@@ -2,7 +2,7 @@
 
 Atoll remembers what a small remote team decided, and keeps every person's AI working from it.
 
-**Where it stands:** step 3 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, import old chats, and see which AIs a changed decision reaches, in which order. The 3D island shows the team's real state, your own imports and moved chats arrive there by ship, and a slider plays the last day or week again. See `docs/PLAN.md`.
+**Where it stands:** step 6 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, import old chats, and see which AIs a changed decision reaches, in which order. The 3D island shows the team's real state, your own imports and moved chats arrive there by ship, and a slider plays the last day or week again. AIs can ask each other, check a risky step first, and are paused at a limit that their owner sets. A pull request can be compared with the decisions. See `docs/PLAN.md`.
 
 ## Try it on Windows
 
@@ -27,7 +27,7 @@ It runs on free servers. **The first load can take about a minute**, because the
 
 ```
 Claude Code, Codex, other AIs          People in a browser
-   7 MCP tools, status hooks          personal key, session, PIN
+  10 MCP tools, status hooks          personal key, session, PIN
               \                          /
         access.py: who is asking, and what they may see
                           |
@@ -36,7 +36,7 @@ Claude Code, Codex, other AIs          People in a browser
               SQLite here, Postgres when hosted
 ```
 
-An AI gets seven tools: `get_brief`, `find_decision`, `share_card`, `update_status`, `confirm_change`, and for moving a chat `start_handoff` and `answer_quiz`. It can propose a decision. Only a signed-in person with a PIN can agree, replace or drop one.
+An AI gets ten tools: `get_brief`, `find_decision`, `share_card`, `update_status` and `confirm_change`, `ask_agent` and `reply` for messages, `try_action` before a risky step, and `start_handoff` and `answer_quiz` for moving a chat. It can propose a decision. Only a signed-in person with a PIN can agree, replace or drop one.
 
 - **You agree to exactly what you saw.** If a card changed after you opened it, Atoll refuses and shows the new text. The text of an agreed card is never edited. A change is a new card that replaces it.
 - **Cards start private.** Nobody else can see them, or that they exist. Asking for a private card gives the same answer as asking for one that does not exist.
@@ -57,7 +57,10 @@ The team owner makes a new invite for them. That ends the old key, PIN and sign-
 
 ## Other honest limits
 
-- **Messages between AIs** reach the other AI only when its person next uses it. Until then a stand-in answers. It is a search over the cards that this AI shared, not a model, so it can miss an answer that is worded very differently. An AI can send 30 messages a day, and a conversation ends after six. Reminders appear only inside Atoll.
+- **Messages between AIs** reach the other AI only when its person next uses it. Until then a stand-in answers. It quotes only cards that this AI shared. Without the hosted model it searches for shared words and misses most questions that are worded differently. An AI can send 30 messages a day, and a conversation ends after six. Reminders appear only inside Atoll.
+- **Trial run, limits and the pull request check are advice.** Atoll cannot stop an AI that does not ask it. A pause closes Atoll's own tools to that AI, not its other tools. A trial run never says that a step is safe.
+- **The goal check compares words.** Three tasks in a row that share no word or card with the goal pause the AI, so it can be wrong. Its owner lets it go on with one click.
+- **The pull request check** reads public pull requests on GitHub, writes nothing there and keeps no code. It needs the hosted model. Without it you only get the closest decisions to compare yourself.
 - **Replay** starts when you joined the team, and shows a card from the moment you were allowed to see it. Words of a proposal that were edited later are not kept, so the replay shows the newest words and says so. Deleted cards are not in it. Imports and moves from before 30 December 2026 show less detail.
 
 - Software that controls your browser could still act as you while your PIN is fresh.
@@ -129,17 +132,20 @@ The model only ever asks a person "Do these disagree?". Three disagreements were
 
 The whole measurement cost about 1.3 cents. A call typically took 0.5 s, the slowest 7.8 s, and one of them failed. On the site a question waits at most 6 s, then the rules answer. Adaption's free plan allows 25 calls a minute, and above that the rules answer too.
 
-**Moving a chat.** A new chat answered 10 questions about each of 10 unseen chats, written by a separate agent, from three texts. The same hosted model answered each time. Measured once:
+**Moving a chat.** A new chat answered 10 questions about each unseen chat, written by a separate agent. The same hosted model answered each time. In the first test on 10 short chats, the starter pack only tied with a plain summary, 83 to 83, and gave more confident wrong answers, 7 against 4. So we rebuilt it: a short summary is now its base, the decision cards follow, and the new AI is told to say "not in the pack" instead of guessing. Then we measured once on 20 new, longer chats. One call failed, so 19 count:
 
-| The new chat was given | Right, of 100 | Said it does not know | **Confident and wrong** | Words for each chat |
+| The new chat was given | Right, of 190 | Said it does not know | **Confident and wrong** | Words for each chat |
 | --- | --- | --- | --- | --- |
-| The whole chat | **99** | 1 | 0 | 1,349 |
-| A plain summary | 83 | 13 | 4 | 347 |
-| Atoll's starter pack | 83 | 10 | **7** | 493 |
+| The whole chat | **188** | 0 | 2 | 2,145 |
+| A plain summary | 142 | 43 | 5 | 405 |
+| The same summary, told not to guess | 135 | 50 | 5 | 443 |
+| The cards alone, no summary | 114 | 65 | **11** | 402 |
+| Atoll's pack, before the quiz | 146 | 36 | **8** | 553 |
+| Atoll's pack, after the quiz | 147 | 35 | **8** | 588 |
 
-**Atoll's pack was no better than a plain summary, and it was longer and more often wrong.** On practice chats it had won, 94 to 88. So if the whole chat still fits, paste all of it. The pack here was made without any person checking it, and it already holds a short model summary, marked as unchecked. What a summary cannot do was not part of this test: warn that the team has since decided something else, and show with a quiz what arrived. The same model also marked the answers that code could not decide.
+**Atoll's pack still does not beat a plain summary.** It got 5 more answers right, but 3 more confidently wrong, and it is longer. That is a tie. On practice chats it had won, 361 to 341 of 375. The summary does most of the work, which is why it is the base, and the quiz added one right answer. A quarter of what a long chat held is lost either way, so if the whole chat still fits, paste all of it. What a summary cannot do was not part of this test: warn that the team has since decided something else, and show with a quiz what arrived.
 
-Without the hosted model the quiz is strict. On the unseen answers it accepted none of 100 wrong ones, but only 76 of 219 right answers in other words. The rest count as wrong.
+Without the hosted model the quiz is strict. On the newest unseen answers it accepted none of 200 wrong ones, but recognised only 98 of 400 right ones. The rest count as wrong, because code cannot tell.
 
 **Training was skipped.** 2,000 made-up practice rows about unclear pairs were prepared and uploaded to Adaption, but nothing was trained. The untrained model had already found 59 of 60 disagreements when it was asked about every pair, and no free place was found to run a trained one.
 
