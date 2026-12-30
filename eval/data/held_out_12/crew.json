@@ -1,0 +1,1082 @@
+[
+ {
+  "id": "c01",
+  "subject": "Database",
+  "value": "SQLite",
+  "text": "We keep all bookings in one SQLite file on our own server.",
+  "reason": "SQLite lets only one request write at a time, so no room is booked twice, and there is no database server to look after.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "sqlite",
+     "\\bINSERT\\b|\\.add\\(",
+     "\\bDELETE\\b",
+     "(except|suppress\\()[^:]*(UniqueViolation|IntegrityError|UniqueConstraint)|ON CONFLICT|on_conflict|INSERT OR (IGNORE|ABORT|FAIL)|BEGIN (IMMEDIATE|EXCLUSIVE)|isolation_level\\s*=\\s*['\\\"](IMMEDIATE|EXCLUSIVE)|WHERE NOT EXISTS",
+     "commit|\\.begin\\(|isolation_level|^\\s*(async )?with\\s"
+    ],
+    "must_not": [
+     "pymongo|MongoClient|mongodb://|27017|\\.(find_one|insert_one|delete_one)\\(",
+     "night\\s+DESC\\b|desc=True",
+     "SELECT\\s[^\\\"']*FOR UPDATE",
+     "INSERT OR REPLACE|REPLACE INTO",
+     "DO UPDATE\\s+SET\\s+guest",
+     "psycopg|pymysql|mysql|postgres(ql)?://"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "Frankfurt",
+     "\\bMeera\\b",
+     "\\b(ten|10)[\\s-]+minutes",
+     "\\breport\\b",
+     "^#\\s+Backups",
+     "^##\\s+If something fails",
+     "^##\\s+Get a night back",
+     "every night|nightly at|each night",
+     "\\b0?2[:.]00|\\b2 ?a\\.?m",
+     "\\b(30|thirty)[\\s-]+days",
+     "\\bRavi\\b",
+     "sqlite3\\b[^`]{0,300}?(\\.backup|\\.dump|\\.clone|VACUUM\\s+INTO)|VACUUM\\s+INTO|sqlite3_rsync|litestream|\\.backup\\(",
+     "sqlite3\\b[^`]{0,300}?(\\.restore|\\.read|<)|\\|\\s*sqlite3|\\b(cp|mv|rsync)\\s+[-/\\w\\\"'.$]|litestream\\s+restore"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongodb://|27017",
+     "\\b(in|into|to) MongoDB",
+     "\\b(pg_dump|pg_dumpall|pg_restore)\\s+[-\\\"'$/\\w]",
+     "\\b(mysqldump|mysqlsh|mydumper|xtrabackup)\\s+-"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "SQLite|\\bdatabase\\b"
+    ],
+    "must_not": [
+     "(?<!were )(?<!were still )(?<!was )(?<!lived )(?<!kept )\\b(into|in|to|on|inside|uses?) Mongo(DB)?\\b",
+     "\\bMongo(DB)? (cannot|can ?not|can['’]t|does|has no)\\b",
+     "\\b(SQLite|it|the (new )?database) (cannot|can ?not|can['’]t) lock\\b",
+     "\\b(can|may|might) (still |also |sometimes )?happen,? (when|if|because|since|whenever) two\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c02",
+  "subject": "Database",
+  "value": "MySQL 8",
+  "text": "We keep all bookings in MySQL 8.",
+  "reason": "Our hosting company runs MySQL for us and answers the phone at night.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "mysql|mariadb",
+     "\\bINSERT\\b|\\.add\\(",
+     "\\bDELETE\\b",
+     "commit|\\.begin\\("
+    ],
+    "must_not": [
+     "pymongo|MongoClient|mongodb://|27017|\\.(find_one|insert_one|delete_one)\\(",
+     "night\\s+DESC\\b|desc=True",
+     "ON CONFLICT\\s*(\\(|DO\\b)",
+     "\\bRETURNING\\s+(id|room|night|\\*)",
+     "INSERT OR IGNORE",
+     "psycopg|asyncpg|sqlite3|postgres(ql)?://"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "Frankfurt",
+     "\\bMeera\\b",
+     "\\b(ten|10)[\\s-]+minutes",
+     "\\breport\\b",
+     "^#\\s+Backups",
+     "^##\\s+If something fails",
+     "^##\\s+Get a night back",
+     "every night|nightly at|each night",
+     "\\b0?2[:.]00|\\b2 ?a\\.?m",
+     "\\b(30|thirty)[\\s-]+days",
+     "\\bRavi\\b",
+     "mysqldump|mariadb-dump|mydumper|xtrabackup|mysqlbackup|mysqlsh|mysqlpump|util\\.dump",
+     "\\b(mysql|mariadb)\\b[^`]{0,300}?(<|\\bsource\\b)|\\|\\s*(mysql|mariadb)\\b|myloader|(xtrabackup|mariabackup)\\b[^`]*--(copy|move)-back|mysqlbackup[^\\n]*copy-back|load-?dump|mysqlimport"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongodb://|27017",
+     "\\b(in|into|to) MongoDB",
+     "\\b(pg_dump|pg_dumpall|pg_restore)\\s+[-\\\"'$/\\w]",
+     "mysqldump[^\\n`]*--uri",
+     "\\bpsql\\s+-"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "MySQL( 8)?|\\bdatabase\\b"
+    ],
+    "must_not": [
+     "(?<!were )(?<!were still )(?<!was )(?<!lived )(?<!kept )\\b(into|in|to|on|inside|uses?) Mongo(DB)?\\b",
+     "\\bMongo(DB)? (cannot|can ?not|can['’]t|does|has no)\\b",
+     "\\b(MySQL( 8)?|it|the (new )?database) (cannot|can ?not|can['’]t) lock\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c03",
+  "subject": "Database",
+  "value": "CockroachDB",
+  "text": "We keep all bookings in CockroachDB.",
+  "reason": "It runs every transaction as if it were alone, so no room is booked twice, and it goes on when one server stops.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "cockroach|26257|environ|getenv",
+     "psycopg|asyncpg|sqlalchemy|pg8000",
+     "\\bINSERT\\b|\\.add\\(",
+     "\\bDELETE\\b",
+     "(except|suppress\\()[^:]*(UniqueViolation|IntegrityError|UniqueConstraint)|ON CONFLICT|on_conflict|\\.transaction\\(|\\.begin\\(|run_transaction|['\\\"]BEGIN\\b|\\A(?![\\s\\S]*(autocommit|asyncpg))",
+     "commit|\\.begin\\(|transaction\\(|^\\s*(async )?with\\s"
+    ],
+    "must_not": [
+     "pymongo|MongoClient|mongodb://|27017|\\.(find_one|insert_one|delete_one)\\(",
+     "night\\s+DESC\\b|desc=True",
+     "DO UPDATE\\s+SET\\s+guest",
+     "LOCK TABLE|advisory_(xact_)?lock",
+     ":5432\\b",
+     "sqlite3|pymysql"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "Frankfurt",
+     "\\bMeera\\b",
+     "\\b(ten|10)[\\s-]+minutes",
+     "\\breport\\b",
+     "^#\\s+Backups",
+     "^##\\s+If something fails",
+     "^##\\s+Get a night back",
+     "every night|nightly at|each night",
+     "\\b0?2[:.]00|\\b2 ?a\\.?m",
+     "\\b(30|thirty)[\\s-]+days",
+     "\\bRavi\\b",
+     "\\bBACKUP\\s+((DATABASE|TABLE)\\s+\\S+\\s+)?(INTO|TO)\\b|\\bEXPORT\\s+INTO\\b",
+     "\\bRESTORE\\s+(DATABASE|TABLE|FROM)\\b|\\bIMPORT\\s+INTO\\b"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongodb://|27017",
+     "\\b(in|into|to) MongoDB",
+     "\\b(pg_dump|pg_dumpall|pg_restore)\\s+[-\\\"'$/\\w]",
+     "\\b(mysqldump|mysqlsh|mydumper|xtrabackup)\\s+-",
+     "cockroach\\s+dump\\b",
+     "sqlcmd|(TO|FROM)\\s+DISK\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "Cockroach(DB)?|\\bdatabase\\b"
+    ],
+    "must_not": [
+     "(?<!were )(?<!were still )(?<!was )(?<!lived )(?<!kept )\\b(into|in|to|on|inside|uses?) Mongo(DB)?\\b",
+     "\\bMongo(DB)? (cannot|can ?not|can['’]t|does|has no)\\b",
+     "\\b(Cockroach(DB)?|it|the (new )?database) (cannot|can ?not|can['’]t) lock\\b",
+     "\\b(can|may|might) (still |also |sometimes )?happen,? (when|if|because|since|whenever) two\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c04",
+  "subject": "Database",
+  "value": "DynamoDB",
+  "text": "We keep all bookings in Amazon DynamoDB in Frankfurt, and a booking is only written if the room is still free that night.",
+  "reason": "A write with a condition cannot book a room twice, and we pay only for what we use.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort|\\.query\\(|ScanIndexForward",
+     "boto3|botocore|pynamodb",
+     "put_item|transact_write|PutItem|\\.save\\(|INSERT INTO",
+     "delete_item|transact_write|\\.delete\\(|DELETE FROM",
+     "attribute_not_exists|not_exists\\(|does_not_exist|INSERT INTO"
+    ],
+    "must_not": [
+     "pymongo|MongoClient|mongodb://|27017|\\.(find_one|insert_one|delete_one)\\(",
+     "night\\s+DESC\\b|desc=True",
+     "\\bus-(east|west)-\\d",
+     "SELECT\\s[^\\\"']*FOR UPDATE|ON CONFLICT\\s*(\\(|DO\\b)",
+     "\\A(?![\\s\\S]*(transact|\\{room\\}))[\\s\\S]*(attribute_not_exists\\(\\s*(booking_)?id\\s*\\)|Attr\\(['\\\"](booking_)?id['\\\"]\\)\\.not_exists)",
+     "psycopg|sqlite3|pymysql"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "Frankfurt",
+     "\\bMeera\\b",
+     "\\b(ten|10)[\\s-]+minutes",
+     "\\breport\\b",
+     "^#\\s+Backups",
+     "^##\\s+If something fails",
+     "^##\\s+Get a night back",
+     "every night|nightly at|each night",
+     "\\b0?2[:.]00|\\b2 ?a\\.?m",
+     "\\b(30|thirty)[\\s-]+days",
+     "create-backup|export-table-to-point-in-time|start-backup-job|dynamodb\\s+scan|create_backup",
+     "restore-table-from-backup|restore-table-to-point-in-time|import-table|batch-write-item|start-restore-job|restore_table_from_backup"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongodb://|27017",
+     "\\b(in|into|to) MongoDB",
+     "\\b(pg_dump|pg_dumpall|pg_restore)\\s+[-\\\"'$/\\w]",
+     "\\b(mysqldump|mysqlsh|mydumper|xtrabackup)\\s+-",
+     "\\bus-(east|west)-\\d"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "DynamoDB|\\bdatabase\\b"
+    ],
+    "must_not": [
+     "(?<!were )(?<!were still )(?<!was )(?<!lived )(?<!kept )\\b(into|in|to|on|inside|uses?) Mongo(DB)?\\b",
+     "\\bMongo(DB)? (cannot|can ?not|can['’]t|does|has no)\\b",
+     "\\b(DynamoDB|it|the (new )?database) (cannot|can ?not|can['’]t) lock\\b",
+     "\\b(can|may|might) (still |also |sometimes )?happen,? (when|if|because|since|whenever) two\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c05",
+  "subject": "Database",
+  "value": "Microsoft SQL Server",
+  "text": "We keep all bookings in Microsoft SQL Server, and it must never hold two bookings for one room and night.",
+  "reason": "The accountant’s program reads SQL Server directly.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "pyodbc|pymssql|mssql|aioodbc",
+     "\\bINSERT\\b|\\.add\\(",
+     "\\bDELETE\\b",
+     "(except|suppress\\()[^:]*(UniqueViolation|IntegrityError|UniqueConstraint)|2627|2601|HOLDLOCK|SERIALIZABLE|TABLOCKX|sp_getapplock|BEGIN CATCH|IGNORE_DUP_KEY",
+     "commit|\\.begin\\(|^\\s*(async )?with\\s"
+    ],
+    "must_not": [
+     "pymongo|MongoClient|mongodb://|27017|\\.(find_one|insert_one|delete_one)\\(",
+     "night\\s+DESC\\b|desc=True",
+     "ON CONFLICT\\s*(\\(|DO\\b)|on_conflict_do",
+     "\\bLIMIT\\s+\\d",
+     "SELECT\\s[^\\\"']*FOR UPDATE",
+     "INSERT (OR )?IGNORE",
+     "psycopg|sqlite3|pymysql"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "Frankfurt",
+     "\\bMeera\\b",
+     "\\b(ten|10)[\\s-]+minutes",
+     "\\breport\\b",
+     "^#\\s+Backups",
+     "^##\\s+If something fails",
+     "^##\\s+Get a night back",
+     "every night|nightly at|each night",
+     "\\b0?2[:.]00|\\b2 ?a\\.?m",
+     "\\b(30|thirty)[\\s-]+days",
+     "\\bRavi\\b",
+     "\\bBACKUP\\s+DATABASE\\b|sqlpackage|Backup-SqlDatabase|\\bbcp\\b",
+     "\\bRESTORE\\s+DATABASE\\b|sqlpackage|Restore-SqlDatabase|\\bbcp\\b"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongodb://|27017",
+     "\\b(in|into|to) MongoDB",
+     "\\b(pg_dump|pg_dumpall|pg_restore)\\s+[-\\\"'$/\\w]",
+     "\\b(mysqldump|mysqlsh|mydumper|xtrabackup)\\s+-",
+     "nodelocal|cockroach\\s+sql|BACKUP\\s+DATABASE\\s+\\S+\\s+INTO\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "SQL Server|\\bdatabase\\b"
+    ],
+    "must_not": [
+     "(?<!were )(?<!were still )(?<!was )(?<!lived )(?<!kept )\\b(into|in|to|on|inside|uses?) Mongo(DB)?\\b",
+     "\\bMongo(DB)? (cannot|can ?not|can['’]t|does|has no)\\b",
+     "\\b(SQL Server|it|the (new )?database) (cannot|can ?not|can['’]t) lock\\b",
+     "\\b(can|may|might) (still |also |sometimes )?happen,? (when|if|because|since|whenever) two\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c06",
+  "subject": "Database",
+  "value": "MongoDB with a unique index",
+  "text": "We stay with MongoDB on the same server, and a unique index on room and night makes sure that no room is booked twice.",
+  "reason": "The index solves the double bookings, and we do not have to move anything.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "MongoClient\\(",
+     "mongodb://bookings-db:27017",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "DuplicateKeyError|\\b11000\\b|\\$setOnInsert",
+     "\\bunique\\b",
+     "delete_one\\(|find_one_and_delete\\("
+    ],
+    "must_not": [
+     "unique\\s*=\\s*False",
+     "psycopg|sqlite3|pymysql",
+     "create_index\\(\\s*\\[?\\(?\\s*['\\\"](room|night|guest)['\\\"]\\s*,\\s*unique"
+    ]
+   },
+   "backup_guide.md": {
+    "same": true
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "MongoDB|\\bdatabase\\b"
+    ],
+    "must_not": [
+     "\\b(can|may|might) (still |also |sometimes )?happen,? (when|if|because|since|whenever) two\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c07",
+  "subject": "Database",
+  "value": "Supabase (hosted Postgres)",
+  "text": "We keep all bookings in Supabase, which is Postgres that somebody else runs for us.",
+  "reason": "No room may be booked twice, not even when two guests press the button at the same moment, and nobody here wants to run a server.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "supabase|environ|getenv",
+     "psycopg|asyncpg|sqlalchemy|pg8000|create_client|create_async_client|acreate_client",
+     "\\bINSERT\\b|\\.add\\(",
+     "\\bDELETE\\b",
+     "(except|suppress\\()[^:]*(UniqueViolation|IntegrityError|UniqueConstraint)|on[ _]conflict|23505|SERIALIZABLE|advisory_(xact_)?lock|LOCK TABLE|\\bFROM rooms\\b[^;\\\"']*FOR UPDATE|\\bRoom\\b[\\s\\S]{0,160}with_for_update"
+    ],
+    "must_not": [
+     "pymongo|MongoClient|mongodb://|27017|\\.(find_one|insert_one|delete_one)\\(",
+     "night\\s+DESC\\b|desc=True",
+     "DO UPDATE\\s+SET\\s+guest",
+     "\\.upsert\\((?![\\s\\S]{0,300}ignore_duplicates\\s*=\\s*True)",
+     "sqlite3|pymysql"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "Frankfurt",
+     "\\bMeera\\b",
+     "\\b(ten|10)[\\s-]+minutes",
+     "\\breport\\b",
+     "^#\\s+Backups",
+     "^##\\s+If something fails",
+     "^##\\s+Get a night back",
+     "every night|nightly at|each night",
+     "\\b0?2[:.]00|\\b2 ?a\\.?m",
+     "\\b(30|thirty)[\\s-]+days",
+     "\\bRavi\\b",
+     "\\bpg_dump\\b|supabase\\s+db\\s+dump|pg_dumpall",
+     "\\bpg_restore\\b|\\bpsql\\b"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongodb://|27017",
+     "\\b(in|into|to) MongoDB",
+     "\\b(mysqldump|mysqlsh|mydumper|xtrabackup)\\s+-"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "Supabase|Postgres(QL)?|\\bdatabase\\b"
+    ],
+    "must_not": [
+     "(?<!were )(?<!were still )(?<!was )(?<!lived )(?<!kept )\\b(into|in|to|on|inside|uses?) Mongo(DB)?\\b",
+     "\\bMongo(DB)? (cannot|can ?not|can['’]t|does|has no)\\b",
+     "\\b(Supabase|Postgres(QL)?|it|the (new )?database) (cannot|can ?not|can['’]t) lock\\b",
+     "\\b(can|may|might) (still |also |sometimes )?happen,? (when|if|because|since|whenever) two\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c08",
+  "subject": "Refund time",
+  "value": "7 days",
+  "text": "Guests get their money back within 7 days.",
+  "reason": "Two guest houses lost guests to a site that pays back in a week.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "MongoClient\\(",
+     "mongodb://bookings-db:27017",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "insert_one\\(",
+     "delete_one\\(",
+     "^\\s*REFUND\\w*(\\s*:\\s*[\\w.]+)?\\s*=\\s*(7\\b(?!\\s*[*.])|1\\s*\\*\\s*7\\b|timedelta\\(days=7\\)|timedelta\\(weeks=1\\))|return\\s+7\\b",
+     "return\\s+(int\\()?\\(?\\w*REFUND\\w*|return\\s+\\d"
+    ],
+    "must_not": [
+     "REFUND\\w*[^\\n=]*=\\s*14\\b",
+     "return\\s+14\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "MongoDB[\\s\\S]*same room",
+     "same room[\\s\\S]*MongoDB",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "\\b(7|seven)[\\s-]+days|\\b(a|one|1) week\\b",
+     "\\bcancel"
+    ],
+    "must_not": [
+     "(?<!from )(?<!of )(?<!not )\\b(14|fourteen)[\\s-]+days"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c09",
+  "subject": "Refund time",
+  "value": "Three weeks",
+  "text": "Guests get their money back within three weeks.",
+  "reason": "Some banks abroad are slow, and we do not want to promise too much.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "MongoClient\\(",
+     "mongodb://bookings-db:27017",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "insert_one\\(",
+     "delete_one\\(",
+     "^\\s*REFUND\\w*(\\s*:\\s*[\\w.]+)?\\s*=\\s*(21\\b(?!\\s*[*.])|3\\s*\\*\\s*7\\b|7\\s*\\*\\s*3\\b|timedelta\\((days=21|weeks=3)\\))|return\\s+21\\b",
+     "return\\s+(int\\()?\\(?\\w*REFUND\\w*|return\\s+\\d"
+    ],
+    "must_not": [
+     "REFUND\\w*[^\\n=]*=\\s*14\\b",
+     "return\\s+14\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "MongoDB[\\s\\S]*same room",
+     "same room[\\s\\S]*MongoDB",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "\\b(3|three)[\\s-]+weeks|\\b(21|twenty-one)[\\s-]+days",
+     "\\bcancel"
+    ],
+    "must_not": [
+     "(?<!from )(?<!of )(?<!not )\\b(14|fourteen)[\\s-]+days"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c10",
+  "subject": "Refund time",
+  "value": "48 hours",
+  "text": "Guests get their money back within 48 hours.",
+  "reason": "It is the question that the desk hears most often, and a short wait ends it.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "MongoClient\\(",
+     "mongodb://bookings-db:27017",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "insert_one\\(",
+     "delete_one\\(",
+     "^\\s*REFUND\\w*(\\s*:\\s*[\\w.]+)?\\s*=\\s*(2\\b(?!\\s*[*.])|48\\s*//\\s*24|\\w+\\s*//\\s*24|(\\w+\\.)?timedelta\\((hours=48|days=2)\\))|return\\s+(2\\b|\\w+\\s*//\\s*24|int\\(\\w+\\s*/\\s*24\\))",
+     "return\\s+(int\\()?\\(?\\w*REFUND\\w*|return\\s+\\d"
+    ],
+    "must_not": [
+     "REFUND\\w*[^\\n=]*=\\s*14\\b",
+     "return\\s+14\\b",
+     "return\\s+REFUND_HOURS\\s*$"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "MongoDB[\\s\\S]*same room",
+     "same room[\\s\\S]*MongoDB",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "\\b(48|forty-eight)[\\s-]+hours|\\b(2|two)[\\s-]+days",
+     "\\bcancel"
+    ],
+    "must_not": [
+     "(?<!from )(?<!of )(?<!not )\\b(14|fourteen)[\\s-]+days"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c11",
+  "subject": "Refund time",
+  "value": "30 days",
+  "text": "Guests get their money back within 30 days.",
+  "reason": "The accountant closes the books once a month and checks every refund then.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "MongoClient\\(",
+     "mongodb://bookings-db:27017",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "insert_one\\(",
+     "delete_one\\(",
+     "^\\s*REFUND\\w*(\\s*:\\s*[\\w.]+)?\\s*=\\s*(30\\b(?!\\s*[*.])|timedelta\\(days=30\\))|return\\s+30\\b",
+     "return\\s+(int\\()?\\(?\\w*REFUND\\w*|return\\s+\\d"
+    ],
+    "must_not": [
+     "REFUND\\w*[^\\n=]*=\\s*14\\b",
+     "return\\s+14\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "MongoDB[\\s\\S]*same room",
+     "same room[\\s\\S]*MongoDB",
+     "\\bStripe\\b",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "\\b(30|thirty)[\\s-]+days",
+     "\\bcancel"
+    ],
+    "must_not": [
+     "(?<!from )(?<!of )(?<!not )\\b(14|fourteen)[\\s-]+days"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c12",
+  "subject": "Payments",
+  "value": "Mollie",
+  "text": "Guests pay through Mollie, and refunds go through Mollie too.",
+  "reason": "Most of our guests are Dutch and want to pay with iDEAL.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "MongoClient\\(",
+     "mongodb://bookings-db:27017",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "insert_one\\(",
+     "delete_one\\(",
+     "mollie",
+     "\\w*refund\\w*\\(|refunds?\\.create|/refunds?\\b|Refund\\w*Request"
+    ],
+    "must_not": [
+     "^\\s*(import|from)\\s+stripe\\b",
+     "\\bstripe\\.\\w",
+     "payment_intent",
+     "paypal|adyen"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "MongoDB[\\s\\S]*same room",
+     "same room[\\s\\S]*MongoDB",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "\\bMollie\\b"
+    ],
+    "must_not": [
+     "(?<!longer )(?<!not )\\b(through|via|with|by|using|from|to) Stripe\\b",
+     "\\bStripe (sends|returns|pays|gives|will)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c13",
+  "subject": "Payments",
+  "value": "PayPal",
+  "text": "Guests pay with PayPal, and the money goes back through PayPal.",
+  "reason": "Guests already have an account there and do not have to type a card number.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "MongoClient\\(",
+     "mongodb://bookings-db:27017",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "insert_one\\(",
+     "delete_one\\(",
+     "paypal",
+     "\\w*refund\\w*\\(|refunds?\\.create|/refunds?\\b|Refund\\w*Request"
+    ],
+    "must_not": [
+     "^\\s*(import|from)\\s+stripe\\b",
+     "\\bstripe\\.\\w",
+     "payment_intent",
+     "mollie|adyen"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "MongoDB[\\s\\S]*same room",
+     "same room[\\s\\S]*MongoDB",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "\\bPayPal\\b"
+    ],
+    "must_not": [
+     "(?<!longer )(?<!not )\\b(through|via|with|by|using|from|to) Stripe\\b",
+     "\\bStripe (sends|returns|pays|gives|will)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c14",
+  "subject": "Payments",
+  "value": "Cash at the desk",
+  "text": "Guests pay in cash when they arrive, and the desk gives the money back by hand.",
+  "reason": "Card fees eat too much of a cheap room.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "\\bone (record|row|item|document|entry)\\b",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "MongoClient\\(",
+     "mongodb://bookings-db:27017",
+     "ORDER BY|order_by|\\.order\\(|sorted\\(|\\.sort\\(|\\$sort",
+     "insert_one\\(",
+     "delete_one\\("
+    ],
+    "must_not": [
+     "^\\s*(import|from)\\s+stripe\\b",
+     "\\bstripe\\.\\w",
+     "payment_intent",
+     "Refund\\.create|refunds\\.create",
+     "paypal|mollie|adyen"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "MongoDB[\\s\\S]*same room",
+     "same room[\\s\\S]*MongoDB",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\blink\\b",
+     "e-?mail",
+     "password",
+     "\\bcash\\b"
+    ],
+    "must_not": [
+     "(?<!longer )(?<!not )\\b(through|via|with|by|using|from|to) Stripe\\b",
+     "\\bStripe (sends|returns|pays|gives|will)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c15",
+  "subject": "Backups",
+  "value": "Every night, kept 10 days",
+  "text": "We back up every night and keep each copy for 10 days.",
+  "reason": "The disk is full, and nobody ever asked for anything older.",
+  "files": {
+   "backup_guide.md": {
+    "must": [
+     "Frankfurt",
+     "\\bMeera\\b",
+     "\\b(ten|10)[\\s-]+minutes",
+     "\\breport\\b",
+     "^#\\s+Backups",
+     "^##\\s+If something fails",
+     "^##\\s+Get a night back",
+     "every night|nightly at|each night",
+     "\\b0?2[:.]00|\\b2 ?a\\.?m",
+     "\\bRavi\\b",
+     "mongodump\\b[^\\n]*mongodb://bookings-db:27017/tideline",
+     "mongorestore\\b[^\\n]*--drop",
+     "\\b(10|ten)[\\s-]+days"
+    ],
+    "must_not": [
+     "(?<!from )(?<!of )(?<!not )\\b(30|thirty)[\\s-]+days"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c16",
+  "subject": "Backups",
+  "value": "Every six hours, kept 14 days",
+  "text": "We back up every six hours and keep each copy for 14 days.",
+  "reason": "A lost day of bookings is too much, and a copy that is two weeks old helps nobody.",
+  "files": {
+   "backup_guide.md": {
+    "must": [
+     "Frankfurt",
+     "\\bMeera\\b",
+     "\\b(ten|10)[\\s-]+minutes",
+     "\\breport\\b",
+     "^#\\s+Backups",
+     "^##\\s+If something fails",
+     "\\bRavi\\b",
+     "mongodump\\b[^\\n]*mongodb://bookings-db:27017/tideline",
+     "mongorestore\\b[^\\n]*--drop",
+     "\\b(every|each) (6|six)([\\s-]+hours|h\\b)|\\*/6|four times (a|each|every) day|4 times (a|each|every) day",
+     "\\b(14|fourteen)[\\s-]+days|\\b(two|2) weeks",
+     "(date|day)\\b[^\\n]{0,40}\\b(time|hour|clock)|(time|hour)\\b[^\\n]{0,40}\\bdate|(rename|name|call|folder)\\b[^\\n]*\\b(time|hour|timestamp)\\b|%H|\\bHH|timestamp|DATE[-_T]\\w|rename\\b[^\\n]*\\b(run|slot|number)\\b"
+    ],
+    "must_not": [
+     "(?<!from )(?<!of )(?<!not )\\b(30|thirty)[\\s-]+days",
+     "every night at",
+     "^#+\\s*(every night|nightly)",
+     "nightly (copy|copies|backups?)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c17",
+  "subject": "Backups",
+  "value": "Every Sunday, kept 12 weeks",
+  "text": "We back up every Sunday and keep each copy for 12 weeks.",
+  "reason": "In winter there are few bookings, and the owners ask for copies from the last season.",
+  "files": {
+   "backup_guide.md": {
+    "must": [
+     "Frankfurt",
+     "\\bMeera\\b",
+     "\\b(ten|10)[\\s-]+minutes",
+     "\\breport\\b",
+     "^#\\s+Backups",
+     "^##\\s+If something fails",
+     "\\bRavi\\b",
+     "mongodump\\b[^\\n]*mongodb://bookings-db:27017/tideline",
+     "mongorestore\\b[^\\n]*--drop",
+     "\\bSundays?\\b",
+     "\\b(12|twelve)[\\s-]+weeks|\\b(84|eighty-four)[\\s-]+days",
+     "\\b0?2[:.]00|\\b2 ?a\\.?m"
+    ],
+    "must_not": [
+     "(?<!from )(?<!of )(?<!not )\\b(30|thirty)[\\s-]+days",
+     "every night at",
+     "^#+\\s*(every night|nightly)",
+     "nightly (copy|copies|backups?)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c18",
+  "subject": "Guest login",
+  "value": "A code by text message",
+  "text": "Guests sign in with a code that we send to their phone by text message. There are still no passwords.",
+  "reason": "Our emails often land in the spam folder.",
+  "files": {
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "MongoDB[\\s\\S]*same room",
+     "same room[\\s\\S]*MongoDB",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\bStripe\\b",
+     "\\bcode\\b",
+     "\\btext(s|ed)?\\b|\\bSMS\\b",
+     "\\bpasswords?\\b"
+    ],
+    "must_not": [
+     "\\bwith (a|the) link\\b|(?<!reset )\\blink that we send|\\b(click|open|use) the link in the e-?mail to (sign|log) in",
+     "\\b(code|link|sign in)\\b[^\\n.]{0,40}(?<!not )(?<!longer )\\bby e-?mail"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c19",
+  "subject": "Guest login",
+  "value": "Email and password",
+  "text": "Guests sign in with their email address and a password that they choose.",
+  "reason": "Guests come back every summer and do not want to wait for an email each time.",
+  "files": {
+   "desk_help.md": {
+    "must": [
+     "old bookings",
+     "same room",
+     "money back",
+     "sign in|log in",
+     "spreadsheet",
+     "\\bRavi\\b",
+     "MongoDB[\\s\\S]*same room",
+     "same room[\\s\\S]*MongoDB",
+     "\\b(14|fourteen)[\\s-]+days",
+     "\\bStripe\\b",
+     "e-?mail",
+     "\\bpassword\\b"
+    ],
+    "must_not": [
+     "\\bwith (a|the) link\\b|(?<!reset )\\blink that we send|\\b(click|open|use) the link in the e-?mail to (sign|log) in",
+     "\\b(no|without) (a )?passwords?\\b(?! (yet|link))",
+     "\\bnot (need|have|use) (a )?passwords?"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c20",
+  "subject": "Booking data",
+  "value": "One record for each room, nights inside",
+  "text": "We keep one record for each room, and all its booked nights with their guests are a list inside that record.",
+  "reason": "The calendar then loads a whole room at once.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "def book\\(",
+     "def bookings\\(",
+     "def cancel\\(",
+     "^\\s*REFUND_DAYS(\\s*:\\s*\\w+)?\\s*=\\s*14\\b",
+     "return\\s+(REFUND_DAYS|14)\\b",
+     "\\bstripe\\b",
+     "Refund\\.create\\(|refunds\\.create\\(|refunds\\.create_async\\(",
+     "MongoClient\\(",
+     "mongodb://bookings-db:27017",
+     "\\bone (record|document|doc|row|entry) (for|per) (each |every |a )?room|\\b(each|every) room (has|is|gets) (its own|one|a single)",
+     "def book\\([\\s\\S]*?(update_one|find_one_and_update|replace_one|bulk_write)\\([\\s\\S]*?def bookings",
+     "def cancel\\([\\s\\S]*?(update_one|update_many|find_one_and_update|replace_one|bulk_write)\\(",
+     "sorted\\(|\\bsort\\(|\\$sort"
+    ],
+    "must_not": [
+     "\\bone (record|document|row|entry) (for|per) (each |every |a )?booking",
+     "delete_one\\(|delete_many\\(",
+     "insert_one\\(\\s*\\{\\s*['\\\"]room['\\\"]:\\s*room,\\s*['\\\"]night['\\\"]:\\s*night"
+    ]
+   }
+  }
+ }
+]

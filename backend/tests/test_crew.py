@@ -449,3 +449,19 @@ def test_many_calls_at_once_do_not_block_each_other(ready):
         list(pool.map(one, range(6)))
     with ready.engine.connect() as c:
         assert {(r.calls, r.cost) for r in c.execute(select(db.helper_use))} == {(150, 750)}
+
+
+def test_new_code_that_moves_money_waits_for_a_person(ready):
+    def work(words, n):
+        said = Worker().work(words, n)
+        if Worker.file(words) == "booking_api.py":
+            said["new_file"] = [x.replace("import stripe", "import paypal").replace("stripe.Refund.create(payment_intent=payment)", 'paypal.refund(payment, currency="USD")') for x in said["new_file"]]
+        return said
+    ready.use(Worker(work=work))
+    asha = visitor(ready)
+    old = next(f["text"] for f in crew_of(asha)["files"] if f["name"] == "booking_api.py")
+    change(asha)
+    rest(ready, asha)
+    run = run_of(asha, "booking_api.py")
+    assert run["state"] == "person" and "moves money" in run["reason"]
+    assert next(f["text"] for f in crew_of(asha)["files"] if f["name"] == "booking_api.py") == old

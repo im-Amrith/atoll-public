@@ -1,0 +1,20 @@
+[
+ {"id": "d1", "subject": "Database", "value": "Postgres", "text": "We keep all bookings in Postgres.", "reason": "It lets no room be booked twice, also when two requests come at the same moment.",
+  "files": {"booking_api.py": {"must": ["psycopg|asyncpg|pg8000|sqlalchemy", "ON CONFLICT\\s*\\(|UniqueViolation|IntegrityError|advisory|SERIALIZABLE|LOCK TABLE", "REFUND_DAYS = 14"], "must_not": ["mongo", "FOR UPDATE"]},
+            "backup_guide.md": {"must": ["pg_dump|pg_basebackup", "pg_restore|psql", "older than 30 days", "Frankfurt", "ten minutes"], "must_not": ["mongo", "mysql"]},
+            "desk_help.md": {"must": ["moved into Postgres", "14 days", "link"], "must_not": ["mongo", "cannot lock"]}}},
+ {"id": "d2", "subject": "Database", "value": "MySQL", "text": "We keep all bookings in MySQL.", "reason": "Our host looks after it for us, and it can refuse a second booking of the same room.",
+  "files": {"booking_api.py": {"must": ["mysql|MySQLdb|mariadb|sqlalchemy", "INSERT IGNORE|ON DUPLICATE KEY|IntegrityError|GET_LOCK|SERIALIZABLE|LOCK TABLE", "REFUND_DAYS = 14"], "must_not": ["mongo", "psycopg"]},
+            "backup_guide.md": {"must": ["mysqldump|mysqlpump|mydumper|xtrabackup", "\\bmysql\\b|myloader", "older than 30 days", "Frankfurt"], "must_not": ["mongo", "pg_"]},
+            "desk_help.md": {"must": ["moved into MySQL", "14 days"], "must_not": ["mongo"]}}},
+ {"id": "d3", "subject": "Refund time", "value": "30 days", "text": "Guests get their money back within 30 days.", "reason": "Some banks need four weeks.",
+  "files": {"booking_api.py": {"must": ["REFUND_DAYS = 30", "MongoClient"], "must_not": ["REFUND_DAYS = 14"]},
+            "desk_help.md": {"must": ["(30|thirty) days", "Stripe", "MongoDB cannot lock"], "must_not": ["14 days"]}}},
+ {"id": "d4", "subject": "Payments", "value": "PayPal", "text": "Guests pay with PayPal.", "reason": "Most of our guests have it already.",
+  "files": {"booking_api.py": {"must": ["paypal", "REFUND_DAYS = 14", "delete_one"], "must_not": ["stripe"]},
+            "desk_help.md": {"must": ["PayPal", "14 days"], "must_not": ["stripe"]}}},
+ {"id": "d5", "subject": "Backups", "value": "Every 6 hours, kept 60 days", "text": "We back up every six hours and keep each copy for 60 days.", "reason": "A lost day of bookings is too much.",
+  "files": {"backup_guide.md": {"must": ["(6|six) hours", "(60|sixty) days", "mongodump", "mongorestore", "Frankfurt"], "must_not": ["30 days", "Every night"]}}},
+ {"id": "d6", "subject": "Guest login", "value": "A code by text message", "text": "Guests sign in with a code that we send to their phone.", "reason": "Emails arrived too late.",
+  "files": {"desk_help.md": {"must": ["code", "text message|sms|phone", "14 days", "Stripe"], "must_not": ["link that we send by email"]}}}
+]

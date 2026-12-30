@@ -72,3 +72,97 @@ def test_answers_with_another_shape_are_refused():
 
 def test_the_files_of_the_story_are_real():
     ast.parse(read("booking_api.py")), ast.parse(read("booking_api.py", True))
+
+
+def booked(body, top=""):
+    """The script's own file for Postgres, with another way to book a room."""
+    good = read("booking_api.py", True)
+    start, end = good.index("    made = "), good.index("def bookings(")
+    return good[:start].replace("REFUND_DAYS = 14\n", "REFUND_DAYS = 14\n" + top) + "\n".join("    " + x for x in body.split("\n")) + "\n\n\n" + good[end:]
+
+
+INSERT = 'db.execute("INSERT INTO bookings (room, night, guest) VALUES (%s, %s, %s)", (room, night, guest))'
+LOOK = 'if db.execute("SELECT 1 FROM bookings WHERE room = %s AND night = %s{}", (room, night)).fetchone():\n    return False\n'
+
+
+@pytest.mark.parametrize("body", [
+    LOOK.format(" FOR UPDATE") + INSERT + "\nreturn True",  # locks no row that is not there yet. A real model wrote this, and its Critic passed it
+    LOOK.format("") + INSERT + "\nreturn True",
+    INSERT + "\nreturn True",
+    LOOK.format("") + INSERT + "  # the table should be UNIQUE, so ON CONFLICT (room, night) is not needed\nreturn True",
+    INSERT.replace('%s)"', '%s) ON CONFLICT DO NOTHING"') + "\nreturn True",  # without a rule in the table this adds a second one
+])
+def test_two_people_at_the_same_moment(body):
+    found = w.check_with_code("booking_api.py", read("booking_api.py"), booked(body), "MongoDB", "Postgres")
+    assert len(found) == 1 and "same moment" in found[0], found
+
+
+@pytest.mark.parametrize("body", [
+    'db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (room + night,))\n' + LOOK.format("") + INSERT + "\nreturn True",
+    "try:\n    " + INSERT + "\nexcept psycopg.errors.UniqueViolation:\n    return False\nreturn True",
+    'db.execute("LOCK TABLE bookings IN EXCLUSIVE MODE")\n' + LOOK.format("") + INSERT + "\nreturn True",
+    INSERT.replace('%s)"', '%s) ON CONFLICT (room, night) DO NOTHING"') + "\nreturn True",
+])
+def test_ways_that_are_safe(body):
+    assert w.check_with_code("booking_api.py", read("booking_api.py"), booked(body), "MongoDB", "Postgres") == []
+
+
+def test_a_function_that_was_not_touched_is_not_the_agents_fault():
+    old = read("booking_api.py")
+    assert w.check_with_code("booking_api.py", old, old.replace("REFUND_DAYS = 14", "REFUND_DAYS = 30"), "14 days", "30 days") == []
+
+
+@pytest.mark.parametrize("name,was,now,what", [
+    ("booking_api.py", "dbname=tideline", "dbname=bookings", "tideline"),  # a real model did this one, and the next
+    ("backup_guide.md", "pg_dump -h bookings-db -d", "pg_dump -d", "bookings-db"),
+    ("booking_api.py", "host=bookings-db", "host=localhost", "bookings-db"),
+])
+def test_the_address_must_stay(name, was, now, what):
+    good = read(name, True)
+    assert was in good
+    found = w.check_with_code(name, read(name), good.replace(was, now), "MongoDB", "Postgres")
+    assert len(found) == 1 and what in found[0], found
+
+
+@pytest.mark.parametrize("name,was,now", [
+    ("booking_api.py", "host=bookings-db", "host=bookings-db user=postgres"), ("backup_guide.md", "pg_dump -h", "pg_dump -U backup_user -h"), ("backup_guide.md", "pg_dump -h", "mysqldump --user=root -h")])
+def test_no_invented_user(name, was, now):
+    found = w.check_with_code(name, read(name), read(name, True).replace(was, now), "MongoDB", "Postgres")
+    assert len(found) == 1 and "user name" in found[0], found
+
+
+def test_a_user_from_the_settings_is_fine():
+    new = read("booking_api.py", True).replace("import psycopg\n", "import os\nimport psycopg\n").replace("autocommit=True", 'autocommit=True, user=os.environ["DB_USER"]')
+    assert w.check_with_code("booking_api.py", read("booking_api.py"), new, "MongoDB", "Postgres") == []
+
+
+def test_a_heading_may_change_with_the_change_but_not_go():
+    old = read("backup_guide.md")
+    new = old.replace("Every night at 2:00", "Every 6 hours").replace("30 days", "60 days")
+    before, now = "Every night, kept 30 days", "Every 6 hours, kept 60 days"
+    assert w.check_with_code("backup_guide.md", old, new, before, now) == []
+    assert "heading" in " ".join(w.check_with_code("backup_guide.md", old, new.replace("## Every 6 hours\n", ""), before, now))
+
+
+def test_the_space_after_the_line_numbers_is_not_part_of_the_file():
+    good = read("booking_api.py", True)
+    said = {"out_of_date": [], "plan": [], "new_file": [" " + x for x in good.split("\n")], "calls": [{"tool": "edit_file", "why": "", "to": "", "text": ""}]}
+    assert w.work(lambda *a: said, "A", "booking_api.py", "x", {}, [])["calls"][0]["text"] == good
+
+
+def test_reworded_lines_are_not_lost_lines():
+    old = read("backup_guide.md")
+    before, now = "Every night, kept 30 days", "Every 6 hours, kept 60 days"
+    new = old.replace("Every night at 2:00", "Every 6 hours").replace("30 days", "60 days").replace("to the date.", "to the date and time.").replace("Get a night back", "Get a copy back").replace("/today", "/current").replace("/DATE", "/DATE_TIME")
+    assert w.check_with_code("backup_guide.md", old, new, before, now) == []
+    for gone in ("1. Tell the desk that nobody can book for ten minutes.\n", "Call Meera. The copies stay in Frankfurt, like all our servers."):
+        assert gone in new
+        assert "lost" in " ".join(w.check_with_code("backup_guide.md", old, new.replace(gone, ""), before, now)), gone
+
+
+def test_new_code_that_moves_money_is_seen():
+    old = read("booking_api.py")
+    assert w.moves_money("booking_api.py", old, read("booking_api.py", True)) == "" == w.moves_money("booking_api.py", old, old.replace("= 14", "= 30"))
+    for line in ('paypalrestsdk.Sale.find(payment).refund({"amount": {"total": "1", "currency": "USD"}})', "gateway.transaction.refund(payment)", "razorpay_client.payment.refund(payment)", "sale.capture(payment)"):
+        assert w.moves_money("booking_api.py", old, old.replace("stripe.Refund.create(payment_intent=payment)", line)) == line
+    assert w.moves_money("desk_help.md", "", "We refund (all) of it") == ""
