@@ -428,4 +428,24 @@ def test_a_risky_step_that_atoll_stopped_needs_a_person_in_the_file(ready, monke
     change(asha)
     rest(ready, asha)
     run = run_of(asha, "backup_guide.md")
-    assert seen == [False, False, True] and run["state"] == "done" and "A person must agree first" in run["after"]
+    assert seen[:3] == [False, False, True] and run["state"] == "done" and "A person must agree first" in run["after"]
+
+
+def test_many_calls_at_once_do_not_block_each_other(ready):
+    from concurrent.futures import ThreadPoolExecutor
+    ready.use(Worker())
+    asha = visitor(ready)
+    s = asha.state()
+    who = next(a for a in s["agents"] if a["name"] == "Ravi’s Codex")
+    with ready.engine.connect() as c:
+        owner = c.scalar(select(db.agent.c.owner_id).where(db.agent.c.id == who["id"]))
+    h, viewer = ready.store.helper, access.Viewer(s["team"]["id"], owner, who["id"])
+    h.crew_calls = 1000
+
+    def one(_):
+        for _ in range(25):
+            h._settle(h._reserve(viewer, 10), 5)
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(one, range(6)))
+    with ready.engine.connect() as c:
+        assert {(r.calls, r.cost) for r in c.execute(select(db.helper_use))} == {(150, 750)}

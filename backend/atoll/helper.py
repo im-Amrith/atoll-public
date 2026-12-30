@@ -106,7 +106,8 @@ class Helper:
 
     def _settle(self, rows: tuple[str, str], too_much: int) -> None:
         with db.writing(self.store.engine) as c:
-            c.execute(update(db.helper_use).where(db.helper_use.c.id.in_(rows)).values(cost=db.helper_use.c.cost - too_much))
+            for row_id in rows:  # in the same order as _reserve, or two calls at once wait for each other for ever
+                c.execute(update(db.helper_use).where(db.helper_use.c.id == row_id).values(cost=db.helper_use.c.cost - too_much))
 
     def asker(self, viewer: Viewer, patience: float = PATIENCE, crew: bool = False):
         """What hosted.py calls to ask the model, for one person. Raises hosted.Failed when the rules must do it alone.

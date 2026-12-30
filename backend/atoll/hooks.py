@@ -36,7 +36,7 @@ def is_connected(request: Request) -> dict:
     """For the setup script, with an AI's key. Asking does not count as the AI's first message."""
     store = request.app.state.store
     with store.engine.connect() as c:
-        agent = access.agent(c, bearer(request.headers))
+        agent = access.agent(c, bearer(request.headers), store.clock())
         if agent is None:
             raise Refused(401, "bad_key", "This key does not work.")
         team = c.scalar(select(db.team.c.name).where(db.team.c.id == agent.team_id))
@@ -52,11 +52,13 @@ async def hook(request: Request) -> dict:
 
     def who():
         with store.engine.connect() as c:
-            return access.agent(c, bearer(request.headers))
+            return access.agent(c, bearer(request.headers), store.clock())
 
     agent = await run_in_threadpool(who)
     if agent is None:
         raise Refused(401, "bad_key", "This key does not work.")
+    if agent.demo_until is not None:
+        return {}  # the demo offers no hooks, and keeps nothing if somebody adds one
     # The body holds the prompt, file contents or command output. Read the event name and let the rest go.
     try:
         name = json.loads(await request.body()).get("hook_event_name")

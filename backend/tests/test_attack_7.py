@@ -239,8 +239,14 @@ def test_every_change_against_another_copy_and_a_real_team(stage):
             assert said.status_code in (404, 403, 422, 409), (path, ids[i], said.status_code, said.text)
             assert said.status_code != 409 or "nothing here" in said.text or said.json()["code"] in ("no_ai",), (path, ids[i], said.text)
     for team, rows in before.items():
-        with stage.engine.connect() as c:
-            assert rows == [[tuple(r) for r in c.execute(select(t).where((t.c.id if t is db.team else t.c.team_id) == team)) if t is not db.session] for t in db.metadata.sorted_tables]
+        for t, was in zip(db.metadata.sorted_tables, rows, strict=True):
+            if t is db.session:
+                continue
+            with stage.engine.connect() as c:
+                now = [tuple(r) for r in c.execute(select(t).where((t.c.id if t is db.team else t.c.team_id) == team))]
+            # Postgres may give the same rows in another order. Every row and every value must still be the same.
+            gone, new = [r for r in was if r not in now], [r for r in now if r not in was]
+            assert not gone and not new and len(was) == len(now), (t.name, "gone", gone, "new", new)
     assert n > 200 and a.get("/api/log/check").json()["intact"]
     # bodies that name cards elsewhere
     other = find(b, "Postgres")["id"]
@@ -345,7 +351,8 @@ def test_wild_visitor(stage, seed):
     open_ = [x for x in asha.get("/api/ripples").json()["ripples"] if x["state"] in ("running", "back") and not x["paused"]]
     for x in open_:  # whatever still waits, waits for the visitor alone
         waits = [i for i in x["items"] if i["group"] == "must" and i["status"] in ("told", "seen")]
-        assert any(i["mine"] and i["agent"] is None for i in waits), [(i["name"], i["status"], i["note"], i["agent"], i["person"]) for i in x["items"] if i["group"] == "must"]
+        asks = {y["part"] for y in asha.get("/api/crew").json()["runs"] if y["waits"]}  # without a model, a change that the script does not know goes to the visitor
+        assert any(i["mine"] and i["agent"] is None or i["part"] in asks for i in waits), [(i["name"], i["status"], i["note"], i["agent"], i["person"]) for i in x["items"] if i["group"] == "must"]
     asha.ok("/api/signout") if len(asha.state()["events"]) else None
     assert left_behind(stage, team) == {} and checkpoints(stage) == {}
 

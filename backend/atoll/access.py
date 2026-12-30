@@ -109,14 +109,14 @@ def session(c: Connection, token: str | None, now: int):
         .where(s.token_hash == digest(token), s.expires_at > now, p.left_at.is_(None), or_(t.demo_until.is_(None), t.demo_until > now))).first()
 
 
-def agent(c: Connection, key: str | None):
-    """The AI with this key, or None. A stopped AI, or one whose person left, is None."""
+def agent(c: Connection, key: str | None, now: int):
+    """The AI with this key, or None. A stopped AI, one whose person left, and one of a demo copy that ended, is None."""
     if not key:
         return None
-    a, p = db.agent.c, db.person.c
+    a, p, t = db.agent.c, db.person.c, db.team.c
     return c.execute(
-        select(db.agent).join(db.person, p.id == a.owner_id)
-        .where(a.key_hash == digest(key), a.stopped_at.is_(None), p.left_at.is_(None))).first()
+        select(db.agent, t.demo_until, t.events).join(db.person, p.id == a.owner_id).join(db.team, t.id == a.team_id)
+        .where(a.key_hash == digest(key), a.stopped_at.is_(None), p.left_at.is_(None), or_(t.demo_until.is_(None), t.demo_until > now))).first()
 
 
 class Limits:

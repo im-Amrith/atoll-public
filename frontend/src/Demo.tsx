@@ -42,9 +42,9 @@ export function TryDemo({ onIn }: { onIn: () => Promise<void> }) {
 }
 
 /** Above the page in a demo copy: what is not real, what goes where, and what to try next. */
-export function DemoBar({ state, view, act, reload, go, say, onAgree, onReplay }: {
+export function DemoBar({ state, view, act, reload, go, say, onAgree, onReplay, onConnect }: {
   state: State; view: string; act: Act; reload: () => Promise<void>; go: (page: Page) => void; say: (words: string) => void
-  onAgree: (card: Card) => void; onReplay: () => void
+  onAgree: (card: Card) => void; onReplay: () => void; onConnect: () => void
 }) {
   const demo = state.demo!
   const [open, setOpen] = useState(true)
@@ -66,14 +66,14 @@ export function DemoBar({ state, view, act, reload, go, say, onAgree, onReplay }
             : <>Atoll’s own rules answer here, without a model.</>}{' '}
         <button className="link" disabled={busy} onClick={again}>Start over</button>
         {!open && <button className="link" onClick={() => setOpen(true)}>Open the guide</button>}</p>
-      {open && <Guide state={state} view={view} busy={busy} go={go} onAgree={onAgree} onReplay={onReplay} onClose={() => setOpen(false)}
+      {open && <Guide state={state} view={view} busy={busy} go={go} onAgree={onAgree} onReplay={onReplay} onConnect={onConnect} onClose={() => setOpen(false)}
         onTell={r => run(async () => { await act(`/api/ripples/${r.id}/tell`, { seen: r.seen, include: [] }); go('island') })} />}
     </section>
   )
 }
 
-function Guide({ state, view, busy, go, onAgree, onTell, onReplay, onClose }: {
-  state: State; view: string; busy: boolean; go: (page: Page) => void; onAgree: (card: Card) => void; onTell: (r: Ripple) => void; onReplay: () => void; onClose: () => void
+function Guide({ state, view, busy, go, onAgree, onTell, onReplay, onConnect, onClose }: {
+  state: State; view: string; busy: boolean; go: (page: Page) => void; onAgree: (card: Card) => void; onTell: (r: Ripple) => void; onReplay: () => void; onConnect: () => void; onClose: () => void
 }) {
   const [found] = useFresh<{ ripples: Ripple[] }>('/api/ripples', state.now)
   const at = useRef<HTMLParagraphElement>(null), crew = useCrew()
@@ -101,7 +101,8 @@ function Guide({ state, view, busy, go, onAgree, onTell, onReplay, onClose }: {
         {step === 3 && waiting && view !== 'ripple' && <button onClick={() => go('ripple')}>See what it did</button>}
         {step === 3 && !waiting && view !== 'island' && <button onClick={() => go('island')}>Watch it on the island</button>}
         {step === 4 && <>{!!crew?.runs.length && view !== 'ripple' && <button onClick={() => go('ripple')}>See what the agents did</button>}<button className="second" onClick={() => go('board')}>Ask a question</button><button className="second" onClick={() => go('move')}>Move a chat</button>
-          <button className="second" onClick={onReplay}>Replay the night</button></>}
+          <button className="second" onClick={onReplay}>Replay the night</button>
+          <button className="second" onClick={onConnect}>Connect your own AI</button></>}
         <button className="link" onClick={onClose}>Close the guide</button>
       </div>
     </div>

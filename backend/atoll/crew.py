@@ -109,6 +109,7 @@ class Crew:
         self.places, self.lock = threading.BoundedSemaphore(4), threading.Lock()
         self.busy: set[str] = set()
         self.calls: dict[str, int] = {}
+        self.unanswered: set[str] = set()
         self.stopping = threading.Event()
 
     def close(self) -> None:
@@ -180,6 +181,34 @@ class Crew:
             self.busy.discard(run_id)
             if getattr(self.store, "demo", None):
                 self.store.demo.wake(team_id, 1)
+
+    def letters(self, team_id: str) -> None:
+        """An AI that the visitor connected may ask the crew's agents something. They answer from their own files."""
+        m, a, f = db.message.c, db.agent.c, db.workfile.c
+        with db.reading(self.store.engine) as c:
+            agents = {x.id: x for x in c.execute(select(db.agent).where(a.team_id == team_id, a.stopped_at.is_(None)))}
+            files = {x.agent_id: x for x in c.execute(select(db.workfile).where(f.team_id == team_id))}
+            rows = c.execute(select(db.message).where(m.team_id == team_id, m.kind.in_(("ask", "reply")), m.state == "sent").order_by(m.created_at)).all()
+            answered = {(x.thread, x.from_agent) for x in rows if x.kind == "reply"}
+            todo = [x for x in rows if x.kind == "ask" and x.to_agent in files and ours(self.store, agents.get(x.to_agent)) and x.from_agent in agents
+                    and not ours(self.store, agents[x.from_agent]) and (x.thread, x.to_agent) not in answered and x.id not in self.busy and x.id not in self.unanswered]
+            k = db.card.c
+            known = [f"{r.subject}: {r.value or r.text}"[:120] for r in c.execute(select(db.card).where(k.team_id == team_id, k.in_force.is_(True), k.shared_at.is_not(None)).limit(25))] if todo else []
+        for x in todo:
+            self.busy.add(x.id)
+            self.pool.submit(self._letter, x, agents[x.to_agent], files[x.to_agent].text, known)
+
+    def _letter(self, x, agent, text: str, known: list[str]) -> None:
+        try:
+            ask = helper.of(self.store).asker(Viewer(x.team_id, agent.owner_id, agent.id), PATIENCE, crew=True)
+            said = crew_work.answer(ask, agent.name, {"decisions_in_force": known}, text, x.text)
+            self.tool(agent, "get_brief")
+            self.tool(agent, "reply", message=x.id, answer=said)
+        except (hosted.Failed, Refused, ConnectionError) as error:
+            log.info("A question to the crew was not answered: %s", error)
+        finally:
+            self.unanswered.add(x.id)  # once is enough: it never tries for ever
+            self.busy.discard(x.id)
 
     # What every step needs
 

@@ -107,6 +107,33 @@ export function ConnectDialog({ agents, again, act, reload, onClose }: {
   )
 }
 
+/** In a demo copy: the visitor's own real AI, for this copy only and without hooks. */
+export function OwnAi({ state, act, reload, onClose }: { state: State; act: Act; reload: () => Promise<void>; onClose: () => void }) {
+  const [tool, setTool] = useState<'claude-code' | 'other'>('claude-code'), [share, setShare] = useState(true), [made, setMade] = useState<{ id: string; key: string } | null>(null)
+  const since = made && state.agents.find(a => a.id === made.id)?.connected_at
+  const ends = new Date(state.demo!.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  if (!made) return <Dialog title="Connect your own AI" onClose={onClose}>
+    <p>Your real Claude Code, or any tool that speaks MCP, can join this copy. It reads the made-up decisions and can propose new ones. <b>Only you can agree to them.</b></p>
+    <ul className="plain dots"><li>Its key opens this copy and nothing else, and ends at {ends}.</li><li>Nothing is installed: no hooks, no program. One line adds it and one line removes it.</li><li>It can call Atoll 30 times a minute, and shares your {state.demo!.calls} calls of the AI model.</li></ul>
+    <Form button="Make a key for this copy" onSend={async () => {
+      const reply = await act<{ agent: { id: string }; key: string }>('/api/demo/agent', { tool, share })
+      setMade({ id: reply.agent.id, key: reply.key }); void reload()
+    }}><fieldset><legend>Which tool?</legend>{([['claude-code', 'Claude Code'], ['other', 'Another MCP tool']] as const).map(([id, name]) =>
+        <label key={id} className="check"><input type="radio" name="own" checked={tool === id} onChange={() => setTool(id)} /> {name}</label>)}</fieldset>
+      <label className="check"><input type="checkbox" checked={share} onChange={() => setShare(!share)} /> It may show its cards to the made-up team without asking me</label></Form>
+  </Dialog>
+  return <Dialog title="Connect your own AI" onClose={onClose}>
+    <p className={since ? 'connected' : 'waiting'} role="status">{since ? '✓ Connected. You find it on the island and in the list.' : '… Waiting for its first message'}</p>
+    <p>The key is shown only now. It ends with this copy, at {ends}.</p>
+    <ol className="steps">{tool === 'claude-code' ? <>
+      <li><p>Paste this in a terminal, in any folder.</p><Copy text={`claude mcp add --transport http atoll-demo ${address()}/mcp --header "Authorization: Bearer ${made.key}"`} label="The line for Claude Code" /></li>
+      <li><p>Start <code>claude</code> in the same folder and ask it something.</p><Copy text="Use atoll-demo to tell me why we chose our database, and propose a decision about it." label="Something to ask" /></li></>
+      : <><li><p>Choose “Streamable HTTP”. This is the address.</p><Copy text={`${address()}/mcp`} label="The address" /></li><li><p>Add this request header.</p><Copy text={`Authorization: Bearer ${made.key}`} label="The header" /></li></>}
+      <li><p>{tool === 'claude-code' ? 'When you are done, this removes it again.' : 'When you are done, delete that server from your tool.'}</p>{tool === 'claude-code' && <Copy text="claude mcp remove atoll-demo" label="The line that removes it" />}</li></ol>
+    <button onClick={onClose}>Done</button>
+  </Dialog>
+}
+
 /** The hosted model. Off until the team's owner turns it on, and it says who gets the text. */
 export function Helper({ state, act, reload, say }: { state: State; act: Act; reload: () => Promise<void>; say: (words: string) => void }) {
   const [busy, setBusy] = useState(false)

@@ -105,7 +105,7 @@ class Gate:
 
             def known() -> bool:
                 with store.engine.connect() as c:
-                    agent = access.agent(c, mcp_server.bearer(headers))
+                    agent = access.agent(c, mcp_server.bearer(headers), store.clock())
                 if agent is None:
                     return False
                 try:

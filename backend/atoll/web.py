@@ -230,6 +230,22 @@ def start_demo(body: Demo, request: Request, response: Response, store: StoreIn,
     return {}
 
 
+class OwnAi(BaseModel):
+    tool: Literal["claude-code", "other"] = "claude-code"
+    share: bool = False
+
+
+@router.post("/demo/agent")
+def demo_agent(person: PersonIn, body: OwnAi, store: StoreIn, key: Key) -> dict:
+    """The visitor connects their own AI to their own copy."""
+    if not person.demo:
+        raise access.missing()
+    agent_id, secret = demo.own_ai(store, person.viewer, body.tool, key)
+    if body.share:
+        keys.allow_sharing(store, person.viewer, agent_id, True)
+    return {"agent": {"id": agent_id}, "key": secret}
+
+
 @router.get("/crew")
 def crew_list(person: PersonIn, store: StoreIn) -> dict:
     """The agents of the demo, their files and every step they took. A real team has no crew."""

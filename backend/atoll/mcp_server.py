@@ -9,7 +9,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, db, guard, handoff, record, ripple, talk, views
+from . import access, db, demo, guard, handoff, record, ripple, talk, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -43,10 +43,12 @@ def build(get_store) -> MCPServer:
         def job() -> str:
             store: Store = get_store()
             with store.engine.connect() as c:
-                agent = access.agent(c, bearer(ctx.headers or {}))
+                agent = access.agent(c, bearer(ctx.headers or {}), store.clock())
             if agent is None:
                 raise Refused(401, "bad_key", "This key does not work. Ask your person to connect you again in Atoll.")
             store.limits.use(agent.id)
+            if agent.demo_until is not None:
+                demo.may_call(store, agent)
             record.connected(store, agent)
             guard.count(store, agent, read and not writes)
             if read:

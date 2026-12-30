@@ -30,6 +30,9 @@ CHANGES = 60  # a minute, for one copy
 MOST_EVENTS = 2000
 MOST_IMPORT = 100_000  # bytes
 MOST_IMPORTS = 10
+OWN = 2  # AIs that a visitor can connect at once
+MOST_OWN = 5  # in one copy, disconnected ones too
+OWN_CALLS = 30  # a minute, for each of them
 JUDGED = 2  # pairs that the model compares by itself, so that most calls are left for what the visitor does
 PACE = 1.3  # seconds between two steps of the simulated team
 
@@ -168,6 +171,26 @@ def may_change(store, team_id: str, events: int) -> None:
         raise Refused(429, "demo_used_up", "This copy is full. Start a new one with the button at the top.")
 
 
+def may_call(store, agent) -> None:
+    """The visitor's own AI. The crew's agents have limits of their own."""
+    if crew.ours(store, agent):
+        return
+    remember(store, agent.team_id, agent.demo_until)
+    store.demo.calls.use(agent.id)
+    if agent.events >= MOST_EVENTS:
+        raise Refused(429, "demo_used_up", "This demo copy is full. Your person can start a new one.")
+
+
+def own_ai(store, viewer: Viewer, tool: str, request: str) -> tuple[str, str]:
+    """A key for the visitor's real AI tool. It opens only this copy and ends with it. Like every AI, it can only propose."""
+    a = db.agent.c
+    with store.engine.connect() as c:
+        own = [x for x in c.execute(select(db.agent).where(a.team_id == viewer.team_id)) if not crew.ours(store, x)]
+    if sum(x.stopped_at is None for x in own) >= OWN or len(own) >= MOST_OWN:
+        raise Refused(429, "demo_used_up", f"You can connect {OWN} AIs at once here, and {MOST_OWN} in all. Disconnect one, or start a new copy.")
+    return keys.new_agent(store, viewer, "Your Claude Code" if tool == "claude-code" else "Your AI", tool, request)
+
+
 def may_import(store, viewer: Viewer, size: int) -> None:
     if size > MOST_IMPORT:
         raise Refused(413, "too_big", "In the demo an import can have at most 100,000 characters. Send a smaller part of it.")
@@ -204,8 +227,11 @@ def tick(store, team_id: str) -> bool:
                 todo.append((p, Viewer(team_id, person, agent)))
         agents = {x.id: x for x in c.execute(select(db.agent).where(a.team_id == team_id))}
         todo = [(p, who) for p, who in todo if who.agent_id is None or crew.ours(store, agents[who.agent_id])]  # never for an AI that the visitor connected
+        own = any(not crew.ours(store, x) for x in agents.values())
         real = getattr(store, "crew", None) is not None and not crew.why_off(store, c, team_id)
     if real:  # its agents work by themselves, several at the same time
+        if own:
+            store.crew.letters(team_id)
         for p, who in [x for x in todo if x[1].agent_id]:
             if p.note in ("go", "back") and p.confirmed_at is None:
                 if later := store.crew.take_on(p, agents[who.agent_id]):
@@ -260,6 +286,7 @@ class Stage:
     def __init__(self, store, pace: float = PACE):
         self.store, self.pace = store, pace
         self.often, self.changes = Often(store.clock), access.Limits(store.clock, CHANGES)
+        self.calls = access.Limits(store.clock, OWN_CALLS)
         self.until: dict[str, int] = {}
         self.due: list[tuple[float, str]] = []
         self.waiting: set[str] = set()

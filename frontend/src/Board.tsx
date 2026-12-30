@@ -13,7 +13,7 @@ import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
 import { Imports } from './Import'
 import { Move } from './Move'
 import { DoubtList, Ripples } from './Ripple'
-import { ConnectDialog, Helper, InviteDialog, PinDialog, SureDialog } from './People'
+import { ConnectDialog, Helper, InviteDialog, OwnAi, PinDialog, SureDialog } from './People'
 import { Dialog } from './ui'
 
 const STATE: Record<Agent['state'], [string, string]> = {
@@ -122,7 +122,7 @@ export function sentence(e: Happened): string {
 
 type Open =
   | { kind: 'act'; action: Action; card: Card } | { kind: 'write'; replaces?: Card; edit?: Card; explains?: Card } | { kind: 'knows'; id: string; name: string }
-  | { kind: 'connect'; again?: Agent } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
+  | { kind: 'connect'; again?: Agent } | { kind: 'own' } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
   | { kind: 'remove'; id: string; name: string } | { kind: 'stop'; agent: Agent } | { kind: 'team' }
 
 type View = 'island' | 'board' | 'ripple' | 'week' | 'import' | 'move' | 'talk' | 'pull'
@@ -235,7 +235,7 @@ function Page({ state, reload, offline }: Shown) {
           <button className="second" onClick={async () => { await post('/api/signout').then(() => hadDemo(false), e => setNote(message(e))); void reload() }}>{state.demo ? 'Leave the demo' : 'Sign out'}</button>
         </div>
       </header>
-      {state.demo && <DemoBar state={state} view={view} act={act} reload={reload} go={go} say={setNote} onAgree={card => setOpen({ kind: 'act', action: 'agree', card })} onReplay={() => { go('island'); setReplay(n => n + 1) }} />}
+      {state.demo && <DemoBar state={state} view={view} act={act} reload={reload} go={go} say={setNote} onAgree={card => setOpen({ kind: 'act', action: 'agree', card })} onConnect={() => setOpen({ kind: 'own' })} onReplay={() => { go('island'); setReplay(n => n + 1) }} />}
       {offline && <p className="problem wide" role="alert">✕ {offline} What you see may be old.</p>}
       <p className="note" role="status" tabIndex={-1} ref={noteAt}>{note}</p>
       {cutOff.length > 0 && <section className="reconnect" aria-labelledby="h-again">
@@ -298,7 +298,7 @@ function Page({ state, reload, offline }: Shown) {
         <section aria-labelledby="h-ai">
           <div className="row"><h2 id="h-ai">AIs</h2>
             {!state.demo && <button className="second" onClick={() => setOpen({ kind: 'connect' })}>Connect an AI</button>}</div>
-          {state.demo && <p className="empty">Your real AIs can connect to a real team, not to the demo.</p>}
+          {state.demo && <><button className="second" onClick={() => setOpen({ kind: 'own' })}>Connect your own AI</button><small> Claude Code or any MCP tool, to this copy only.</small></>}
           {state.agents.length === 0 && <p className="empty">No AI is connected.</p>}
           <ul className="plain">{state.agents.map(a => (
             <li key={a.id} className={`agent ${a.state}`}>
@@ -365,6 +365,7 @@ function Page({ state, reload, offline }: Shown) {
       {open?.kind === 'team' && <SureDialog title="Delete this team" button="Delete the team for ever" type={state.team.name} onClose={() => setOpen(null)}
         onSure={async name => { await act('/api/team/delete', { name }); done() }}>
         <p>This removes every card, person, AI and the whole log. It cannot be undone.</p></SureDialog>}
+      {open?.kind === 'own' && <OwnAi state={state} act={act} reload={reload} onClose={() => setOpen(null)} />}
       {askPin && <PinDialog onAnswer={ok => pinAnswer.current(ok)} />}
     </div>
   )

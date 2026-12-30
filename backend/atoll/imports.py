@@ -459,6 +459,9 @@ def read_part(store: Store, job_id: str, number: int) -> None:
 
 # LangGraph: loaded only when an import runs, because it takes 38 MB
 
+_setup = threading.Lock()
+
+
 @contextmanager
 def _saver(store: Store):
     """Checkpoints in the same database, on a connection of its own that closes again."""
@@ -477,7 +480,12 @@ def _saver(store: Store):
         make = PostgresSaver
     try:
         saver = make(connection)
-        saver.setup()
+        with _setup:  # it makes tables and indexes, and two at the same moment block each other
+            if not getattr(store, "saver_ready", False):
+                saver.setup()
+                store.saver_ready = True
+        if hasattr(saver, "is_setup"):  # SQLite would do it again by itself
+            saver.is_setup = True
         yield saver
     finally:
         connection.close()
