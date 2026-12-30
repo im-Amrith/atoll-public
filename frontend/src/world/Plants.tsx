@@ -2,7 +2,7 @@ import { useLoader } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { along, BUILDINGS, CENTRE, height, PATHS, shore, SLOTS, type Point } from './map.ts'
+import { along, BAY, BOARD, BUILDINGS, CENTRE, height, HOME, PATHS, PROPS, shore, SLOTS, wayOut, type Point } from './map.ts'
 
 type Spot = { x: number; z: number; turn: number; size: number }
 const KINDS: Record<string, { size: number; room: number; many: number; fits: (e: number, h: number, wood: number) => boolean; groups?: boolean; shadow?: boolean }> = {
@@ -22,9 +22,9 @@ const KINDS: Record<string, { size: number; room: number; many: number; fits: (e
   'nature-kit/flower_yellowB': { size: 2, room: 0.35, many: 90, fits: (e, h, w) => e < 0.77 && h < 1.8 && w < 0.8, groups: true },
   'nature-kit/flower_purpleC': { size: 2, room: 0.35, many: 70, fits: (e, h, w) => e < 0.77 && h < 1.8 && w > -0.6, groups: true },
 }
-/** Things that stand outside the buildings. Nothing grows through them. */
-const PROPS: Point[] = [[4, 20.8], [-9.6, -4.9], [-9, -5.7], [17.8, -0.6], [-7.6, 6.9], [6.2, 8.6], [-16.4, 16.4], [-14.9, 16.8], [11.6, 21.4], [8.6, 21.2], [-5.6, 20.4], [-8.2, 19.4], [-2.2, 19.2]].map(([x, z]) => ({ x, z }))
 const PATH_POINTS = PATHS.flatMap(([a, b]) => along([a, b]))
+/** The steps beside the paths, to where somebody stands. */
+const WAYS = SLOTS.flatMap(s => { const w = wayOut(s); return w.slice(1).flatMap((p, i) => [0, 0.25, 0.5, 0.75].map(t => ({ x: w[i].x + (p.x - w[i].x) * t, z: w[i].z + (p.z - w[i].z) * t }))) })
 
 let kept: ReturnType<typeof grow> | null = null
 const scatter = () => (kept ??= grow())
@@ -34,6 +34,13 @@ export function covered(a: Point, b: Point) {
   return NAMES.filter(n => KINDS[n].room > 1.4).flatMap(n => spots[n]).filter(s => { const t = Math.min(1, Math.max(0, ((s.x - a.x) * dx + (s.z - a.z) * dz) / d2)); return Math.hypot(a.x + dx * t - s.x, a.z + dz * t - s.z) < 1.7 }).length
 }
 
+/** Would something this tall stand before a building, a sign or a desk in the first view? */
+function hides(x: number, z: number, h: number) {
+  return [...BUILDINGS.map(b => ({ x: b.x, z: b.z, wide: 6, y: height(b.x, b.z) })), { x: CENTRE.x, z: CENTRE.z, wide: 8.5, y: 1.1 }].some(b => {
+    const dx = HOME.x - b.x, dz = HOME.z - b.z, long = Math.hypot(dx, dz), t = ((x - b.x) * dx + (z - b.z) * dz) / (long * long)
+    return t > 0 && t < 1 && Math.abs((x - b.x) * dz - (z - b.z) * dx) / long < b.wide * (1 - t) + 1.4 && b.y + (HOME.y - b.y) * t < h + 5.5
+  })
+}
 /** The same plants for everybody: the "chance" always starts from the same number. */
 function grow() {
   let seed = 41
@@ -49,10 +56,10 @@ function grow() {
       const e = Math.hypot(x, z) / shore(Math.atan2(z, x)), h = height(x, z), wood = Math.sin(x * 0.31 + 2) + Math.cos(z * 0.33)
       if (!k.fits(e, h, wood)) continue
       const far = (p: Point, d: number) => Math.hypot(p.x - x, p.z - z) > d, body = Math.min(k.room, 1.2) * 0.6
-      if (k.shadow && k.room > 1.7 && z > 12 && Math.abs(x) < 15) continue // nothing tall in front of the first view
-      if (!far(CENTRE, 7 + body) || !PATH_POINTS.every(p => far(p, 1.45 + body)) || !BUILDINGS.every(b => far(b, 5.4 + body)) || !SLOTS.every(s => far(s, 0.75 + body))) continue
+      if (k.shadow && k.room > 1.4 && hides(x, z, h)) continue
+      if (!far(CENTRE, 10.2 + body) || !PATH_POINTS.every(p => far(p, 1.45 + body)) || !BUILDINGS.every(b => far(b, 5.4 + body)) || !far(BOARD, 1.8 + body) || !far(BAY, BAY.r + body) || !SLOTS.every(s => far(s, 0.75 + body))) continue
       if (!SLOTS.filter(s => s.place === 'free').every(s => far(s, 1.6 + body))) continue
-      if (!PROPS.every(p => far(p, 1 + body))) continue
+      if (!PROPS.every(p => far(p, p.reach + 0.2 + body)) || k.shadow && !WAYS.every(p => far(p, 0.6 + body))) continue
       if (!taken.every(p => far(p, (p.room + k.room) * 0.5))) continue
       taken.push({ x, z, room: k.room })
       out[name].push({ x, z, turn: random() * 7, size: k.size * (0.82 + random() * 0.4) })

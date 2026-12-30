@@ -10,8 +10,9 @@ export type Card = Brief & {
   clashes: { other: Brief }[]; would_replace: Brief[]; relies_on: Brief[]; may_rely_on: Brief[]; relied_on_by: Brief[]
 }
 export type Agent = {
-  /** What its task relies on. The server does not send it yet: step 4, real data. */
-  relies_on?: Brief[]
+  /** What its task relies on, as far as this viewer may know. Only what was stated, never a guess. */
+  relies_on: { id: string; subject: string; value: string; status: string; in_force: boolean }[]
+  activity_at: number | null; task_at: number | null
   id: string; name: string; tool: string; owner: string; mine: boolean
   state: 'never' | 'active' | 'asleep' | 'ended' | 'stopped'; activity: string | null; last_at: number | null; connected_at: number | null
   task: string | null; task_state: string | null; may_share: boolean | null
@@ -110,7 +111,7 @@ export type Doubts = {
 }
 export type Part = {
   id: string; part: string | null; name: string; type: string; group: 'must' | 'check'; why: string; because: string; place: number; step: number; after: string[]
-  circle: boolean; agent: string | null; agent_id: string | null; person: string; only_you: boolean; mine: boolean; note: string; can_confirm: boolean
+  circle: boolean; agent: string | null; agent_id: string | null; person: string; only_you: boolean; mine: boolean; note: string; can_confirm: boolean; told_at: number | null
   status: 'planned' | 'not_told' | 'told' | 'seen' | 'confirmed' | 'on_hold' | 'skipped' | 'gone'
 }
 export type Touches = { items: Part[]; untouched: number; changes: boolean }

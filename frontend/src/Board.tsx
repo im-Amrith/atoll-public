@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State, type ToMove } from './api'
 import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
@@ -89,12 +89,28 @@ type Open =
   | { kind: 'connect'; again?: Agent } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
   | { kind: 'remove'; id: string; name: string } | { kind: 'stop'; agent: Agent } | { kind: 'team' }
 
-type View = 'board' | 'ripple' | 'week' | 'import' | 'move'
-const VIEWS: [View, string][] = [['board', 'Decisions'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import'], ['move', 'Move a chat']]
+type View = 'island' | 'board' | 'ripple' | 'week' | 'import' | 'move'
+const VIEWS: [View, string][] = [['island', 'Island'], ['board', 'List'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import'], ['move', 'Move a chat']]
+
+// three.js and the models are loaded only when the island opens
+const World = lazy(() => import('./world/World'))
+/** The island on a wide screen, the list on a phone, or whichever of the two this person opened last. */
+const first = (): View => {
+  try {
+    const last = localStorage.getItem('atoll-view')
+    if (last === 'island' || last === 'board') return last
+  } catch { /* storage is turned off */ }
+  return matchMedia('(min-width: 60rem)').matches ? 'island' : 'board'
+}
 
 export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
   const [open, setOpen] = useState<Open | null>(null)
-  const [view, setView] = useState<View>('board')
+  const [view, setView] = useState<View>(first)
+  const [fromIsland, setFromIsland] = useState(false)
+  const go = (v: View) => {
+    setView(v); setNote(''); setFromIsland(false)
+    if (v === 'island' || v === 'board') try { localStorage.setItem('atoll-view', v) } catch { /* storage is turned off */ }
+  }
   const [moving, setMoving] = useState<ToMove | null>(null) // from an import that was just finished
   const [askPin, setAskPin] = useState(false)
   const unanswered = useRef(new Map<string, string>())
@@ -134,7 +150,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       return await send()
     }
   }
-  const done = (said = '', page?: View) => { setOpen(null); setNote(said); if (page) setView(page); void reload() }
+  const done = (said = '', page?: View) => { setOpen(null); setNote(said); if (page) { setFromIsland(view === 'island'); setView(page) } void reload() }
 
   async function checkLog() {
     setLog('checking')
@@ -162,7 +178,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       onReplace={card => setOpen({ kind: 'write', replaces: card })} onEdit={card => setOpen({ kind: 'write', edit: card })} />)}</ul>
 
   return (
-    <div className="board">
+    <div className={view === 'island' ? 'board wide' : 'board'}>
       <header className="top">
         <div><h1>Atoll</h1><p>{state.team.name}</p></div>
         <div className="me">
@@ -185,9 +201,11 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
             }}>Leave disconnected</button></span></li>))}</ul>
       </section>}
       <nav aria-label="Pages">{VIEWS.map(([v, label]) => <button key={v} className={view === v ? '' : 'second'}
-        aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); setNote('') }}>{label}</button>)}</nav>
+        aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}>{label}</button>)}</nav>
+      {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
+        onReplace={card => setOpen({ kind: 'write', replaces: card })} onPlan={() => { setFromIsland(true); setView('ripple') }} onConnect={() => setOpen({ kind: 'connect' })} onList={() => go('board')} /></Suspense></main>}
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
-      {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} /></main>}
+      {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} onTold={fromIsland ? () => { setView('island'); setFromIsland(false) } : undefined} /></main>}
       {view === 'import' && <main><Imports act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
       {view === 'move' && <main><Move act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
       <main hidden={view !== 'board'}>
@@ -218,7 +236,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
         {past.length > 0 && <details><summary>Replaced, dropped and deleted ({past.length})</summary>{list(past)}</details>}
         {state.cards_total > cards.length && <p className="empty">Showing {cards.length} of {state.cards_total} cards.</p>}
       </main>
-      <aside>
+      <aside hidden={view === 'island'}>
         <section aria-labelledby="h-ai">
           <div className="row"><h2 id="h-ai">AIs</h2>
             <button className="second" onClick={() => setOpen({ kind: 'connect' })}>Connect an AI</button></div>

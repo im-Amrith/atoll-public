@@ -160,7 +160,8 @@ def test_an_ai_and_strangers_can_press_nothing(team):
 def _plain(value, ids):
     """IDs become numbers in the order in which they appear, and times go."""
     if isinstance(value, dict):
-        return {k: _plain(v, ids) for k, v in value.items() if k not in ("now", "at", "opened_at", "done_at", "last_at", "changed_at", "shared_at",
+        # Of these, only whether there is a time. The test clock moves with every request.
+        return {k: v is not None if k in ("activity_at", "task_at", "told_at") else _plain(v, ids) for k, v in value.items() if k not in ("now", "at", "opened_at", "done_at", "last_at", "changed_at", "shared_at",
                                                                        "agreed_at", "connected_at", "created_at", "seen", "version")}
     if isinstance(value, list):
         return [_plain(v, ids) for v in value]
@@ -503,6 +504,7 @@ class C:
         self.type, self.subject, self.value, self.text = type, subject, value, text
 
 
+@pytest.mark.alone
 def test_odd_words_never_crash_or_take_long():
     odd = ["", " ", "9" * 500, "1," * 250, "₹" * 500, "1 " * 250, "1:" * 250, "🙂" * 200, "मुफ्त ५०० रुपये", "സൗജന്യം ൫൦൦ രൂപ", "²³½", "99:99 pm", "0 am",
            "31 February", "1.2.3.4", "-5", "a" * 500, "not " * 120, "\u200d\u200c", "१२ बजे", "1e999", "٣٤٥", "10-" * 160, "May " * 120, "$1.99.99", "Rs. Rs. Rs."]

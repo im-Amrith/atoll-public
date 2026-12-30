@@ -1,17 +1,20 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Card, Happened, Ripple, State } from '../api'
 import { sentence, when } from '../Board'
+import { Words } from '../Cards'
 import type { Being, Stone } from './story.ts'
 
 export type Chosen = { kind: 'being' | 'stone' | 'place'; id: string }
+export type History = (kind: 'card' | 'agent' | 'person', id: string) => Promise<Happened[]>
 const STATUS: Record<string, string> = {
   planned: '○ Will be told soon', not_told: '○ Waits for its turn', told: '✉ Told, has not looked yet', seen: '◉ Has seen it, not confirmed yet', confirmed: '✓ Confirmed: works with the new decision', on_hold: '‖ On hold',
 }
 const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const today = (at: number, now: number) => new Date(at).toDateString() === new Date(now).toDateString() || now - at < 12 * 3600_000
 
-function CardLine({ card, onOpen }: { card: Card; onOpen: (c: Chosen) => void }) {
-  return <li><button className="link" onClick={() => onOpen({ kind: 'stone', id: card.id })}>{card.subject}: {card.value || card.text}</button></li>
+const MARK: Record<string, string> = { agreed: '✓ ', proposed: '? ', disputed: '! ' }
+function CardLine({ card, onOpen, mark = '' }: { mark?: string; card: Pick<Card, 'id' | 'subject' | 'value' | 'status'> & { text?: string }; onOpen: (c: Chosen) => void }) {
+  return <li><button className="link" onClick={() => onOpen({ kind: 'stone', id: card.id })}>{mark}{card.subject}: {card.value || card.text}</button>{card.status === 'replaced' ? ' (replaced)' : card.status === 'dropped' ? ' (dropped)' : ''}</li>
 }
 
 function Day({ events, now, onOpen, cards }: { events: Happened[]; now: number; onOpen: (c: Chosen) => void; cards: Card[] }) {
@@ -25,19 +28,30 @@ function Day({ events, now, onOpen, cards }: { events: Happened[]; now: number; 
 }
 
 /** Everything about one AI, person, decision or building, in ordinary text. It shows only what the server gave this viewer. */
-export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings, onOpen, onClose, onAct }: {
+export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings, name, onOpen, onClose, onAct, history }: { name: string;
   chosen: Chosen; being?: Being; stone?: Stone; state: State; ripples: Ripple[]; on_the_way: boolean; beings: Being[]
-  onOpen: (c: Chosen) => void; onClose: () => void; onAct: (what: string, id: string) => void
+  onOpen: (c: Chosen) => void; onClose: () => void; onAct: (what: string, id: string) => void; history?: History
 }) {
   const top = useRef<HTMLHeadingElement>(null)
   useEffect(() => { top.current?.focus({ preventScroll: true }) }, [chosen.id])
   const agent = state.agents.find(a => a.id === being?.id), now = state.now
   const card = stone?.card ?? state.cards.find(c => c.id === chosen.id)
-  const about = being ? state.events.filter(e => e.by === being.name || e.agent === being.name) : card ? state.events.filter(e => e.card_id === card.id) : []
+  // the page holds only the newest events of the whole team, so ask for this one's own
+  const [own, setOwn] = useState<{ id: string; events: Happened[] } | null>(null), kind = being ? being.kind === 'ai' ? 'agent' : 'person' : card ? 'card' : null, key = being?.id ?? card?.id
+  const newestEvent = state.events[0]?.id, ask = useRef(history); ask.current = history
+  useEffect(() => {
+    if (!kind || !key || !ask.current) return
+    let gone = false
+    ask.current(kind, key).then(events => { if (!gone) setOwn({ id: key, events }) }, () => {})
+    return () => { gone = true }
+  }, [kind, key, newestEvent])
+  const about = own && own.id === key ? own.events : being ? state.events.filter(e => e.by === being.name || e.agent === being.name) : card ? state.events.filter(e => e.card_id === card.id) : []
   const proposed = being ? state.cards.filter(c => c.agent === being.name) : []
   const ripple = ripples.find(r => r.id === being?.change?.ripple), part = ripple?.items.find(i => i.agent_id === being?.id)
-  const relies = being ? state.cards.filter(c => c.relied_on_by.some(b => proposed.some(p => p.id === b.id)) || agent?.relies_on?.some(b => b.id === c.id) || ripple?.card?.id === c.id) : []
-  const title = being?.name ?? card?.subject ?? (chosen.id === 'library' ? 'Library' : chosen.id === 'plaza' ? 'Plaza' : 'Workshop')
+  const relies = agent?.relies_on ?? [], must = ripple?.items.filter(i => i.group === 'must').length
+  const order = ['disputed', 'proposed', 'agreed'], decisions = state.cards.filter(c => c.type === 'decision' && c.shared && order.includes(c.status)).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
+  const plan = card && ripples.find(r => r.state === 'planned' && !r.paused && r.card?.id === card.id)
+  const title = being?.name ?? card?.subject ?? name
   const here = being || card ? [] : beings.filter(b => b.slot.startsWith(chosen.id))
   return (
     <aside className="panel" aria-label={title}>
@@ -45,27 +59,35 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
       {being && <>
         <p className="who">{being.kind === 'ai' ? `${being.owner}’s AI` : 'Teammate'}</p>
         <p className={`now ${being.pose}`}><b>{being.word}</b><small>{being.since ? `Since ${clock(being.since)} (${when(being.since, now)})` : ''}{on_the_way ? ' · on the way' : ''}</small></p>
-        {agent && being.pose === 'needs' && <div className="act"><p>It waits for {agent.mine ? 'you' : agent.owner}.</p>
-          {agent.mine ? <button onClick={() => onAct('answer', agent.id)}>Answer it</button> : <button onClick={() => onAct('remind', agent.id)}>Remind {agent.owner}</button>}</div>}
+        {agent && being.pose === 'work' && !being.busy && <p className="who">Quiet at the moment. {agent.activity_at ? `Its last sign of work was ${when(agent.activity_at, now)}.` : ''}</p>}
+        {agent && being.pose === 'needs' && <div className="act"><p>It waits for {agent.mine ? 'you. Answer it in its own window' : `${agent.owner}, who can answer in its own window`}.</p></div>}
         {part && ripple && <section><h3>A change affects it</h3>
           <p><b>{ripple.card?.subject}</b>: <s>{ripple.before[0]?.value}</s> → <b>{ripple.card?.value}</b></p>
-          <dl><dt>Why</dt><dd>{part.why}</dd><dt>Fix order</dt><dd>{part.place} of {ripple.items.length}{part.after.length > 0 && `. Best after ${part.after.join(', ')}`}</dd><dt>Now</dt><dd className={part.status}>{STATUS[part.status] ?? part.status}</dd></dl></section>}
+          <dl><dt>Why</dt><dd>{part.why}</dd><dt>Fix order</dt><dd>{part.place} of {must}{part.after.length > 0 && `. Best after ${part.after.join(', ')}`}</dd><dt>Now</dt><dd className={part.status}>{STATUS[part.status] ?? part.status}</dd></dl></section>}
         {being.kind === 'ai' && <>
-          <section><h3>Relies on</h3>{relies.length ? <ul>{relies.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">{agent?.relies_on ? 'Nothing recorded.' : 'Not known here yet.'}</p>}</section>
+          <section><h3>Relies on</h3>{relies.length ? <ul>{relies.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">Nothing that you can see is recorded.</p>}</section>
           <section><h3>Proposed</h3>{proposed.length ? <ul>{proposed.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">No decision yet.</p>}</section></>}
         <section><h3>Today</h3><Day events={about} now={now} cards={state.cards} onOpen={onOpen} /></section>
       </>}
       {!being && card && <>
-        <p className={`now ${card.status}`}><b>{card.value || card.text}</b><small>{card.status === 'disputed' ? '! Disputed. It stays in force until it is settled' : card.in_force ? `✓ Agreed by ${card.agreed_by}` : '? Waits for a person to agree'}</small></p>
-        {card.reason && <section><h3>Why</h3><p>{card.reason}</p></section>}
+        <p className={`now ${card.status}`}><b>{card.value || card.text}</b><small>{card.status === 'disputed' ? card.in_force ? '! Disputed. It stays in force until it is settled' : '! Disputed. It waits until it is settled' : card.status === 'replaced' ? 'Replaced by a newer decision' : card.status === 'dropped' ? 'Dropped' : card.type !== 'decision' ? `A ${card.type}` : card.in_force ? `✓ Agreed by ${card.agreed_by}` : '? Waits for a person to agree'}</small></p>
+        <div className="words"><Words card={card} /></div>
         {card.objections.length > 0 && <section><h3>Objections</h3><ul>{card.objections.map(o => <li key={o.at}><b>{o.by}</b>: {o.reason}</li>)}</ul></section>}
         <dl><dt>Owner</dt><dd>{card.owner}</dd>{card.agent && <><dt>Proposed by</dt><dd>{card.agent}</dd></>}{card.shared_at && <><dt>Shared</dt><dd>{when(card.shared_at, now)}</dd></>}</dl>
-        {(card.status !== 'agreed') && <div className="act"><p>{card.status === 'disputed' ? `${card.settler} can settle it.` : 'Any teammate can agree.'}</p>
-          <button onClick={() => onAct(card.status === 'disputed' ? 'settle' : 'agree', card.id)}>{card.status === 'disputed' ? 'Settle it' : `Agree to ${card.value}`}</button></div>}
+        {plan && <p>Nobody was told about this change yet. {plan.may_run ? <button onClick={() => onAct('plan', card.id)}>See who must catch up</button> : `${plan.by} or its owner can tell the AIs.`}</p>}
+        {card.shared && card.type === 'decision' && ['proposed', 'agreed', 'disputed'].includes(card.status) && <div className="act">
+          {card.status === 'disputed' && !card.can_settle && <p>{card.settler} can settle it.</p>}
+          {card.status === 'disputed' && card.can_settle && <button onClick={() => onAct('keep', card.id)}>Keep {card.value || card.subject}</button>}
+          {card.status === 'proposed' && <button onClick={() => onAct('agree', card.id)}>Agree to {card.value || card.subject}</button>}
+          <button className="second" onClick={() => onAct('object', card.id)}>Object</button>
+          {card.in_force && <button className="second" onClick={() => onAct('replace', card.id)}>Change this decision</button>}</div>}
         <section><h3>What happened</h3><Day events={about} now={now} cards={state.cards} onOpen={onOpen} /></section>
       </>}
       {!being && !card && <section><h3>{chosen.id === 'plaza' ? 'Decisions' : 'Who is here'}</h3>
-        {chosen.id === 'plaza' ? <ul>{state.cards.filter(c => c.type === 'decision').map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul>
+        {chosen.id === 'plaza' ? <><p>The signs show the 8 that matter most now: disputed, changing, waiting, then the newest.</p>
+          <ul className="all">{decisions.map(c => <CardLine key={c.id} card={c} mark={MARK[c.status]} onOpen={onOpen} />)}</ul>
+          {decisions.length === 0 && <p className="empty">No decision is shared yet.</p>}
+          <div className="act"><button onClick={() => onAct('list', '')}>Open the full list</button></div></>
           : here.length ? <ul>{here.map(b => <li key={b.id}><button className="link" onClick={() => onOpen({ kind: 'being', id: b.id })}>{b.name}</button>: {b.word}</li>)}</ul> : <p className="empty">Nobody right now.</p>}</section>}
     </aside>
   )

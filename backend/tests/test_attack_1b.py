@@ -203,6 +203,7 @@ def test_half_a_character_is_not_a_crash(engine, path, body):
     assert client.post(path, content=body).status_code < 500
 
 
+@pytest.mark.alone
 def test_many_guesses_at_the_same_moment_are_still_limited(engine):
     app = create_app(engine=engine, secret="s", hosted=True, setup_code="right")
 
@@ -640,6 +641,7 @@ def quickest(work, *args):
     return min(times)
 
 
+@pytest.mark.alone
 @pytest.mark.parametrize("text_", [
     ("Foo@1 " * 420)[:2500] + ("pw," * 840)[:2500], ("Foo@1 pass(" * 500)[:5000], ("key-" * 1250),
     ("a1-key-mangotreehouse " * 300)[:5000], ('passphrase is “' * 400)[:5000], ("പാസ്‌വേഡ് Foo@1 " * 400)[:5000]])

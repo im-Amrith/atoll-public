@@ -9,7 +9,7 @@ import { url } from './Plants'
 import type { Being } from './story.ts'
 
 /** Which animation belongs to which pose. The animals have none for typing or reading, so those two use the closest one. */
-const PET: Record<Being['pose'], string> = { work: 'dig', read: 'head-tilt', free: 'look-around', sleep: 'sleep', needs: 'wave', told: 'look-around', settle: 'positive' }
+const PET: Record<Being['pose'], string> = { work: 'idle', read: 'head-tilt', free: 'look-around', sleep: 'sleep', needs: 'wave', told: 'look-around', settle: 'positive' }
 const PERSON: Record<Being['pose'], string> = { work: 'idle', read: 'idle', free: 'idle', sleep: 'sit', needs: 'idle', told: 'idle', settle: 'interact-right' }
 export const TONES = { told: '#f2a93b', seen: '#f2a93b', confirmed: '#3fae6a', needs: '#ef6f53', chosen: '#ffffff' }
 
@@ -21,6 +21,8 @@ export function Character({ being, crowd, still, lit, reached }: { being: Being;
     model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; o.material = o.material.clone(); paints.push(o.material) } })
     return [model, new THREE.AnimationMixer(model), paints]
   }, [file])
+  const paws = useMemo(() => ['leg-front-left', 'leg-front-right', 'wing-left', 'wing-right', 'arm-left', 'arm-right'].map(n => model.getObjectByName(n)).filter(o => !!o).map((o, i) => ({ o, i, rest: o.rotation.x })), [model])
+  const typing = useRef(0), beat = useRef(0)
   const current = useRef<THREE.AnimationAction | null>(null)
   useEffect(() => () => { mixer.stopAllAction(); paints.forEach(p => p.dispose()) }, [mixer, paints])
   useEffect(() => { for (const p of paints) { p.emissive.set('#ffffff'); p.emissiveIntensity = lit ? 0.16 : 0 } }, [lit, paints])
@@ -39,8 +41,13 @@ export function Character({ being, crowd, still, lit, reached }: { being: Being;
     if (!w || !body.current) return
     const s = slot(w.to), there = !w.moving
     play(w.moving && !w.halted ? 'walk' : being.pose === 'told' && reached ? pet ? 'look-around' : 'idle' : there ? (pet ? PET : PERSON)[being.pose] : 'idle')
-    if (!still) mixer.update(Math.min(step, 0.1) * (w.moving ? 1.25 : being.pose === 'work' ? 1.1 : 0.8))
+    if (!still) mixer.update(Math.min(step, 0.1) * (w.moving ? 1.25 : 0.8))
     else mixer.setTime(0.4)
+    // it types only at the desk, and only while there are fresh signs of real work
+    const types = being.pose === 'work' && !!being.busy && there && !still
+    typing.current += ((types ? 1 : 0) - typing.current) * Math.min(1, step * 5); beat.current += step
+    if (typing.current > 0.01) for (const p of paws) p.o.rotation.x = p.rest - typing.current * (0.55 + 0.35 * Math.max(0, Math.sin(beat.current * 11 + p.i * Math.PI + being.id.charCodeAt(0))))
+    else for (const p of paws) if (!current.current?.getClip().tracks.some(t => t.name.startsWith(p.o.name + '.'))) p.o.rotation.x = p.rest
     const up = floor(w.x, w.z) + (there ? s.up : 0), y = body.current.position.y
     body.current.position.set(w.x, Math.abs(up - y) > 2 || still ? up : y + (up - y) * Math.min(1, step * 12), w.z)
     body.current.rotation.y = w.face

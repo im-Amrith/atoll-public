@@ -8,13 +8,17 @@ export type Place = 'plaza' | 'library' | 'workshop' | 'free' | 'beach' | 'gate'
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
-export const R = 27
+export const R = 28.5
+/** Where the camera starts, and what it looks at. The tests check from here that nothing hides a desk or a sign. */
+export const HOME = { x: 2.2, y: 17, z: 45, look: { x: 0.2, y: 0.3, z: -4 } }
 /** How far the beach reaches in this direction. */
 export const shore = (t: number) => R * (1 + 0.09 * Math.sin(2 * t + 0.6) + 0.06 * Math.sin(3 * t + 2.1) + 0.025 * Math.sin(7 * t))
 
-const HILLS = [[-10, -15.5, 5.4, 5.2], [1, -18.5, 7.4, 5.6], [11.5, -15.5, 4.6, 4.6], [-21, -9, 2.4, 3.6], [22, -9, 2.2, 3.4]]
+const HILLS = [[-11, -18.5, 5.2, 5.2], [0.5, -21, 7, 5.2], [12.5, -17.5, 4.8, 4.6], [-23, -9.5, 2.2, 3.4], [24, -8, 2.2, 3.2]]
 /** Buildings and the plaza stand on level ground. */
-const LEVEL = [[0, 1, 7, 1.1], [-14, -1.5, 5.6, 1.35], [13.6, -4.4, 5, 1.35], [14.6, 6.4, 5, 1.15]]
+const LEVEL = [[0, 3, 10, 1.1], [-14.6, -3.4, 5.6, 1.35], [0, -11, 4.8, 1.35], [13.6, -6.4, 5, 1.35], [19.2, 5, 5, 1.15], [-19.4, 4.2, 1.6, 0.9]]
+/** A small bay on the left, where the ships come in. */
+export const BAY = { x: -27.4, z: 4.4, r: 6.6 }
 
 export function height(x: number, z: number): number {
   const e = Math.hypot(x, z) / shore(Math.atan2(z, x))
@@ -25,7 +29,8 @@ export function height(x: number, z: number): number {
     h += up * smooth(1, 0.8, e)
     for (const [a, b, r, level] of LEVEL) h = mix(level, h, smooth(r, r + 4.5, Math.hypot(x - a, z - b)))
   }
-  return h
+  const wet = smooth(BAY.r + 2.2, BAY.r - 2, Math.hypot(x - BAY.x, z - BAY.z))
+  return wet ? mix(h, Math.min(h, -2.2), wet) : h
 }
 
 // Buildings: a wooden floor, with a front that is open towards `turn`
@@ -33,9 +38,10 @@ export function height(x: number, z: number): number {
 export type Building = Point & { id: string; kind: 'library' | 'workshop'; turn: number; wide: number; deep: number; owner?: number }
 export const DECK = 0.16
 export const BUILDINGS: Building[] = [
-  { id: 'library', kind: 'library', x: -14, z: -1.8, turn: 0.5, wide: 8, deep: 6 },
-  { id: 'workshop-0', kind: 'workshop', x: 13.6, z: -4.6, turn: -0.5, wide: 8, deep: 6, owner: 0 },
-  { id: 'workshop-1', kind: 'workshop', x: 14.8, z: 6.2, turn: -0.75, wide: 8, deep: 6, owner: 1 },
+  { id: 'library', kind: 'library', x: -14.6, z: -3.4, turn: 0.5, wide: 8, deep: 6 },
+  { id: 'workshop-0', kind: 'workshop', x: 0, z: -11, turn: 0, wide: 8, deep: 6, owner: 0 },
+  { id: 'workshop-1', kind: 'workshop', x: 13.6, z: -6.4, turn: -0.5, wide: 8, deep: 6, owner: 1 },
+  { id: 'workshop-2', kind: 'workshop', x: 19.2, z: 5, turn: -0.85, wide: 8, deep: 6, owner: 2 },
 ]
 /** From a building's own floor to the island. Its front looks along +z before it is turned. */
 export const place = (b: Building, x: number, z: number): Point => ({ x: b.x + x * Math.cos(b.turn) + z * Math.sin(b.turn), z: b.z - x * Math.sin(b.turn) + z * Math.cos(b.turn) })
@@ -62,20 +68,21 @@ export const THINGS: Record<Building['kind'], Thing[]> = {
 
 // Paths
 
-export const CENTRE: Point = { x: 0, z: 1 }
-const ring = (i: number): Point => ({ x: CENTRE.x + 5.3 * Math.sin((i * Math.PI) / 4), z: CENTRE.z + 5.3 * Math.cos((i * Math.PI) / 4) })
+export const CENTRE: Point = { x: 0, z: 3 }
+const RING = 8.8
+const ring = (i: number): Point => ({ x: CENTRE.x + RING * Math.sin((i * Math.PI) / 4), z: CENTRE.z + RING * Math.cos((i * Math.PI) / 4) })
 const front = (i: number) => place(BUILDINGS[i], 0, 4.3)
 
 export const NODES: Record<string, Point> = {
   ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['ring' + i, ring(i)])), // 0 is towards the sea in front, 2 is right, 6 is left
-  library: front(0), 'workshop-0': front(1), 'workshop-1': front(2),
-  west: { x: -10.2, z: 9 }, south: { x: 0.6, z: 13.4 }, gate: { x: 2.4, z: 21.6 }, east: { x: 8.4, z: 14.2 }, grove: { x: -15.5, z: 11.5 }, hill: { x: -3.6, z: -9.2 }, pass: { x: 6.6, z: -9.4 }, cove: { x: 19.2, z: 12.6 },
+  library: front(0), 'workshop-0': front(1), 'workshop-1': front(2), 'workshop-2': front(3),
+  dock: { x: -19.2, z: 4.4 }, west: { x: -12.4, z: 10.4 }, south: { x: 0.4, z: 16.4 }, gate: { x: 2.2, z: 23.4 }, east: { x: 9.8, z: 16.2 }, cove: { x: 19, z: 13.8 }, grove: { x: -9.4, z: 18 }, hill: { x: -8.2, z: -9.6 },
 }
 /** Two nodes, and how far the path bends to the side between them. */
 export const PATHS: [string, string, number][] = [
-  ...Array.from({ length: 8 }, (_, i) => ['ring' + i, 'ring' + ((i + 1) % 8), -0.42] as [string, string, number]),
-  ['ring6', 'library', 0.5], ['ring7', 'west', -0.5], ['ring0', 'south', 0.6], ['ring3', 'workshop-0', -0.4], ['ring2', 'workshop-1', 0.6], ['ring4', 'hill', 0.5], ['hill', 'pass', 0.9], ['pass', 'workshop-0', 0.9],
-  ['library', 'west', 0.9], ['west', 'south', 1.4], ['south', 'gate', -0.7], ['south', 'east', 0.7], ['east', 'workshop-1', 0.6], ['west', 'grove', 0.4], ['east', 'cove', 0.9], ['cove', 'workshop-1', 0.3],
+  ...Array.from({ length: 8 }, (_, i) => ['ring' + i, 'ring' + ((i + 1) % 8), -0.67] as [string, string, number]),
+  ['ring6', 'library', 0.3], ['ring7', 'west', -0.4], ['ring0', 'south', 0.4], ['ring4', 'workshop-0', 0], ['ring3', 'workshop-1', -0.3], ['ring2', 'workshop-2', 0.5], ['ring5', 'hill', 0.4], ['hill', 'workshop-0', -0.5],
+  ['library', 'dock', 0.4], ['west', 'dock', 0.8], ['west', 'grove', -0.8], ['grove', 'south', 0.8], ['south', 'gate', -0.6], ['south', 'east', 0.7], ['east', 'cove', 0.9], ['cove', 'workshop-2', 0.4], ['workshop-0', 'workshop-1', -0.9],
 ]
 const STEPS = 10
 /** The points of one path, in order. */
@@ -109,34 +116,44 @@ export function route(from: string, to: string): string[] {
 // Where one can stand
 
 const towards = (a: Point, b: Point) => Math.atan2(b.x - a.x, b.z - a.z)
-/** The decision stones stand in a circle, looking out. */
-export const STONES: (Point & { face: number })[] = Array.from({ length: 8 }, (_, i) => { const t = (i * Math.PI) / 4 + Math.PI / 8; return { x: CENTRE.x + 2.5 * Math.sin(t), z: CENTRE.z + 2.5 * Math.cos(t), face: t } })
+/** The decision signs stand in three rows and look towards the start of the view: 3, 2 and 3. */
+export const STONES: (Point & { face: number; low: number })[] = [[-4.2, -4], [0, -4], [4.2, -4], [-2.1, 0], [2.1, 0], [-4.2, 4], [0, 4], [4.2, 4]].map(([x, z]) => ({ x: CENTRE.x + x, z: CENTRE.z + z, face: 0, low: 1.45 - z * 0.14 }))
+/** `low` is how high the lower edge hangs. The rows at the back hang higher, so every sign can be read. */
+export const SIGN = { wide: 3.95, high: 1.8 }
+/** The board that opens the full list. */
+export const BOARD: Point = { x: -7.2, z: 13.6 }
 
 export const SLOTS: Slot[] = [
-  ...BUILDINGS.flatMap((b, n) => THINGS[b.kind].filter(t => t.kind !== 'shelf').map((t, i): Slot => {
+  ...BUILDINGS.flatMap(b => THINGS[b.kind].filter(t => t.kind !== 'shelf').map((t, i): Slot => {
     const at = place(b, t.x, t.z - 1), side = t.x + 1.17
-    return { id: `${b.id}-${i}`, place: b.kind, ...at, face: b.turn, up: b.kind === 'workshop' ? 0.44 : 0.06, node: ['library', 'workshop-0', 'workshop-1'][n], owner: b.owner,
+    return { id: `${b.id}-${i}`, place: b.kind, ...at, face: b.turn, up: b.kind === 'workshop' ? 0.44 : 0.06, node: b.id, owner: b.owner,
       via: [place(b, side, 2.65), place(b, side, t.z - 1)] }
   })),
-  ...STONES.map((s, i): Slot => { // in front of a stone, between it and the ring
-    const at = { x: CENTRE.x + 3.75 * Math.sin(s.face), z: CENTRE.z + 3.75 * Math.cos(s.face) }
-    return { id: `plaza-${i}`, place: 'plaza', ...at, face: s.face + Math.PI, up: 0, node: 'ring' + i, via: [] }
+  ...STONES.map((s, i): Slot => { // in front of a sign. The way out goes along the row, between two rows of signs
+    const side = s.x || 1, first = i > 4, lane = s.z + 2.6
+    return { id: `plaza-${i}`, place: 'plaza', x: s.x, z: s.z + 1.5, face: Math.PI, up: 0, node: first ? ['ring7', 'ring0', 'ring1'][i - 5] : side < 0 ? 'ring6' : 'ring2',
+      via: first ? [] : [{ x: Math.sign(side) * 7.4, z: lane }, { x: s.x, z: lane }] }
   }),
-  ...([['west', -11.6, 11.6], ['grove', -18.4, 8.6], ['south', -1.9, 15.6], ['east', 8.6, 17], ['cove', 21.2, 13.4], ['hill', -4.6, -7.1], ['pass', 7.6, -7.3], ['gate', -0.4, 22.6], ['west', -8, 10.9], ['grove', -13.2, 13.9], ['cove', 19.6, 15], ['gate', 5.2, 21.8]] as [string, number, number][])
-    .map(([node, x, z], i): Slot => ({ id: `free-${i}`, place: 'free', x, z, face: towards({ x: 0, z: 0 }, { x, z }), up: 0, node, via: [] })),
-  ...Array.from({ length: 12 }, (_, i): Slot => { // along the beach on the left, each reached from the nearest crossing
-    const t = 1.78 + i * 0.118, far_ = shore(t) * 0.89, at = { x: Math.cos(t) * far_, z: Math.sin(t) * far_ }
-    const node = ['south', 'grove', 'west', 'gate'].reduce((a, b) => (far(NODES[a], at) <= far(NODES[b], at) ? a : b))
+  ...Array.from({ length: 12 }, (_, i): Slot => { // along the beach in front, on both sides of the way in
+    const t = i < 6 ? 1.72 + i * 0.13 : 1.34 - (i - 6) * 0.13, far_ = shore(t) * 0.885, at = { x: Math.cos(t) * far_, z: Math.sin(t) * far_ }
+    const node = ['south', 'grove', 'west', 'gate', 'east', 'cove'].reduce((a, b) => (far(NODES[a], at) <= far(NODES[b], at) ? a : b))
     return { id: `beach-${i}`, place: 'beach', ...at, face: Math.atan2(at.x, at.z), up: 0, node, via: [] }
   }),
-  { id: 'gate', place: 'gate', x: 3.4, z: 24.2, face: Math.PI, up: 0, node: 'gate', via: [] },
+  { id: 'gate', place: 'gate', x: 3, z: 25.2, face: Math.PI, up: 0, node: 'gate', via: [] },
 ]
 // more lookouts beside the paths, wherever there is room
-for (const [a, b] of PATHS) for (const t of [3, 7]) for (const side of [-2.1, 2.1]) {
+for (const [a, b] of PATHS) if (!(a.startsWith('ring') && b.startsWith('ring'))) for (const t of [2, 5, 8]) for (const side of [-2.1, 2.1]) {
   const line = curve(a, b), p = line[t], q = line[t + 1], d = far(p, q), at = { x: p.x - ((q.z - p.z) / d) * side, z: p.z + ((q.x - p.x) / d) * side }
-  const clear = far(CENTRE, at) > 7.6 && height(at.x, at.z) > 0.3 && BUILDINGS.every(x => far(x, at) > 6) && SLOTS.every(s => far(s, at) > 2) && PATHS.every(([c, e]) => curve(c, e).every(x => far(x, at) > 1.7))
+  const clear = far(CENTRE, at) > RING + 1.6 && height(at.x, at.z) > 0.3 && far(BOARD, at) > 2 && BUILDINGS.every(x => far(x, at) > 6) && SLOTS.every(s => far(s, at) > 1.9) && PATHS.every(([c, e]) => curve(c, e).every(x => far(x, at) > 1.7))
   if (clear) SLOTS.push({ id: `free-${SLOTS.filter(s => s.place === 'free').length}`, place: 'free', ...at, face: towards(at, p), up: 0, node: t < 5 ? a : b, via: [] })
 }
+/** Things outside the buildings: model, turn, size, and how far it reaches. Nobody walks through them and nothing grows there. */
+export type Prop = Point & { model: string; turn: number; size: number; reach: number }
+export const PROPS: Prop[] = ([
+  ['survival-kit/signpost', 4.6, 21.6, -0.5, 3.4, 0.35], ['pirate-kit/barrel', -9.7, -6.9, 0.4, 0.7, 0.5], ['pirate-kit/chest', 24, 1.2, -0.7, 0.75, 0.6],
+  ['furniture-kit/bench', -3, 13.6, 2.4, 2.2, 0.8], ['furniture-kit/bench', 7, 13, -2.5, 2.2, 0.8], ['survival-kit/campfire-pit', 14.6, 18.4, 0, 3.6, 0.6], ['survival-kit/tree-log', 16.1, 19, 0.6, 2.2, 0.6],
+] as [string, number, number, number, number, number][]).map(([model, x, z, turn, size, reach]) => ({ model, x, z, turn, size, reach }))
+
 export const slot = (id: string) => SLOTS.find(s => s.id === id)!
 
 /** Every point between a slot and its node, slot first. */

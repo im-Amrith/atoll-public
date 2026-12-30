@@ -49,12 +49,12 @@ export function Touched({ id }: { id: string }) {
     <p><small>Nobody is told until someone presses “Tell the AIs”.</small></p></div>
 }
 
-export function Ripples({ act, tick, now, reload, say }: { act: Act; tick: number; now: number; reload: () => Promise<void>; say: (words: string) => void }) {
+export function Ripples({ act, tick, now, reload, say, onTold }: { act: Act; tick: number; now: number; reload: () => Promise<void>; say: (words: string) => void; onTold?: () => void }) {
   const [found, problem] = useFresh<{ ripples: Ripple[] }>('/api/ripples', tick)
   const mine = found?.ripples.some(r => r.items.some(x => x.mine && !x.agent && x.status === 'told'))
   useEffect(() => { if (mine) void post('/api/ripples/seen').catch(() => {}) }, [mine])
   const open = found?.ripples.filter(r => r.state !== 'done') ?? [], done = found?.ripples.filter(r => r.state === 'done') ?? []
-  const one = (r: Ripple) => <One key={r.id} ripple={r} act={act} now={now} reload={reload} say={say} />
+  const one = (r: Ripple) => <One key={r.id} ripple={r} act={act} now={now} reload={reload} say={say} onTold={onTold} />
   return <section aria-labelledby="h-ripples">
     <h2 id="h-ripples">Changes on their way <span className="count">{open.length}</span></h2>
     <p>When a decision changes, whatever relies on it must catch up, in the right order. An AI hears about it the next time its person uses it.</p>
@@ -66,7 +66,7 @@ export function Ripples({ act, tick, now, reload, say }: { act: Act; tick: numbe
   </section>
 }
 
-function One({ ripple: r, act, now, reload, say }: { ripple: Ripple; act: Act; now: number; reload: () => Promise<void>; say: (words: string) => void }) {
+function One({ ripple: r, act, now, reload, say, onTold }: { ripple: Ripple; act: Act; now: number; reload: () => Promise<void>; say: (words: string) => void; onTold?: () => void }) {
   const [chosen, setChosen] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   async function send(path: string, body: object, words: string) {
@@ -109,6 +109,7 @@ function One({ ripple: r, act, now, reload, say }: { ripple: Ripple; act: Act; n
         try {
           await act(`/api/ripples/${r.id}/tell`, { seen: r.seen, include: chosen.filter(id => check.some(x => x.id === id)) })
           say(must.length + chosen.length ? 'The first ones are told. The rest follow when these confirm.' : 'Finished.')
+          onTold?.()
         } finally {
           await reload()
         }

@@ -2,7 +2,7 @@
 
 Atoll remembers what a small remote team decided, and keeps every person's AI working from it.
 
-**Where it stands:** step 3 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, import old chats, and see which AIs a changed decision reaches, in which order. The 3D island exists only as a first version with made-up data, and is not on the site yet. See `docs/PLAN.md`.
+**Where it stands:** step 3 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, import old chats, and see which AIs a changed decision reaches, in which order. The first version of the 3D island shows the team's real state. See `docs/PLAN.md`.
 
 ## Try it on Windows
 
@@ -112,7 +112,17 @@ Models that were tried on practice data and not used: Laya (one more right answe
 | False warnings, of 60 pairs that agree | 4 | 7 | 4 |
 | Needless questions, of 60 pairs that agree | 24 | 0 | **0** |
 
-The chats pass the plan's target of 85%. **The questions, at 75%, stay below the target of 90%, and 2 answers were wrong but sounded sure.** On practice data the model had 58 of 60 right, so practice results were too kind. In disagreements the model removes the needless questions but finds no more, because it only sees pairs that the rules are unsure about, and the rules say nothing about the other 30. Asked about every pair in the test, it found 59 of 60 with no false alarm. The site does not work that way.
+The chats pass the plan's target of 85%. **The questions, at 75%, stay below the target of 90%, and 2 answers were wrong but sounded sure.** On practice data the model had 58 of 60 right, so practice results were too kind. In disagreements the model removes the needless questions but finds no more, because it only sees pairs that the rules are unsure about, and the rules say nothing about the other 30. Asked about every pair in the test, it found 59 of 60 with no false alarm. So the site was changed: when a card is shared or changed, the model now also checks up to 8 related cards.
+
+**Finding disagreements in whole teams**, on 5 unseen made-up teams with 100 cards, written by a separate agent. 40 of the cards arrive one after another, and 23 pairs disagree. Measured once:
+
+| | The rules alone | With the model and 8 related cards |
+| --- | --- | --- |
+| Disagreements that reach a person | 4 of 23 | **20 of 23** |
+| Needless questions | 8 | **0** |
+| False warnings | 0 | 0 |
+
+The model only ever asks a person "Do these disagree?". Three disagreements were missed, and one call failed. It cost less than half a cent. Without the hosted model a team still gets only the left column.
 
 The whole measurement cost about 1.3 cents. A call typically took 0.5 s, the slowest 7.8 s, and one of them failed. On the site a question waits at most 6 s, then the rules answer. Adaption's free plan allows 25 calls a minute, and above that the rules answer too.
 
@@ -197,7 +207,7 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
 | Hosted model | Measured with real calls on made-up data. Its switch, limits and failures are tested against a pretend server. **Not tested** on the live site, where no key is set yet |
 | Moving and merging chats | Clicked through in Chrome with a scripted AI, on this laptop, and moving also on the live site. **Not tested** with a real AI tool |
-| Island | A first version with made-up data: mouse, keyboard, touch and reduced motion, by a script in Chrome. 30 characters ran at 77 frames a second on the author's laptop (Intel Iris Xe). **Not connected** to real data yet, and no other person has tried it |
+| Island | Mouse, keyboard, touch and reduced motion, by a script in Chrome, and one real change with two people and three scripted AIs. 30 characters ran at 58 frames a second on the author's laptop (Intel Iris Xe). No other person has tried it |
 | Databases | Every database test runs on SQLite and on Postgres 18 |
 | Hosting | Live on Render with Neon since 30 December 2026. Checked there with a made-up team: sign-in, PIN, agreeing, an import, a full ripple, live updates, a scripted AI, hooks, and that a half-finished ripple survived a restart. The team was then deleted |
 

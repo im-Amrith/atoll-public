@@ -707,12 +707,13 @@ def listed(c: Connection, viewer: Viewer, most: int = 12) -> list[dict]:
                 "id": p.item_id, "part": p.id, "group": "must" if p.place or p.note else p.grp, "why": _reason(p.why, names.get(p.via, {}).get("name")),
                 "because": p.why, "place": p.place, "after": [names[i]["name"] for i in json.loads(p.after) if i in names], "circle": bool(p.circle),
                 "agent": ais.get(agent), "agent_id": agent, "person": people[person], "status": _status(p, row), "only_you": p.only_for is not None,
-                "mine": person == viewer.person_id, "note": p.note,
+                "mine": person == viewer.person_id, "note": p.note, "told_at": p.told_at,
                 "can_confirm": agent is None and person == viewer.person_id and p.note in ("go", "back") and not _settled(p) and not row.paused_at})
         if row.state != "planned":
             _steps(items, {p.item_id: json.loads(p.after) for p in parts})
         for x in items:
             x.setdefault("step", 1 if x["group"] == "must" else 0)
+            x.setdefault("told_at", None)
         items.sort(key=lambda x: (x["group"] != "must", x["because"] == "unknown", x["place"], x["name"]))
         short = {i: {"id": i, "subject": x.subject, "value": x.value, "text": x.text, "in_force": x.in_force} for i, x in cards.items()}
         direct = set(c.scalars(select(db.link.c.to_card).where(db.link.c.from_id == row.card_id, db.link.c.kind == "replaces")))

@@ -75,6 +75,7 @@ def test_a_broken_model_is_skipped_and_the_next_one_helps(team):
     assert len(bad.asked) == 1  # it rests, instead of failing again and again
 
 
+@pytest.mark.alone
 def test_a_slow_model_never_holds_up_a_question(team):
     team.asha.card("Lunch", "Rice")
     use(team, Fake(choice="answers", wait=3))

@@ -221,6 +221,11 @@ def card(card_id: str, person: PersonIn, store: StoreIn) -> dict:
         return {"card": record.show_one(c, person.viewer, card_id)}
 
 
+@router.get("/history/{kind}/{item_id}")
+def history(kind: Literal["card", "agent", "person"], item_id: str, person: PersonIn, store: StoreIn) -> dict:
+    return {"events": views.history(store, person.viewer, kind, item_id)}
+
+
 @router.get("/log/check")
 def check_log(person: PersonIn, store: StoreIn) -> dict:
     return {"intact": record.intact(store, person.viewer.team_id)}

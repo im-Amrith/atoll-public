@@ -13,7 +13,7 @@
 
 | Place | Who is there, and which record puts them there |
 | --- | --- |
-| Plaza, with the decision stones | A person who just agreed, objected or settled. Stones: ✓ green agreed, ? yellow waiting, ! coral disputed |
+| Plaza, with the decision signs | A person who just agreed, objected or settled. Signs: ✓ green agreed, ? yellow waiting, ! coral disputed |
 | Library | An AI that just read decisions |
 | Workshops, one for each owner | An AI with a task |
 | Round table | Two AIs whose cards disagree, with both choices above it |

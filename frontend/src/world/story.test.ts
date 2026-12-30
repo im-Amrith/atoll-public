@@ -27,7 +27,7 @@ test('every pose except free names a real event or status, and free never looks 
 test('nobody is told before the event, and green comes only from a confirmation', () => {
   assert.ok(at(STEPS.tell - 1).beings.every(b => b.change?.status !== 'told') && at(STEPS.tell - 1).waves.length === 0)
   const told = at(STEPS.tell + 1)
-  assert.deepEqual(told.waves[0].to.sort(), ['a1', 'a2', 'a3'])
+  assert.deepEqual(told.waves[0].to.map(x => x.id).sort(), ['a1', 'a2', 'a3'])
   assert.ok(['a1', 'a2', 'a3'].every(i => who(told, i)!.pose === 'told'))
   assert.ok(!who(told, 'a4')!.change && !who(told, 'a5')!.change, 'the others carry on')
   const seen = at(STEPS.seen[2] + 1)
@@ -61,4 +61,41 @@ test('more AIs than places: nobody shares one, and the rest are counted', () => 
   assert.ok(s.beings.length >= 30 && new Set(s.beings.map(b => b.slot)).size === s.beings.length)
 })
 
+test('an AI with a task is never called free, however many owners there are', () => {
+  const { state } = madeUp(T, T, null)
+  state.agents = Array.from({ length: 14 }, (_, i) => ({ ...state.agents[0], id: 'x' + i, name: 'AI ' + i, owner: 'Owner ' + i % 5 }))
+  const s = story(state, [], T)
+  assert.ok(s.beings.every(b => b.pose === 'work'))
+  assert.equal(s.beings.filter(b => b.slot.startsWith('workshop')).length, 9)
+})
+
+test('an AI types only while there are fresh signs of work', () => {
+  const { state } = madeUp(T, T, null), one = state.agents[0]
+  const busy = (more: object) => { state.agents = [{ ...one, ...more }]; return story(state, [], T).beings[0].busy }
+  assert.equal(busy({ activity: 'using_tool', activity_at: T - 10_000 }), true)
+  assert.equal(busy({ activity: 'using_tool', activity_at: T - 200_000 }), false)
+  assert.equal(busy({ activity: 'waiting', activity_at: T - 1000 }), false)
+})
+
 test('the same input gives the same answer', () => assert.deepEqual(at(12).beings, at(12).beings))
+
+test('the 8 signs that matter most, a private card on none of them, and a sign keeps its place when its state changes', () => {
+  const { state, ripples } = madeUp(T, T, null), base = state.cards[1]
+  const card = (i: number, more: object) => ({ ...base, id: 'c' + i, subject: 'S' + i, subject_key: 's' + i, agreed_at: T - i * 1000, shared_at: T - i * 1000, ...more })
+  state.cards = [...Array.from({ length: 12 }, (_, i) => card(i, {})), card(20, { status: 'disputed', agreed_at: 1, shared_at: 1 }), card(21, { status: 'proposed', in_force: false, shared_at: 2 }), card(22, { shared: false })]
+  const s = story(state, ripples, T).stones
+  assert.equal(s.length, 8)
+  assert.deepEqual(s.map(x => x.id).sort(), ['c0', 'c1', 'c2', 'c20', 'c21', 'c3', 'c4', 'c5'].sort())
+  const before = s.find(x => x.id === 'c3')!.at
+  state.cards = state.cards.map(c => c.id === 'c3' ? { ...c, status: 'disputed' } : c)
+  assert.equal(story(state, ripples, T).stones.find(x => x.id === 'c3')!.at, before)
+})
+
+test('an AI that is told later gets its light later', () => {
+  const { state, ripples } = madeUp(T, T + 20_000, T)
+  ripples[0].items[1] = { ...ripples[0].items[1], status: 'not_told', told_at: null }
+  assert.equal(story(state, ripples, state.now).waves[0].to.length, 2)
+  ripples[0].items[1] = { ...ripples[0].items[1], status: 'told', told_at: T + 19_000 }
+  const to = story(state, ripples, state.now).waves[0].to
+  assert.equal(to.find(x => x.id === ripples[0].items[1].agent_id)!.since, T + 19_000)
+})

@@ -142,5 +142,11 @@ pre { width: 100%; max-height: 14rem; margin: 0; padding: 0.7rem 0.8rem; overflo
 .connected { color: var(--palm); font-weight: 600; }
 .waiting { color: var(--soft); }
 
+/* The island gets the whole window below the buttons. */
+.board.wide { display: flex; flex-direction: column; max-width: none; height: 100dvh; min-height: 38rem; padding-bottom: 1rem; }
+.board > main.world { flex: 1; min-height: 24rem; position: relative; display: block; border-radius: 1rem; overflow: hidden; background: #bfe6f2; }
+.world > p, .nothing { padding: 2rem; }
+.over-note { position: absolute; left: 0.8rem; bottom: 0.8rem; display: grid; gap: 0.5rem; max-width: min(32rem, calc(100% - 1.6rem)); }
+.over-note p { padding: 0.6rem 0.9rem; border-radius: 0.8rem; background: var(--sand); }
 @media (max-width: 60rem) { .board { grid-template-columns: minmax(0, 1fr); padding: 1rem 1rem 3rem; } .wait { margin: 0 -0.4rem; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

@@ -1,7 +1,7 @@
 // The honest part: the team's real state, events and the time go in. Who is where, doing what, since when and because of what comes out.
 // No 3D and no chance: the same input always gives the same answer. The scene draws it and adds nothing.
 import type { Agent, Card, Happened, Part, Ripple, State } from '../api'
-import { SLOTS, STONES, type Place } from './map.ts'
+import { BUILDINGS, SLOTS, STONES, type Place } from './map.ts'
 
 export type Pose = 'work' | 'read' | 'free' | 'sleep' | 'needs' | 'told' | 'settle'
 export type Being = {
@@ -12,11 +12,14 @@ export type Being = {
   /** The event or the status that this comes from. Only `free` has none. */
   because: string
   change?: { ripple: string; order: number; status: Part['status'] }
-  /** The stone it turns to. */
+  /** It works right now: a tool was used or a message handled in the last minutes. Only then it types. */
+  busy?: boolean
+  /** The sign it turns to. */
   stone?: string
 }
-export type Stone = { id: string; at: number; card: Card; look: 'agreed' | 'waiting' | 'disputed' }
-export type Wave = { ripple: string; stone: string; to: string[]; since: number }
+export type Stone = { id: string; at: number; card: Card; look: 'agreed' | 'waiting' | 'disputed' | 'changing' }
+/** Each AI is told in its turn, so the light to each one starts at its own time. */
+export type Wave = { ripple: string; stone: string; to: { id: string; since: number }[]; since: number }
 /** more: how many there was no place for. They are in the list view. */
 export type Story = { beings: Being[]; stones: Stone[]; waves: Wave[]; more: number }
 
@@ -24,6 +27,7 @@ export const PETS = 'fox cat panda penguin bunny koala beaver parrot tiger deer 
 export const PEOPLE = 'female-a male-a female-b male-b female-c male-c female-d male-d female-e male-e female-f male-f'.split(' ')
 const READS = 90_000 // how long an AI stays in the library after it read the decisions
 const STAYS = 45_000 // how long a person stays at a stone after they agreed, objected or settled
+const WORKS = 3 * 60_000 // an AI types for this long after its last sign of work
 const STROLL = 40_000 // a free AI looks for another view this often
 const SETTLES: Record<string, string> = {
   card_agreed: 'Agreed', card_replaced: 'Replaced', card_objected: 'Objected to', card_kept: 'Settled and kept', card_dropped: 'Dropped', card_restored: 'Brought back',
@@ -42,6 +46,11 @@ function models(ids: string[], names: string[]) {
   }
   return out
 }
+/** Whose AIs are here, in the order in which they came. Each owner has a workshop, and with many owners they share. */
+export const owners = (agents: Agent[]) => [...new Set(agents.filter(present).sort(byArrival).map(a => a.owner))]
+const byArrival = (a: Agent, b: Agent) => (a.connected_at ?? 0) - (b.connected_at ?? 0) || (a.id < b.id ? -1 : 1)
+export const WORKSHOPS = BUILDINGS.filter(b => b.kind === 'workshop').length
+export const inWorkshop = (all: string[], n: number) => all.filter((_, i) => i % WORKSHOPS === n)
 /** Gives out places in a fixed order, so nobody moves because somebody else came. */
 function giver(place: Place, owner?: number) {
   const all = SLOTS.filter(s => s.place === place && (owner === undefined || s.owner === owner)), taken = new Set<string>()
@@ -51,57 +60,70 @@ function giver(place: Place, owner?: number) {
   }
 }
 
+const late = (r: Ripple) => r.items.some(i => ['told', 'seen', 'not_told'].includes(i.status))
+/** A change that is not over: it waits for a person, or somebody still has to catch up. */
+const moving = (r: Ripple) => r.state === 'planned' || r.state === 'running' || r.state === 'back' && late(r)
+
 /** Where the stones stand. The place comes from the subject, so a new decision stands where the old one stood. */
-export function stones(cards: Card[]): Stone[] {
-  const live = cards.filter(c => c.type === 'decision' && (c.in_force || c.status === 'proposed' || c.status === 'disputed'))
-    .sort((a, b) => Number(b.in_force) - Number(a.in_force) || (b.shared_at ?? 0) - (a.shared_at ?? 0)).slice(0, STONES.length)
+export function stones(cards: Card[], ripples: Ripple[] = []): Stone[] {
+  const changing = new Set(ripples.filter(moving).map(r => r.card?.id))
+  const look = (c: Card): Stone['look'] => c.status === 'disputed' ? 'disputed' : changing.has(c.id) ? 'changing' : c.in_force ? 'agreed' : 'waiting'
+  const rank = { disputed: 0, changing: 1, waiting: 2, agreed: 3 }, age = (c: Card) => Math.max(c.agreed_at ?? 0, c.shared_at ?? 0)
+  // the ones that matter most now. A private card never stands here, not even for its owner
+  const live = cards.filter(c => c.type === 'decision' && c.shared && (c.in_force || c.status === 'proposed' || c.status === 'disputed' || changing.has(c.id)))
+    .sort((a, b) => rank[look(a)] - rank[look(b)] || age(b) - age(a) || (a.id < b.id ? -1 : 1)).slice(0, STONES.length)
+    .sort((a, b) => (a.subject_key || a.id) < (b.subject_key || b.id) ? -1 : 1) // so that a new state does not move it
   const taken = new Set<number>()
   return live.map(card => {
     let at = number(card.subject_key || card.id) % STONES.length
     while (taken.has(at)) at = (at + 1) % STONES.length
     taken.add(at)
-    return { id: card.id, at, card, look: card.status === 'disputed' ? 'disputed' : card.in_force ? 'agreed' : 'waiting' }
+    return { id: card.id, at, card, look: look(card) }
   })
 }
 
 export function story(state: State, ripples: Ripple[], now: number, chosen: Record<string, string> = {}): Story {
   const events = state.events.filter(e => e.at <= now)
-  const agents = state.agents.filter(present).sort((a, b) => (a.connected_at ?? 0) - (b.connected_at ?? 0) || (a.id < b.id ? -1 : 1))
-  const owners = [...new Set(agents.map(a => a.owner))]
+  const agents = state.agents.filter(present).sort(byArrival)
+  const all = owners(agents)
   const looks = models(agents.map(a => a.id), PETS), faces = models(state.people.map(p => p.id), PEOPLE)
-  const desk = owners.map((_, i) => giver('workshop', i)), library = giver('library'), beach = giver('beach'), free = giver('free'), plaza = giver('plaza')
-  const standing = stones(state.cards)
-  const open = ripples.filter(r => r.state === 'running' || r.state === 'done' && now - (r.done_at ?? 0) < 60_000)
+  const desk = Array.from({ length: WORKSHOPS }, (_, i) => giver('workshop', i)), library = giver('library'), beach = giver('beach'), free = giver('free'), plaza = giver('plaza')
+  const standing = stones(state.cards, ripples)
+  const open = ripples.filter(r => r.state === 'running' || r.state === 'back' && late(r) || r.state === 'done' && now - (r.done_at ?? 0) < 60_000)
 
   let more = 0
   const beings = agents.flatMap((a): Being[] => {
     const own = (e: Happened) => e.agent === a.name && e.by_ai || e.by === a.name
     const last = newest(events, e => own(e) && e.kind === 'activity')
     const task = newest(events, e => own(e) && e.kind === 'task_changed')
-    const mine = giver('workshop', owners.indexOf(a.owner)) && desk[owners.indexOf(a.owner)](agents.filter(x => x.owner === a.owner).indexOf(a))
-    const base = { id: a.id, kind: 'ai' as const, name: a.name, owner: a.owner, mine: a.mine, model: `cube-pets/animal-${chosen[a.id] ?? looks.get(a.id)}` }
+    const home = all.indexOf(a.owner) % WORKSHOPS, wish = agents.filter(x => x.owner === a.owner).indexOf(a)
+    const atDesk = () => [0, 1, 2].reduce<string | null>((got, k) => got ?? desk[(home + k) % WORKSHOPS]?.(wish) ?? null, null)
+    const busy = a.state === 'active' && (a.activity === 'using_tool' || a.activity === 'working') && !!a.activity_at && now - a.activity_at < WORKS
+    const base = { busy, id: a.id, kind: 'ai' as const, name: a.name, owner: a.owner, mine: a.mine, model: `cube-pets/animal-${chosen[a.id] ?? looks.get(a.id)}` }
     let now_: Pick<Being, 'pose' | 'place' | 'word' | 'since' | 'because'> & { slot: string | null }
     const somewhere = () => free(number(a.id) + Math.floor((now + (number(a.id) % STROLL)) / STROLL) * 5) ?? beach(0)
     if (a.state !== 'active') {
       now_ = { pose: 'sleep', place: 'beach', slot: beach(number(a.id)) ?? somewhere(), word: a.state === 'ended' ? 'Its session has ended' : 'Asleep: nothing happened for 15 minutes', since: a.last_at, because: `status:${a.state}` }
     } else if (a.task && a.task_state === 'blocked') {
-      now_ = { pose: 'needs', place: 'workshop', slot: mine ?? somewhere(), word: `Needs ${a.mine ? 'you' : a.owner}: ${a.task}`, since: task?.at ?? a.last_at, because: task?.id ?? 'status:blocked' }
-    } else if (last?.detail === 'reading' && now - last.at < READS) {
-      now_ = { pose: 'read', place: 'library', slot: library(number(a.id)) ?? mine ?? somewhere(), word: 'Reading the team’s decisions', since: last.at, because: last.id }
-    } else if (a.task && a.task_state !== 'done' && mine) {
-      now_ = { pose: 'work', place: 'workshop', slot: mine, word: a.task, since: task?.at ?? a.last_at, because: task?.id ?? 'status:task' }
+      now_ = { pose: 'needs', place: 'workshop', slot: atDesk() ?? somewhere(), word: `Needs ${a.mine ? 'you' : a.owner}: ${a.task}`, since: a.task_at, because: task?.id ?? 'status:blocked' }
+    } else if (a.activity === 'reading' && a.activity_at && a.activity_at <= now && now - a.activity_at < READS) {
+      now_ = { pose: 'read', place: 'library', slot: library(number(a.id)) ?? somewhere(), word: 'Reading the team’s decisions', since: a.activity_at, because: last?.at === a.activity_at ? last.id : 'status:reading' }
+    } else if (a.task && a.task_state !== 'done') {
+      now_ = { pose: 'work', place: 'workshop', slot: atDesk() ?? somewhere(), word: a.task, since: a.task_at, because: task?.id ?? 'status:task' }
     } else {
-      now_ = { pose: 'free', place: 'free', slot: somewhere(), word: 'Free: connected, with no task', since: task?.at ?? a.connected_at, because: '' }
+      now_ = { pose: 'free', place: 'free', slot: somewhere(), word: 'Free: connected, with no task', since: a.task_at ?? a.connected_at, because: '' }
     }
     if (!now_.slot) { more++; return [] }
     const here = { ...now_, slot: now_.slot }
-    const ripple = open.find(r => r.items.some(i => i.agent_id === a.id && i.status !== 'gone' && i.status !== 'skipped'))
-    const part = ripple?.items.find(i => i.agent_id === a.id && i.status !== 'gone' && i.status !== 'skipped')
+    // one AI can have several parts in a change. The one that is not done yet counts
+    const parts = (r: Ripple) => r.items.filter(i => i.agent_id === a.id && i.group === 'must' && i.status !== 'gone' && i.status !== 'skipped')
+    const ripple = open.find(r => parts(r).some(i => i.status !== 'confirmed')) ?? open.find(r => parts(r).length)
+    const part = ripple && (parts(ripple).find(i => i.status === 'told' || i.status === 'seen') ?? parts(ripple).find(i => i.status !== 'confirmed') ?? parts(ripple)[0])
     if (!ripple || !part) return [{ ...base, ...here }]
     const change = { ripple: ripple.id, order: part.place, status: part.status }, stone = ripple.card?.id
     if (part.status !== 'told') return [{ ...base, ...here, change, stone }]
     const told = newest(events, e => e.kind === 'change_told' && e.agent === a.name)
-    return [{ ...base, ...here, pose: 'told', word: `Was told that ${ripple.card?.subject ?? 'a decision'} changed`, since: told?.at ?? ripple.opened_at, because: told?.id ?? `ripple:${ripple.id}`, change, stone }]
+    return [{ ...base, ...here, pose: 'told', word: `Was told that ${ripple.card?.subject ?? 'a decision'} changed`, since: part.told_at ?? ripple.opened_at, because: told?.id ?? `ripple:${ripple.id}`, change, stone }]
   })
 
   for (const p of state.people) {
@@ -114,8 +136,9 @@ export function story(state: State, ripples: Ripple[], now: number, chosen: Reco
   }
 
   const waves = open.flatMap((r): Wave[] => {
-    const told = events.filter(e => e.kind === 'change_told' && r.items.some(i => i.agent === e.agent) && e.at >= r.opened_at)
-    return r.card && told.length ? [{ ripple: r.id, stone: r.card.id, since: Math.min(...told.map(e => e.at)), to: r.items.filter(i => i.agent_id && told.some(e => e.agent === i.agent)).map(i => i.agent_id!) }] : []
+    const first = new Map<string, number>()
+    for (const i of r.items) if (i.agent_id && i.told_at && i.told_at <= now && ['told', 'seen', 'confirmed'].includes(i.status)) first.set(i.agent_id, Math.min(first.get(i.agent_id) ?? Infinity, i.told_at))
+    return r.card && first.size ? [{ ripple: r.id, stone: r.card.id, since: Math.min(...first.values()), to: [...first].map(([id, since]) => ({ id, since })) }] : []
   })
   return { beings, stones: standing, waves, more }
 }

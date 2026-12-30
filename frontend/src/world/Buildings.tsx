@@ -2,8 +2,9 @@ import { useLoader } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { BUILDINGS, DECK, height, NODES, THINGS, type Building } from './map.ts'
+import { BOARD, BUILDINGS, DECK, height, PROPS, THINGS, type Building } from './map.ts'
 import { url } from './Plants'
+import { inWorkshop } from './story.ts'
 
 type Piece = [model: string, x: number, y: number, z: number, turn?: number, size?: number]
 const F = 'furniture-kit/', back = -2.86
@@ -25,11 +26,7 @@ const WORKSHOP: Piece[] = [
   ...THINGS.workshop.flatMap((t): Piece[] => [[F + 'desk', t.x, 0, t.z, Math.PI, 1.6], [F + 'laptop', t.x, 0.61, t.z - 0.06, Math.PI, 1.9]]),
   [F + 'bookcaseOpen', 3.3, 0, -2.4, 0, 1.8], [F + 'plantSmall1', -2.75, 0.61, 0.38, 0, 2], [F + 'pottedPlant', -3.6, 0, 0.1], [F + 'plantSmall1', 2.75, 0.61, 0.38, 0, 2],
 ]
-const OUTSIDE: Piece[] = [
-  ['survival-kit/signpost', NODES.gate.x + 1.6, 0, NODES.gate.z - 0.8, -0.5, 3.4], ['pirate-kit/barrel', -9.6, 0, -4.9, 0.4, 0.7], ['pirate-kit/crate', -9.0, 0, -5.7, 0.2, 0.8], ['pirate-kit/chest', 17.8, 0, -0.6, -0.7, 0.75],
-  ['furniture-kit/bench', -7.6, 0, 6.9, 2.4, 2.2], ['furniture-kit/bench', 6.2, 0, 8.6, -2.5, 2.2], ['survival-kit/campfire-pit', -16.4, 0, 16.4, 0, 3.6], ['survival-kit/tree-log', -14.9, 0, 16.8, 0.6, 2.2],
-  ['pirate-kit/boat-row-large', 11.6, 0.1, 21.4, 0.9, 0.9], ['pirate-kit/barrel', 8.6, 0, 21.2, 0.3, 0.6], ['survival-kit/bedroll', -5.6, 0, 20.4, 0.5, 3.4], ['survival-kit/bedroll', -8.2, 0, 19.4, 0.3, 3.4], ['pirate-kit/flag-high-pennant', -2.2, 0, 19.2, 0.4, 0.8],
-]
+const OUTSIDE: Piece[] = PROPS.map(p => [p.model, p.x, p.model.includes('boat') ? 0.1 : 0, p.z, p.turn, p.size])
 const ALL = [...SHARED(BUILDINGS[0]), ...LIBRARY, ...BOOKS, ...WORKSHOP, ...OUTSIDE]
 const NAMES = [...new Set(ALL.map(p => p[0]))]
 
@@ -54,7 +51,7 @@ function board(text: string) {
 /** A floor, three walls and an awning over the back half, so that everybody inside can be seen. */
 function House({ b, title, parts }: { b: Building; title: string; parts: THREE.Object3D }) {
   const y = height(b.x, b.z) + DECK, library = b.kind === 'library'
-  const [cloth, sign] = useMemo(() => [library ? stripes('#4f8fc0', '#f7f1e3') : b.owner ? stripes('#ef8a5b', '#f9f1e0') : stripes('#f0b64a', '#f9f1e0'), board(title)], [title, library, b.owner])
+  const [cloth, sign] = useMemo(() => [library ? stripes('#4f8fc0', '#f7f1e3') : stripes(['#f0b64a', '#ef8a5b', '#62b59a'][b.owner! % 3], '#f9f1e0'), board(title)], [title, library, b.owner])
   return (
     <group position={[b.x, y, b.z]} rotation-y={b.turn}>
       <mesh position-y={-0.32} castShadow receiveShadow><boxGeometry args={[b.wide + 0.3, 0.64, b.deep + 0.3]} /><meshStandardMaterial color="#d9a066" roughness={1} /></mesh>
@@ -78,6 +75,20 @@ const OpenBook = ({ x, z }: { x: number; z: number }) => <group position={[x, 0.
   <mesh key={s} position-x={s * 0.19} rotation-z={s * 0.16} castShadow><boxGeometry args={[0.38, 0.05, 0.5]} /><meshStandardMaterial color="#fffaf0" roughness={1} /></mesh>))}
   <mesh position-y={-0.035}><boxGeometry args={[0.82, 0.03, 0.56]} /><meshStandardMaterial color="#c8553d" roughness={1} /></mesh></group>
 
+const names = (all: string[]) => all.length ? `${all.join(' and ')}’s workshop` : 'Free workshop'
+export const nameOf = (b: Building, all: string[]) => b.kind === 'library' ? 'Library' : names(inWorkshop(all, b.owner!))
+
+/** The board next to the plaza. It opens the full list. */
+function Board() {
+  const sign = useMemo(() => board('All decisions'), []), y = height(BOARD.x, BOARD.z)
+  return <group position={[BOARD.x, y, BOARD.z]} rotation-y={0.3}>
+    {[-1.1, 1.1].map(x => <mesh key={x} position={[x, 0.85, 0]} castShadow><cylinderGeometry args={[0.08, 0.1, 1.8, 8]} /><meshStandardMaterial color="#a9683f" roughness={1} /></mesh>)}
+    <mesh position={[0, 1.25, 0.02]} castShadow><boxGeometry args={[2.7, 1.25, 0.1]} /><meshStandardMaterial color="#c98d55" roughness={1} /></mesh>
+    <mesh position={[0, 1.62, 0.08]}><planeGeometry args={[2.4, 0.45]} /><meshStandardMaterial map={sign} roughness={1} /></mesh>
+    {[-0.8, 0, 0.8].map((x, i) => <mesh key={x} position={[x, 1.05, 0.08]} rotation-z={(i - 1) * 0.05}><planeGeometry args={[0.6, 0.48]} /><meshStandardMaterial color={['#fff6e2', '#e9f6f7', '#fff0ea'][i]} roughness={1} /></mesh>)}
+  </group>
+}
+
 export function Buildings({ owners }: { owners: string[] }) {
   const models = useLoader(GLTFLoader, NAMES.map(url))
   const make = useMemo(() => {
@@ -98,6 +109,7 @@ export function Buildings({ owners }: { owners: string[] }) {
   }, [models])
   const inside = useMemo(() => BUILDINGS.map(b => make([...SHARED(b), ...(b.kind === 'library' ? [...LIBRARY, ...BOOKS] : WORKSHOP)])), [make])
   const outside = useMemo(() => make(OUTSIDE, true), [make])
-  return <>{BUILDINGS.map((b, i) => <House key={b.id} b={b} parts={inside[i]} title={b.kind === 'library' ? 'Library' : owners[b.owner!] ? `${owners[b.owner!]}’s workshop` : 'Free workshop'} />)}
+  return <>{BUILDINGS.map((b, i) => <House key={b.id} b={b} parts={inside[i]} title={nameOf(b, owners)} />)}
+    <Board />
     <primitive object={outside} /></>
 }

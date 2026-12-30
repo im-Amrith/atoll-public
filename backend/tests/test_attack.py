@@ -520,6 +520,7 @@ def test_an_odd_hook_name_is_harmless(team):
         assert http.post("/hook", content=json.dumps({"hook_event_name": name})).status_code == 200
 
 
+@pytest.mark.alone
 def test_removing_secrets_is_never_slow():
     slow = []
     for piece in ("password ", "a", "-", "a-", "mysql ", "://", "token ", "a.b", "pin 1", "key='", "A1-", "Bearer ",

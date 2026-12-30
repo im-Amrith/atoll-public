@@ -35,8 +35,8 @@ function paint() {
   }
   // the plaza: rings of paving stones
   const disc = (r: number, colour: string) => { g.beginPath(); g.arc(at(CENTRE.x), at(CENTRE.z), r * k, 0, 7); g.fillStyle = colour; g.fill() }
-  disc(6.6, '#c9b28c')
-  for (const [r0, r1, n] of [[5.35, 6.4, 34], [4.2, 5.25, 28], [3.05, 4.1, 20], [1.9, 2.95, 14], [0.95, 1.8, 8], [0, 0.85, 1]]) for (let i = 0; i < n; i++) {
+  disc(10.1, '#c9b28c')
+  for (const [r0, r1, n] of [[8.75, 9.9, 52], [7.6, 8.65, 46], [6.5, 7.5, 40], [5.35, 6.4, 34], [4.2, 5.25, 28], [3.05, 4.1, 20], [1.9, 2.95, 14], [0.95, 1.8, 8], [0, 0.85, 1]]) for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + r0, b = a + (Math.PI * 2) / n - 0.07 / Math.max(r1, 0.4)
     g.beginPath(); g.arc(at(CENTRE.x), at(CENTRE.z), r1 * k, a, n === 1 ? a + 7 : b); if (n > 1) g.arc(at(CENTRE.x), at(CENTRE.z), r0 * k, b, a, true); g.closePath()
     g.fillStyle = ['#eadfc8', '#e3d5ba', '#f0e7d3', '#ddd0b8'][(i * 7 + n) % 4]; g.fill()

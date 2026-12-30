@@ -4,21 +4,27 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Ripple, State } from '../api'
 import { when } from '../Board'
-import { Buildings } from './Buildings'
+import { Buildings, nameOf } from './Buildings'
 import { Character } from './Character'
 import { Crowd } from './crowd.ts'
 import { Ground } from './Ground'
-import { BUILDINGS, CENTRE, floor, height, slot, STONES, type Point } from './map.ts'
-import { Panel, type Chosen } from './Panel'
+import { BOARD, BUILDINGS, floor, height, HOME as START, SIGN, slot, STONES, type Point } from './map.ts'
+import { Panel, type Chosen, type History } from './Panel'
 import { covered, Plants } from './Plants'
 import { Light, lightWay, long, PACE, StoneMark } from './Stones'
-import { story, type Being, type Story } from './story.ts'
+import { owners as whose, story, type Being, type Story } from './story.ts'
+import { time } from './time'
 import { Water } from './Water'
 import './island.css'
 
-const HOME = { at: new THREE.Vector3(2.2, 15.8, 41.5), to: new THREE.Vector3(0.3, 0.2, -1) }
+const FOV = 41, TO = new THREE.Vector3(START.look.x, START.look.y, START.look.z)
+/** Where the view starts. In a narrower window it stands further back, so that the island still fits. */
+const homeFor = (size: { width: number; height: number }) => {
+  const half = Math.tan((FOV * Math.PI) / 360) * (size.width / Math.max(1, size.height))
+  return { at: new THREE.Vector3(START.x, START.y, START.z).sub(TO).multiplyScalar(Math.min(1.6, Math.max(1, 0.68 / half))).add(TO), to: TO.clone() }
+}
 const SUN = new THREE.Vector3(-20, 34, 20)
-type Spot = { key: string; chosen: Chosen; label: string; at: () => { x: number; y: number; z: number } | null; tall: number; need: boolean }
+type Spot = { key: string; chosen: Chosen; label: string; at: () => { x: number; y: number; z: number } | null; tall: number; need: boolean; wide?: number }
 
 function useQuiet() {
   const query = '(prefers-reduced-motion: reduce)'
@@ -32,15 +38,14 @@ function useQuiet() {
 }
 
 /** Turning, zooming and moving by hand, gliding to somebody and following them. Never under the ground. */
-function Camera({ box, follow, still, open }: { box: RefObject<HTMLDivElement | null>; follow: (() => { x: number; y: number; z: number; face?: number; near?: number } | null) | null; still: boolean; open: boolean }) {
+function Camera({ box, follow, still, open, waves }: { waves: string; box: RefObject<HTMLDivElement | null>; follow: (() => { x: number; y: number; z: number; face?: number; near?: number } | null) | null; still: boolean; open: boolean }) {
   const { camera, size } = useThree(), controls = useRef<OrbitControls | null>(null)
   const glide = useRef<{ t: number; from: THREE.Vector3; look: THREE.Vector3; home?: { at: THREE.Vector3; to: THREE.Vector3 }; way?: THREE.Vector3 } | null>(null)
   const before = useRef<{ at: THREE.Vector3; to: THREE.Vector3 } | null>(null), free = useRef(false), shift = useRef(0), lift = useRef(0)
   useEffect(() => {
-    camera.position.copy(HOME.at)
-    if (size.width < size.height) camera.position.sub(HOME.to).multiplyScalar(1.55).add(HOME.to)
+    camera.position.copy(homeFor(size).at)
     const c = new OrbitControls(camera, box.current!)
-    c.target.copy(HOME.to); c.enableDamping = true; c.dampingFactor = 0.12; c.minDistance = 5; c.maxDistance = 78; c.maxPolarAngle = 1.42; c.minPolarAngle = 0.15; c.zoomSpeed = 0.8; c.rotateSpeed = 0.7
+    c.target.copy(TO); c.enableDamping = true; c.dampingFactor = 0.12; c.minDistance = 5; c.maxDistance = 95; c.maxPolarAngle = 1.42; c.minPolarAngle = 0.15; c.zoomSpeed = 0.8; c.rotateSpeed = 0.7
     c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }
     c.update()
     c.addEventListener('start', () => { glide.current = null; free.current = false })
@@ -53,7 +58,7 @@ function Camera({ box, follow, still, open }: { box: RefObject<HTMLDivElement | 
       e.preventDefault(); glide.current = null
       const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(c.target))
       if (turn) { s.theta += turn[0]; s.phi = Math.min(1.42, Math.max(0.15, s.phi + turn[1])) }
-      if (zoom) s.radius = Math.min(78, Math.max(5, s.radius * zoom))
+      if (zoom) s.radius = Math.min(95, Math.max(5, s.radius * zoom))
       camera.position.setFromSpherical(s).add(c.target)
     }
     el.addEventListener('keydown', key)
@@ -65,15 +70,22 @@ function Camera({ box, follow, still, open }: { box: RefObject<HTMLDivElement | 
     if (follow) {
       before.current ??= { at: camera.position.clone(), to: c.target.clone() }
       // from the front, and from a side where no tree is in the way
-      const who = follow(), now = camera.position.clone().sub(c.target), near = who?.near ?? 6.6, face = who?.face ?? Math.atan2(now.x, now.z)
+      const who = follow(), now = camera.position.clone().sub(c.target), near = who?.near ?? 13, face = who?.face ?? Math.atan2(now.x, now.z)
       const best = who ? [0.35, -0.35, 0, 0.8, -0.8, 1.3, -1.3].map(d => ({ d, bad: covered(who, { x: who.x + Math.sin(face + d) * near, z: who.z + Math.cos(face + d) * near }) })).reduce((a, b) => (b.bad < a.bad ? b : a)).d : 0
       const away = new THREE.Vector3(Math.sin(face + best), 0, Math.cos(face + best))
-      glide.current = { t: 0, from: camera.position.clone(), look: c.target.clone(), way: away.multiplyScalar(near).setY(near * 0.5) }
+      glide.current = { t: 0, from: camera.position.clone(), look: c.target.clone(), way: away.multiplyScalar(near).setY(near * 0.44) }
     } else if (before.current) {
       glide.current = { t: 0, from: camera.position.clone(), look: c.target.clone(), home: before.current }
       before.current = null
     }
   }, [follow]) // eslint-disable-line
+  // a change starts to spread: show the whole way of the light, until somebody is clicked
+  const known = useRef<string | null>(null)
+  useEffect(() => {
+    const fresh = known.current !== null && waves.split(' ').some(w => w && !known.current!.split(' ').includes(w)), c = controls.current
+    known.current = waves
+    if (fresh && c && !follow) glide.current = { t: 0, from: camera.position.clone(), look: c.target.clone(), home: homeFor(size) }
+  }, [waves]) // eslint-disable-line
   useFrame((_, step) => {
     const c = controls.current
     if (!c) return
@@ -117,10 +129,18 @@ function Over({ spots, layer }: { spots: Spot[]; layer: RefObject<HTMLDivElement
         v.set(at.x, at.y, at.z).project(camera); x = (v.x / 2 + 0.5) * size.width; y = (0.5 - v.y / 2) * size.height; tall = y - top
         shown = v.z < 1 && x > -40 && x < size.width + 40 && y > -20 && top < size.height + 20
       }
-      button.style.visibility = shown ? 'visible' : 'hidden'
-      if (label) label.style.visibility = shown ? 'visible' : 'hidden'
-      if (!shown) continue
-      const wide = Math.max(28, tall * 0.95), high = Math.max(28, tall)
+      // out of the picture: the keyboard still reaches it, at the edge where it is. A mouse does not
+      button.style.visibility = at ? 'visible' : 'hidden'; button.style.pointerEvents = shown ? 'auto' : 'none'
+      const asked = !!at && !shown && button.matches(':focus-visible')
+      if (label) label.style.visibility = shown || asked ? 'visible' : 'hidden'
+      if (!at) continue
+      if (!shown) {
+        const behind = v.z >= 1; x = Math.min(size.width - 24, Math.max(24, behind ? size.width - x : x)); y = behind ? size.height - 24 : Math.min(size.height - 24, Math.max(60, y)); top = y - 24; tall = 24
+        if (label && asked) labels.push({ el: label, x, y: top - 8, w: label.offsetWidth, h: label.offsetHeight })
+        button.style.width = button.style.height = '28px'; button.style.transform = `translate(${x - 14}px, ${y - 14}px)`; button.style.zIndex = '0'
+        continue
+      }
+      const wide = Math.max(28, tall * (s.wide ?? 0.95)), high = Math.max(28, tall)
       button.style.width = wide + 'px'; button.style.height = high + 'px'; button.style.zIndex = String(Math.round(10000 - v.z * 9000))
       button.style.transform = `translate(${x - wide / 2}px, ${y - tall / 2 - high / 2}px)`
       if (label) labels.push({ el: label, x, y: top - 8, w: label.offsetWidth, h: label.offsetHeight })
@@ -155,7 +175,7 @@ function Move({ now, crowd, still, reached }: { now: Story; crowd: RefObject<Cro
 }
 const slotFace = (id: string) => slot(id).face
 
-export function Island({ state, ripples, onAct, chosenModels, ready }: { state: State; ripples: Ripple[]; onAct: (what: string, id: string) => void; chosenModels?: Record<string, string>; ready?: () => void }) {
+export function Island({ state, ripples, onAct, history, chosenModels, ready }: { state: State; ripples: Ripple[]; history?: History; onAct: (what: string, id: string) => void; chosenModels?: Record<string, string>; ready?: () => void }) {
   const { quiet, hidden } = useQuiet(), box = useRef<HTMLDivElement>(null), layer = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<string | null>(null), [chosen, setChosen] = useState<Chosen | null>(null)
   const now = useMemo(() => story(state, ripples, state.now, chosenModels), [state, ripples, chosenModels])
@@ -168,30 +188,32 @@ export function Island({ state, ripples, onAct, chosenModels, ready }: { state: 
 
   // the light runs over the paths. Nobody turns before it arrives
   const ways = useRef(new Map<string, { way: Point[]; since: number; length: number }>())
-  for (const w of now.waves) for (const id of w.to) {
+  for (const w of now.waves) for (const { id, since } of w.to) {
     const key = w.ripple + id, stone = now.stones.find(s => s.id === w.stone), who = crowd.current.all.get(id)
-    if (!ways.current.has(key) && stone && who) { const way = lightWay(stone, who.to, { x: who.x, z: who.z }); ways.current.set(key, { way, since: w.since, length: long(way) }) }
+    if (!ways.current.has(key) && stone && who) { const way = lightWay(stone, who.to, { x: who.x, z: who.z }); ways.current.set(key, { way, since, length: long(way) }) }
   }
-  const lights = now.waves.flatMap(w => w.to.map(id => ({ id, key: w.ripple + id, ...ways.current.get(w.ripple + id)! }))).filter(l => l.way)
-  const reached = useCallback((b: Being) => { const l = b.change && ways.current.get(b.change.ripple + b.id); return !l || quiet || Date.now() - l.since > (l.length / PACE) * 1000 }, [quiet])
+  const lights = now.waves.flatMap(w => w.to.map(({ id }) => ({ id, key: w.ripple + id, ...ways.current.get(w.ripple + id)! }))).filter(l => l.way)
+  const reached = useCallback((b: Being) => { const l = b.change && ways.current.get(b.change.ripple + b.id); return !l || quiet || time.now() - l.since > (l.length / PACE) * 1000 }, [quiet])
 
   const at = useCallback((c: Chosen) => {
     if (c.kind === 'being') { const w = crowd.current.all.get(c.id); return w ? { x: w.x, y: floor(w.x, w.z), z: w.z, face: w.moving && !w.halted ? undefined : slotFace(w.to) } : null }
-    if (c.kind === 'stone') { const s = now.stones.find(x => x.id === c.id); return s ? { ...STONES[s.at], y: height(STONES[s.at].x, STONES[s.at].z) + 0.4 } : null }
+    if (c.kind === 'stone') { const s = now.stones.find(x => x.id === c.id), p = s && STONES[s.at]; return p ? { x: p.x, z: p.z, y: height(p.x, p.z) + p.low, face: 0, near: 14 } : null }
+    if (c.id === 'plaza') return { ...BOARD, y: height(BOARD.x, BOARD.z) + 0.6, face: 0.3, near: 13 }
     const b = BUILDINGS.find(x => x.id === c.id)
-    return b ? { x: b.x, y: height(b.x, b.z) + 0.6, z: b.z, face: b.turn, near: 10.5 } : { ...CENTRE, y: 1.2, near: 12 }
+    return b ? { x: b.x, y: height(b.x, b.z) + 0.6, z: b.z, face: b.turn, near: 17 } : null
   }, [now])
   const latest = useRef(at); latest.current = at
   const follow = useMemo(() => (chosen ? () => latest.current(chosen) : null), [chosen])
   useEffect(() => { if (chosen && chosen.kind !== 'place' && !at(chosen)) setChosen(null) }, [chosen, at])
   const close = useCallback(() => { const key = chosen && chosen.kind + chosen.id; setChosen(null); setTimeout(() => layer.current?.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true }), 0) }, [chosen])
 
+  const owners = useMemo(() => whose(state.agents), [state.agents])
   const spots = useMemo<Spot[]>(() => [
     ...now.beings.map((b): Spot => ({ key: 'being' + b.id, chosen: { kind: 'being', id: b.id }, label: `${b.name}, ${b.kind === 'ai' ? `${b.owner}’s AI` : 'teammate'}: ${b.word}`, at: () => latest.current({ kind: 'being', id: b.id }), tall: 1.75, need: b.pose === 'needs' })),
-    ...now.stones.map((s): Spot => ({ key: 'stone' + s.id, chosen: { kind: 'stone', id: s.id }, label: `Decision, ${s.look}: ${s.card.subject}, ${s.card.value}`, at: () => latest.current({ kind: 'stone', id: s.id }), tall: 2.1, need: false })),
-    ...BUILDINGS.map((b): Spot => { const p = { x: b.x + Math.sin(b.turn) * -0.55, y: height(b.x, b.z) + 3, z: b.z - Math.cos(b.turn) * 0.55 }; return { key: 'place' + b.id, chosen: { kind: 'place', id: b.id }, label: b.kind === 'library' ? 'Library' : 'Workshop ' + (b.owner! + 1), at: () => p, tall: 1, need: false } }),
-  ], [now])
-  const owners = useMemo(() => [...new Set([...state.agents].sort((a, b) => (a.connected_at ?? 0) - (b.connected_at ?? 0) || (a.id < b.id ? -1 : 1)).map(a => a.owner))], [state.agents])
+    ...now.stones.map((s): Spot => ({ key: 'stone' + s.id, chosen: { kind: 'stone', id: s.id }, label: `Decision, ${s.look}: ${s.card.subject}, ${s.card.value}`, at: () => latest.current({ kind: 'stone', id: s.id }), tall: SIGN.high, wide: SIGN.wide / SIGN.high, need: false })),
+    { key: 'placeplaza', chosen: { kind: 'place', id: 'plaza' }, label: 'All decisions', at: () => ({ ...BOARD, y: height(BOARD.x, BOARD.z) }), tall: 1.9, wide: 1.4, need: false },
+    ...BUILDINGS.map((b): Spot => { const p = { x: b.x + Math.sin(b.turn) * -0.55, y: height(b.x, b.z) + 3.1, z: b.z - Math.cos(b.turn) * 0.55 }; return { key: 'place' + b.id, chosen: { kind: 'place', id: b.id }, label: nameOf(b, owners), at: () => p, tall: 1, wide: 4.6, need: false } }),
+  ], [now, owners])
   const hovered = spots.find(s => s.key === hover), overStone = now.stones.find(s => s.id === hovered?.chosen.id)
   const chosenBeing = now.beings.find(b => b.id === chosen?.id), walker = chosenBeing && crowd.current.all.get(chosenBeing.id)
 
@@ -202,12 +224,12 @@ export function Island({ state, ripples, onAct, chosenModels, ready }: { state: 
     <div className="view" ref={box} tabIndex={0} role="application" aria-label="The island. Tab goes through everybody and everything on it. Arrow keys turn, plus and minus zoom, Escape goes back."
       onPointerDown={e => { press.current = { x: e.clientX, y: e.clientY, key: (e.target as HTMLElement).closest?.('[data-key]')?.getAttribute('data-key') ?? null } }}
       onPointerUp={e => { const p = press.current; press.current = null; if (p?.key && e.button === 0 && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) { const s = spots.find(x => x.key === p.key); if (s) setChosen(s.chosen) } }}>
-      <Canvas shadows dpr={[1, 1.6]} camera={{ fov: 41, near: 0.4, far: 1400, position: HOME.at.toArray() }} frameloop={hidden ? 'never' : 'always'} gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.02 }}>
+      <Canvas shadows dpr={[1, 1.6]} camera={{ fov: FOV, near: 0.4, far: 1400, position: [START.x, START.y, START.z] }} frameloop={hidden ? 'never' : 'always'} gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.02 }}>
         <color attach="background" args={['#bfe6f2']} />
         <hemisphereLight args={['#dff3ff', '#d8c493', 1.55]} />
         <directionalLight position={SUN} intensity={2.7} color="#ffedcb" castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.0004} shadow-normalBias={0.05} shadow-radius={5}
           shadow-camera-left={-34} shadow-camera-right={34} shadow-camera-top={34} shadow-camera-bottom={-34} shadow-camera-near={1} shadow-camera-far={100} />
-        <Camera box={box} follow={follow} still={quiet} open={!!chosen} />
+        <Camera box={box} follow={follow} still={quiet} open={!!chosen} waves={now.waves.map(w => w.ripple).join(' ')} />
         <Water moving={!quiet && !hidden} />
         <Ground />
         <Move now={now} crowd={crowd} still={quiet} reached={reached} />
@@ -229,15 +251,15 @@ export function Island({ state, ripples, onAct, chosenModels, ready }: { state: 
           if (!over && !s.need && !order) return null
           return <div key={s.key} data-label={s.key} className={over ? 'tag full' : s.need ? 'tag need' : `tag order ${order!.status}`} aria-hidden>
             {over && b ? <>{order && <i className={order.status}>{order.status === 'confirmed' ? '✓' : order.order}</i>}<b>{b.name}</b><small>{b.kind === 'ai' ? `${b.owner}’s AI` : 'Teammate'}</small><span>{b.word}</span><small>{b.since ? when(b.since, state.now) : ''}</small></>
-              : over && overStone ? <><b>{overStone.card.subject}: {overStone.card.value}</b><small>{overStone.look === 'agreed' ? '✓ Agreed' : overStone.look === 'waiting' ? '? Waits for a person' : '! Disputed'}</small></>
-                : over ? <b>{s.label.startsWith('Workshop') ? `${owners[Number(s.label.slice(9)) - 1] ?? 'Free'}’s workshop` : s.label}</b>
+              : over && overStone ? <><b>{overStone.card.subject}: {overStone.card.value}</b><small>{overStone.look === 'agreed' ? '✓ Agreed' : overStone.look === 'waiting' ? '? Waits for a person' : overStone.look === 'changing' ? '↻ Changing: somebody has to catch up' : '! Disputed'}</small></>
+                : over ? <b>{s.label}</b>
                   : s.need ? <>✋ {b!.name} needs {b!.mine ? 'you' : b!.owner}</> : order!.status === 'confirmed' ? '✓' : order!.order}
           </div>
         })}
         {now.more > 0 && <p className="more">{now.more} more {now.more === 1 ? 'AI is' : 'AIs are'} in the list.</p>}
       </div>
     </div>
-      {chosen && <Panel chosen={chosen} being={chosenBeing} stone={now.stones.find(s => s.id === chosen.id)} state={state} ripples={ripples} beings={now.beings} on_the_way={!!walker?.moving && !walker.halted} onOpen={setChosen} onClose={close} onAct={onAct} />}
+      {chosen && <Panel chosen={chosen} being={chosenBeing} stone={now.stones.find(s => s.id === chosen.id)} state={state} ripples={ripples} beings={now.beings} on_the_way={!!walker?.moving && !walker.halted} name={spots.find(s => s.chosen.id === chosen.id)?.label ?? ''} onOpen={setChosen} onClose={close} onAct={onAct} history={history} />}
     </div>
   )
 }

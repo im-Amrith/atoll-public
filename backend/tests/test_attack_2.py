@@ -604,6 +604,7 @@ def test_the_last_day_there_is(team):
 
 # Speed
 
+@pytest.mark.alone
 @pytest.mark.parametrize("name,words", [("a heading with spaces", "'# a' + ' ' * 400 + 'x'"), ("commas", "',' * 6000"), ("dots", "'.' * 6000 + 'x'"), ("ok", "'ok ' * 2000")])
 def test_the_clerk_is_not_slow_on_hostile_text(name, words):
     """One part of 6,000 characters. 1 MB is 167 of them, and 2 s for 1 MB is the most, so 0.1 s here is already kind."""
@@ -611,12 +612,14 @@ def test_the_clerk_is_not_slow_on_hostile_text(name, words):
     assert took < 0.1, f"{took:.2f} s for one part, {took * 167:.0f} s for 1 MB"
 
 
+@pytest.mark.alone
 def test_checking_a_quote_with_many_marks_is_not_slow():
     """Anyone can write [hidden 1] into a chat many times, then send another quote. Nothing else runs meanwhile."""
     took = limited("import atoll.api; from atoll import imports; import time; b = time.perf_counter(); imports._same_but_marks('a ' * 400 + 'b', '[hidden 1] ' * 8); print(time.perf_counter() - b)", 5)
     assert took < 1
 
 
+@pytest.mark.alone
 def test_waiting_imports_do_not_stop_the_server(team):
     """One slow repository holds the only place. More requests must not take every thread the server has."""
     imports._preparing.acquire()
@@ -662,6 +665,7 @@ def quickest(act, times=3):
     return round(min(took), 2)
 
 
+@pytest.mark.alone
 def test_speed_with_ten_thousand_cards(team):
     many_cards(team, 10_000)
     took = {"ask": quickest(lambda: team.asha.ok("/api/ask", {"question": "which payment supplier did we pick for kochi?"})),
@@ -671,6 +675,7 @@ def test_speed_with_ten_thousand_cards(team):
     assert max(took.values()) < 3, took
 
 
+@pytest.mark.alone
 @pytest.mark.parametrize("words", [" ".join(f"pr{n}ce" for n in range(100)), " ".join(f"{chr(97 + n % 26)}{chr(97 + n // 26)}x" for n in range(125))])
 def test_a_question_of_many_odd_words_is_not_slow(team, words):
     many_cards(team, 1_000)
@@ -687,6 +692,7 @@ def test_an_old_decision_in_force_is_found_among_many(team, count):
     assert f"c{old:015}" in [c["id"] for c in found["cards"]], found["say"]
 
 
+@pytest.mark.alone
 def test_several_megabytes_with_three_languages(team, monkeypatch):
     monkeypatch.setattr(imports.Reader, "rest", lambda *_: None)
     lines = ["[2026-12-01 10:00] Asha: Let's go with Render", "[2026-12-01 10:01] Ravi: डेटाबेस Postgres फाइनल", "[2026-12-01 10:02] Anu: ഡാറ്റാബേസ് തീരുമാനിച്ചു"]

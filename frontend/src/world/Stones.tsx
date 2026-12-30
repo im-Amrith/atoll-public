@@ -1,43 +1,52 @@
-import { useFrame, useLoader } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { along, floor, height, route, slot, STONES, wayOut, type Point } from './map.ts'
-import { url } from './Plants'
+import { along, floor, height, NODES, route, SIGN, slot, STONES, wayOut, type Point } from './map.ts'
 import type { Stone } from './story.ts'
+import { time } from './time.ts'
 
-const LOOK = { agreed: ['✓', '#2f9e5e'], waiting: ['?', '#d99a17'], disputed: ['!', '#dd5a3f'] } as const
+const LOOK = { agreed: ['✓', '#2f9e5e'], waiting: ['?', '#d99a17'], disputed: ['!', '#dd5a3f'], changing: ['↻', '#2486b0'] } as const
 
-function badge(look: Stone['look']) {
-  const c = document.createElement('canvas'); c.width = c.height = 128
-  const g = c.getContext('2d')!, [sign, colour] = LOOK[look]
-  g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(64, 64, 50, 0, 7); g.fillStyle = colour; g.fill()
-  g.fillStyle = '#fff'; g.font = '700 78px "Segoe UI", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sign, 64, 68)
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace
+const words = (g: CanvasRenderingContext2D, text: string, weight: number, from: number, to: number, room: number) => {
+  let size = from
+  do g.font = `${weight} ${size}px "Segoe UI", system-ui, sans-serif`; while (g.measureText(text).width > room && (size -= 3) >= to)
+  while (g.measureText(text).width > room) text = text.replace(/.…?$/u, '…')
+  return text
+}
+/** The subject and the choice, large enough to read from the start of the view. */
+function face(stone: Stone) {
+  const c = document.createElement('canvas'), wide = c.width = 632, high = c.height = 288
+  const g = c.getContext('2d')!, [sign, colour] = LOOK[stone.look], { subject, value, text, status } = stone.card
+  g.fillStyle = colour; g.fillRect(0, 0, wide, high); g.fillStyle = '#fffaf0'; g.fillRect(16, 16, wide - 32, high - 32)
+  g.beginPath(); g.arc(70, 78, 44, 0, 7); g.fillStyle = colour; g.fill()
+  g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = '800 66px "Segoe UI", system-ui, sans-serif'; g.fillText(sign, 70, 82)
+  g.fillStyle = '#0b3954'; g.textAlign = 'left'; g.fillText(words(g, subject, 700, 88, 52, wide - 156), 128, 82)
+  const gone = status === 'dropped', choice = gone ? 'dropped' : value || text
+  g.textAlign = 'center'; g.fillText(words(g, choice, 800, 122, 64, wide - 64), wide / 2, 200)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16
   return t
 }
+const WOOD = '#a9683f'
 
-/** A decision. Its colour and its sign say the same, so nobody needs to see the colour. */
+/** A decision. Its colour and its mark say the same, so nobody needs to see the colour. */
 export function StoneMark({ stone, lit, flash }: { stone: Stone; lit: boolean; flash: number | null }) {
-  const file = useLoader(GLTFLoader, url('nature-kit/stone_tallH')), at = STONES[stone.at], y = height(at.x, at.z)
-  const sign = useMemo(() => badge(stone.look), [stone.look]), glow = useRef<THREE.Mesh>(null), colour = LOOK[stone.look][1]
-  const [rock, paint] = useMemo(() => {
-    const paint = new THREE.MeshStandardMaterial({ color: '#dfe5e4', roughness: 0.95, flatShading: true, emissive: new THREE.Color(colour) }), rock = file.scene.clone()
-    rock.traverse(o => { if (o instanceof THREE.Mesh) { o.material = paint; o.castShadow = o.receiveShadow = true } })
-    return [rock, paint]
-  }, [file, colour])
+  const at = STONES[stone.at], y = height(at.x, at.z), colour = LOOK[stone.look][1], middle = at.low + SIGN.high / 2
+  const { subject, value, status } = stone.card
+  const map = useMemo(() => face(stone), [subject, value, status, stone.look]) // eslint-disable-line
+  useEffect(() => () => map.dispose(), [map])
+  const paint = useRef<THREE.MeshBasicMaterial>(null), glow = useRef<THREE.Mesh>(null), halo_ = useRef<THREE.Mesh>(null)
   useFrame(() => {
-    const age = flash === null ? 99 : (Date.now() - flash) / 1000
-    paint.emissiveIntensity = (lit ? 0.25 : 0.06) + (age > 0 && age < 6 ? 0.9 * Math.exp(-age * 0.6) : 0)
-    if (glow.current) { const t = age / 1.6; glow.current.visible = t > 0 && t < 1; glow.current.scale.setScalar(0.5 + t * 3); (glow.current.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - t) }
+    const age = flash === null ? 99 : (time.now() - flash) / 1000, shine = age > 0 && age < 6 ? Math.exp(-age * 0.5) : 0
+    if (halo_.current) { (halo_.current.material as THREE.MeshBasicMaterial).opacity = Math.max(shine, lit ? 0.55 : 0); halo_.current.visible = lit || shine > 0.02 }
+    if (glow.current) { const t = age / 1.6; glow.current.visible = t > 0 && t < 1; glow.current.scale.setScalar(0.8 + t * 3.4); (glow.current.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - t) }
   })
   return (
-    <group position={[at.x, y, at.z]} rotation-y={at.face}>
-      <mesh position-y={0.07} receiveShadow castShadow><cylinderGeometry args={[0.72, 0.8, 0.16, 28]} /><meshStandardMaterial color="#f4ecd9" roughness={1} /></mesh>
-      <mesh position-y={0.155} rotation-x={-Math.PI / 2}><ringGeometry args={[0.52, 0.68, 36]} /><meshBasicMaterial color={colour} toneMapped={false} /></mesh>
-      <primitive object={rock} position={[0, 0.14, 0]} scale={1.75} />
-      <sprite position={[0, 1.86, 0]} scale={lit ? 0.72 : 0.56}><spriteMaterial map={sign} toneMapped={false} /></sprite>
-      <mesh ref={glow} position-y={0.2} rotation-x={-Math.PI / 2} visible={false}><ringGeometry args={[0.8, 1, 48]} /><meshBasicMaterial color="#ffe9a8" transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} /></mesh>
+    <group position={[at.x, y, at.z]}>
+      {[-1, 1].map(s => <mesh key={s} position={[s * (SIGN.wide / 2 - 0.35), (at.low + SIGN.high) / 2 - 0.05, -0.12]} castShadow><cylinderGeometry args={[0.09, 0.11, at.low + SIGN.high + 0.1, 8]} /><meshStandardMaterial color={WOOD} roughness={1} /></mesh>)}
+      <mesh position={[0, middle, -0.03]} castShadow><boxGeometry args={[SIGN.wide + 0.1, SIGN.high + 0.1, 0.12]} /><meshStandardMaterial color={colour} roughness={0.9} /></mesh>
+      <mesh position={[0, middle, 0.036]}><planeGeometry args={[SIGN.wide, SIGN.high]} /><meshBasicMaterial ref={paint} map={map} toneMapped={false} /></mesh>
+      <mesh ref={halo_} position={[0, middle, -0.12]} visible={false}><planeGeometry args={[SIGN.wide + 0.7, SIGN.high + 0.7]} /><meshBasicMaterial color="#fff3b0" transparent depthWrite={false} side={THREE.DoubleSide} toneMapped={false} /></mesh>
+      <mesh ref={glow} position-y={0.12} rotation-x={-Math.PI / 2} visible={false}><ringGeometry args={[0.8, 1, 48]} /><meshBasicMaterial color="#ffe9a8" transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} /></mesh>
     </group>
   )
 }
@@ -45,7 +54,7 @@ export function StoneMark({ stone, lit, flash }: { stone: Stone; lit: boolean; f
 export const PACE = 7.5 // how fast the light runs, in steps of the island for each second
 /** The way of the light: from the stone, over the paths, to where the AI is. */
 export function lightWay(stone: Stone, to: string, now: Point): Point[] {
-  const from = STONES[stone.at], start = 'ring' + stone.at, end = slot(to), all = [{ x: from.x, z: from.z }, ...along(route(start, end.node)), ...wayOut(end).reverse()]
+  const from = STONES[stone.at], start = slot('plaza-' + stone.at), end = slot(to), all = [{ x: from.x, z: from.z + 0.3 }, ...wayOut(start).slice(0, -1), ...(start.node === end.node ? [NODES[end.node]] : along(route(start.node, end.node))), ...wayOut(end).reverse().slice(1)]
   // somebody who is still walking is met on the way
   let best = all.length - 1, near = Math.hypot(end.x - now.x, end.z - now.z) < 0.3 ? 0 : Infinity
   if (near) all.forEach((p, i) => { const d = Math.hypot(p.x - now.x, p.z - now.z); if (d < near) { near = d; best = i } })
@@ -91,7 +100,7 @@ export function Light({ way, since, still }: { way: Point[]; since: number; stil
     return [g, new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { head: { value: 0 }, after: { value: 0.62 } } }), points, sums]
   }, [way])
   useFrame(() => {
-    const head = still ? 999 : ((Date.now() - since) / 1000) * PACE, i = sums.findIndex(s => s > head)
+    const head = still ? 999 : ((time.now() - since) / 1000) * PACE, i = sums.findIndex(s => s > head)
     paint.uniforms.head.value = head
     if (!ball.current) return
     ball.current.visible = i > 0

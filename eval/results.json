@@ -894,5 +894,33 @@
         "wrong, marked wrong": 100
       }
     }
+  },
+  "related_cards": {
+    "date": "2026-12-30 18:30",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "commit": "d6d538b",
+    "model": "gemma-4-26b-a4b-it",
+    "calls": {
+      "dollars": 0.00375,
+      "failed": 1,
+      "seconds_median": 0.41,
+      "seconds_slowest": 6.8
+    },
+    "cards": 100,
+    "new_cards": 40,
+    "disagreements": 23,
+    "disagreements_never_looked_at": 0,
+    "pairs_sent": 180,
+    "rules_warned_false_alarm": 0,
+    "rules_asked_false_alarm": 8,
+    "with_model_warned_false_alarm": 0,
+    "with_model_asked_before_false_alarm": 0,
+    "with_model_asked_extra_false_alarm": 0,
+    "failed": 1,
+    "rules_warned_right": 0,
+    "rules_asked_right": 4,
+    "with_model_warned_right": 0,
+    "with_model_asked_before_right": 4,
+    "with_model_asked_extra_right": 16
   }
 }

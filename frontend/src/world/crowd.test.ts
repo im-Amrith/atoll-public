@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Crowd } from './crowd.ts'
-import { along, BUILDINGS, CENTRE, height, NODES, PATHS, place, route, SLOTS, slot, STONES, THINGS, wayOut } from './map.ts'
+import { along, BUILDINGS, CENTRE, floor, height, HOME, NODES, PATHS, place, PROPS, route, SIGN, SLOTS, slot, STONES, THINGS, wayOut } from './map.ts'
 
 let seed = 7
 const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
@@ -26,6 +26,39 @@ test('no way goes through furniture or a stone', () => {
     assert.ok(!inThing(x, z, 0.1), `furniture at ${x.toFixed(1)}, ${z.toFixed(1)}`)
     assert.ok(STONES.every(s => Math.hypot(s.x - x, s.z - z) > 1), 'a stone is in the way')
   }
+})
+
+test('no way goes through a bench, a barrel or a boat', () => {
+  const near = (line: { x: number; z: number }[], room: number) => {
+    for (let i = 1; i < line.length; i++) for (let t = 0; t <= 1; t += 0.1) {
+      const x = line[i - 1].x + (line[i].x - line[i - 1].x) * t, z = line[i - 1].z + (line[i].z - line[i - 1].z) * t
+      for (const p of PROPS) assert.ok(Math.hypot(p.x - x, p.z - z) > p.reach + room, `${p.model} at ${p.x}, ${p.z} is too near ${x.toFixed(1)}, ${z.toFixed(1)}: ${Math.hypot(p.x - x, p.z - z).toFixed(2)}`)
+    }
+  }
+  for (const [a, b] of PATHS) near(along([a, b]), 1) // half a body, and the lane to the side
+  for (const s of SLOTS) near(wayOut(s), 0.5)
+})
+
+test('from the start of the view, no building and no sign hides a desk, a sign or a name board', () => {
+  type P3 = [number, number, number]
+  // boxes that nobody can look through: the walls and the awning of each building, and each sign
+  const solid = [...BUILDINGS.map(b => ({ id: b.id, x: b.x, z: b.z, turn: b.turn, y: height(b.x, b.z), parts: [[-4.1, 4.1, 0, 2.9, -3, -2.6], [-4.4, 4.4, 2.6, 3.9, -3.2, -1], [-4.1, -3.9, 0, 2.6, -3, -0.7], [3.9, 4.1, 0, 2.6, -3, -0.7]] })),
+    ...STONES.map((s, i) => ({ id: 'sign' + i, x: s.x, z: s.z, turn: 0, y: height(s.x, s.z), parts: [[-SIGN.wide / 2, SIGN.wide / 2, s.low, s.low + SIGN.high, -0.1, 0.1]] }))]
+  const blocked = (own: string, [x, y, z]: P3) => solid.find(b => b.id !== own && b.parts.some(([x0, x1, y0, y1, z0, z1]) => {
+    for (let t = 0.004; t < 0.75; t += 0.002) {
+      const px = x + (HOME.x - x) * t - b.x, py = y + (HOME.y - y) * t - b.y, pz = z + (HOME.z - z) * t - b.z
+      const u = px * Math.cos(b.turn) - pz * Math.sin(b.turn), v = px * Math.sin(b.turn) + pz * Math.cos(b.turn)
+      if (u > x0 && u < x1 && py > y0 && py < y1 && v > z0 && v < z1) return true
+    }
+    return false
+  }))?.id
+  const seen: [string, string, P3][] = [
+    ...SLOTS.filter(s => s.place === 'workshop' || s.place === 'library').flatMap((s): [string, string, P3][] => [0.5, 1.1].map(up => [s.id, s.id.replace(/-\d$/, ''), [s.x, floor(s.x, s.z) + s.up + up, s.z]])),
+    ...STONES.flatMap((s, i): [string, string, P3][] => [-1.8, 0, 1.8].flatMap(dx => [0.15, 1.65].map((dy): [string, string, P3] => ['sign' + i, 'sign' + i, [s.x + dx, height(s.x, s.z) + s.low + dy, s.z]]))),
+    ...BUILDINGS.flatMap((b): [string, string, P3][] => [-2, 2].map(dx => { const p = place(b, dx, -1.2); return [b.id + ' name', b.id, [p.x, height(b.x, b.z) + 3.6, p.z]] })),
+  ]
+  const hidden = seen.map(([name, own, p]) => [name, blocked(own, p)]).filter(x => x[1])
+  assert.deepEqual(hidden, [])
 })
 
 test('slots are far enough apart for two bodies', () => {
