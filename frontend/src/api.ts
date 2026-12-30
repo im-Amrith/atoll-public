@@ -21,6 +21,8 @@ export type Agent = {
   reconnect: boolean
   /** The character that its owner chose, if any. */
   look: string | null
+  /** Paused by a limit that its owner set. Why, the goal and the budget are only for the owner. */
+  paused?: boolean; paused_at?: number | null; paused_why?: string | null; goal?: string | null; budget?: number | null
 }
 export type Happened = {
   id: string; kind: string; at: number; by: string; by_ai: boolean; card_id: string | null; subject: string | null
@@ -33,7 +35,7 @@ export type State = {
   me: { id: string; name: string; owner: boolean; has_pin: boolean; pin_fresh: boolean }
   people: { id: string; name: string; owner: boolean; left: boolean; look: string | null }[]
   agents: Agent[]; cards: Card[]; cards_total: number
-  clashes: { card_id: string; other_id: string }[]; events: Happened[]; same_work?: SameWork[]
+  clashes: { card_id: string; other_id: string }[]; events: Happened[]; same_work?: SameWork[]; reopened?: Reopened[]
   helper: { company: string; on: boolean; private: boolean } | null
 }
 
@@ -141,3 +143,5 @@ export type Find = {
 /** The address other programs should use. On Windows the name is 2 seconds slower for each request than the number. */
 export const address = () => location.origin.replace('//localhost', '//127.0.0.1')
 export type SameWork = { id: string; at: number; may_close: boolean; works: { agent_id: string; agent: string; owner: string; task: string }[] }
+/** A decision that stays in force although a fact behind it changed. */
+export type Reopened = { card_id: string; fact_id: string; since: number; how: 'dropped' | 'against'; fact: string; now: string | null }

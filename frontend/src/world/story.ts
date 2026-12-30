@@ -121,6 +121,8 @@ export function story(state: State, ripples: Ripple[], now: number, harbour: Har
     const somewhere = () => free(number(a.id) + Math.floor((now + (number(a.id) % STROLL)) / STROLL) * 5) ?? beach(0)
     if (a.state !== 'active') {
       now_ = { pose: 'sleep', place: 'beach', slot: beach(number(a.id)) ?? somewhere(), word: a.state === 'ended' ? 'Its session has ended' : 'Asleep: nothing happened for 15 minutes', since: a.last_at, because: `status:${a.state}` }
+    } else if (a.paused) {
+      now_ = { pose: 'needs', place: 'workshop', slot: atDesk() ?? somewhere(), word: `Paused. It needs ${a.mine ? 'you' : a.owner}`, since: a.paused_at ?? null, because: newest(events, e => e.kind === 'agent_paused' && e.agent_id === a.id)?.id ?? 'status:paused' }
     } else if (a.task && a.task_state === 'blocked') {
       now_ = { pose: 'needs', place: 'workshop', slot: atDesk() ?? somewhere(), word: `Needs ${a.mine ? 'you' : a.owner}: ${a.task}`, since: a.task_at, because: task?.id ?? 'status:blocked' }
     } else if (a.activity === 'reading' && a.activity_at && a.activity_at <= now && now - a.activity_at < READS) {

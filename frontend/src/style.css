@@ -171,3 +171,6 @@ pre { width: 100%; max-height: 14rem; margin: 0; padding: 0.7rem 0.8rem; overflo
 .pull { background: #fff; border-radius: 12px; padding: 12px 16px; margin: 12px 0; overflow-wrap: anywhere }
 .pull h3 { margin: 0 0 6px }
 .pull h3 small { font-weight: 400 }
+.reopened { background: #fff4d6; border: 1px solid #f3cf6b; border-radius: 12px; padding: 12px 16px; margin: 0 0 16px }
+.reopened h3, .reopened p { margin: 0 0 8px }
+.reopened .act { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 }

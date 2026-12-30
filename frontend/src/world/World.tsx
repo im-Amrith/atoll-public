@@ -66,6 +66,7 @@ export default function World({ state, onAct, onReplace, onPlan, onConnect, onLi
     if (what === 'list') onList()
     else if (what === 'plan') onPlan()
     else if (what === 'talk') onTalk(id)
+    else if (what === 'goon') return post(`/api/agents/${id}/go-on`)
     else if (what === 'remind') return post(`/api/agents/${id}/remind`)
     else if (what === 'import') onImport(id)
     else if (what === 'move') onMove(id)

@@ -608,7 +608,12 @@ def share(store, viewer, card_id, version, key) -> dict:
                 if card_id in (a.id, b.id) and a.shared_at and b.shared_at:
                     w.event("subjects_joined" if match.same else "subjects_kept_apart", viewer.actor, card_id=a.id,
                             other_id=b.id, person_id=match.person_id)
-            _announce_clashes(w, viewer, row)  # also a pair that somebody answered before. Nothing says that it was answered then
+            for pair, answer in clash.answers(w.c, w.team.id).items():  # only the owner of a private card could answer, so this is their own word, told now
+                if card_id in pair and not answer.disagree:
+                    a, b = (w.c.execute(select(db.card).where(db.card.c.id == i)).one() for i in (answer.card_a, answer.card_b))
+                    if a.shared_at and b.shared_at and "deleted" not in (a.status, b.status):
+                        w.event("clash_denied", viewer.actor, card_id=a.id, other_id=b.id, person_id=answer.person_id)
+            _announce_clashes(w, viewer, row)  # also a pair that this person already called a disagreement
             l, k, a = db.link.c, db.work.c, db.agent.c
             for x in w.c.execute(select(l.from_id, k.agent_id).join(db.work, k.id == l.from_id).join(db.agent, a.id == k.agent_id).where(
                     l.to_card == card_id, l.from_kind == "work", l.kind == "relies_on", l.confirmed.is_(True), a.stopped_at.is_(None))).all():
@@ -742,6 +747,7 @@ def drop(store, viewer, card_id, version, key) -> dict:
             _close_objections(w, card_id)
             w.card(card_id, status="dropped", in_force=False)
             w.event("card_dropped", viewer.actor, _about(row), card_id=card_id)
+            guard.note_reasons(w, viewer, [card_id])
             # Dropping a disputed decision settles the objection, so the earlier one counts again.
             if row.in_force and not (row.status == "disputed" and ripple.turned_back(w, viewer, card_id)):
                 ripple.opened(w, viewer, card_id, "dropped")
@@ -845,6 +851,7 @@ def say_disagree(store: Store, viewer: Viewer, card_a: str, card_b: str, disagre
         _remember(w, viewer.person_id, key, "disagree", answer_id, (card_a, card_b, disagree))
         if before is None or before.disagree != disagree:
             _pair_event(w, viewer, "clash_confirmed" if disagree else "clash_denied", a, b)
+            guard.note_reasons(w, viewer, [a.id, b.id])
 
 
 # What an AI reports
@@ -923,4 +930,4 @@ def set_task(store: Store, viewer: Viewer, task: str, state: str, relies_on: lis
         return {"task": text, "state": state, "may_rely_on": [{"id": r.id, "subject": r.subject, "value": r.value} for r in maybe]}
 
 
-from . import clash, matcher, ripple  # noqa: E402  (it needs the functions above)
+from . import clash, guard, matcher, ripple  # noqa: E402  (it needs the functions above)

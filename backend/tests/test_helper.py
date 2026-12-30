@@ -384,3 +384,42 @@ def test_a_person_answers_and_it_is_not_asked_again(ready):
     assert settled(ready, ready.asha, [{"None, ever", "Banner ads"}]) == [{"None, ever", "Banner ads"}]
     ready.asha.ok("/api/disagree", {"a": a["id"], "b": b["id"], "disagree": False})
     assert pairs(ready.asha) == [] and pairs(ready.ravi) == []
+
+
+# A stand-in
+
+@pytest.fixture
+def sleeping(ready):
+    """Ravi's AI shared two cards, wrote one that is private, and sleeps."""
+    t = ready
+    t.claude, t.codex = t.asha.agent("Claude", may_share=True), t.ravi.agent("Codex", may_share=True)
+    for subject, value in (("Kitchen", "Gas stove"), ("Hosting", "Render")):
+        t.codex.ok("share_card", type="decision", subject=subject, value=value, text=f"{subject} is {value}.")
+    t.ravi.post(f"/api/agents/{t.codex.id}/sharing", {"allowed": False})
+    t.codex.ok("share_card", type="decision", subject="Zanzibar", value="Secret", text="Zanzibar is secret.")
+    t.asha.card("Payroll", "Monthly")
+    t.clock.forward(minutes=25)  # asleep, and the PIN still counts
+    return t
+
+
+def stands_in(t, question="Which pans should I buy?"):
+    return json.loads(t.claude.ok("ask_agent", to="Codex", question=question)).get("stand_in")
+
+
+def test_a_stand_in_finds_other_words_with_the_model_and_quotes_only_its_own_shared_cards(sleeping):
+    pretend = sleeping.use(Pretend(choose("Kitchen")))
+    assert "Gas stove" in json.dumps(stands_in(sleeping))
+    sent = " ".join(pretend.sent)
+    assert "Kitchen" in sent and "Zanzibar" not in sent and "Payroll" not in sent
+
+
+@pytest.mark.parametrize("pretend", [Pretend(status=500), Pretend(lambda w, s: "nonsense"), Pretend(lambda w, s: {"cards": ["k99"], "fit": "answers"}), Pretend(choose("Kitchen", "related"))])
+def test_a_stand_in_never_guesses_when_the_model_fails_or_is_not_sure(sleeping, pretend):
+    sleeping.use(pretend)
+    said = json.dumps(stands_in(sleeping))
+    assert "Gas stove" not in said and "Render" not in said
+
+
+def test_the_stand_in_asks_no_model_unless_the_team_turned_it_on(sleeping):
+    pretend = sleeping.use(Pretend(choose("Kitchen")), on=False)
+    assert "Gas stove" not in json.dumps(stands_in(sleeping)) and pretend.sent == []

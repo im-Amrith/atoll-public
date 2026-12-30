@@ -151,3 +151,9 @@ test('an AI that read and then answered is at the post office, and one that read
   a.activity = 'reading'; a.activity_at = T - 9000; assert.equal(pose(), 'talk')
   a.activity_at = T - 1000; assert.equal(pose(), 'read')
 })
+test('a paused AI raises its hand at its desk, and says whom it needs', () => {
+  const { state } = madeUp(T, T, null), a = state.agents[1]
+  a.paused = true; a.paused_at = T - 1000
+  const b = story(state, [], T).beings.find(b => b.id === a.id)!
+  assert.deepEqual([b.pose, b.word, b.place], ['needs', 'Paused. It needs Ravi', 'workshop'])
+})

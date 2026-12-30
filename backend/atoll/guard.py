@@ -7,9 +7,9 @@ Code decides. The rules alone may say "stop". The hosted model reads and suggest
 import logging
 from types import SimpleNamespace
 
-from sqlalchemy import and_, func, insert, or_, select, update
+from sqlalchemy import and_, delete, func, insert, or_, select, update
 
-from . import access, clash, db, helper, hosted, matcher, ripple
+from . import access, clash, db, helper, hosted, matcher, ripple, when
 from .access import Refused, Viewer
 from .record import LIVE, change, new_id, tidy
 
@@ -223,3 +223,137 @@ def for_brief(c, viewer: Viewer, now: int) -> list[str]:
         if len(other) == 1:
             out.append(f'{other[0]["agent"]} ({other[0]["owner"]}\'s AI) seems to do the same work now: "{other[0]["task"]}". Ask it with ask_agent, or tell your person, before you go on.')
     return out
+
+
+# A budget and a goal
+
+IN_A_ROW = 3
+MOST_CALLS = 100_000
+WHY = {"budget": "it used all its tool calls for today", "goal": f"its last {IN_A_ROW} tasks have nothing to do with its goal"}
+
+
+def _paused() -> Refused:
+    return Refused(423, "paused", "You are paused, and your person decides whether you go on. You can still read the team's decisions. Stop here, and tell your person that Atoll paused you.")
+
+
+def count(store, agent, reads: bool) -> None:
+    """Before each tool call. Over its budget an AI is paused. Reading always works."""
+    if agent.budget is not None and agent.paused_at is None:
+        u, use = db.agent_use.c, db.agent_use
+        with db.writing(store.engine) as c:
+            zone = when.zone(c.scalar(select(db.person.c.zone).where(db.person.c.id == agent.owner_id)))
+            today = f"{when.datetime.fromtimestamp(store.clock() / 1000, zone):%Y-%m-%d}"
+            if not c.execute(update(use).where(u.id == agent.id, u.day == today).values(calls=u.calls + 1)).rowcount:
+                c.execute(delete(use).where(u.id == agent.id))
+                c.execute(insert(use).values(team_id=agent.team_id, id=agent.id, day=today, calls=1))
+            over = c.scalar(select(u.calls).where(u.id == agent.id)) > agent.budget
+        if over:
+            with change(store, agent.team_id, Viewer(agent.team_id, agent.owner_id, agent.id)) as w:
+                _pause(w, agent.id, "budget")
+            if not reads:
+                raise _paused()
+    elif agent.paused_at is not None and not reads:
+        raise _paused()
+
+
+def _pause(w, agent_id: str, why: str) -> None:
+    a = db.agent.c
+    if w.c.execute(update(db.agent).where(a.id == agent_id, a.paused_at.is_(None)).values(paused_at=w.now, paused_why=why)).rowcount:
+        w.event("agent_paused", ("server", "atoll"), agent_id=agent_id)  # why is for its owner only, on their page
+
+
+def _near(goal: str, task: str, cards: list) -> bool:
+    """The task shares a word that counts with the goal, or relies on a card that does."""
+    aim = set(matcher.ideas(goal))
+    return not aim or any(matcher.close(x, y) for text in [task, *(f"{r.subject} {r.value}" for r in cards)] for x in matcher.ideas(text) for y in aim)
+
+
+def on_goal(store, viewer: Viewer) -> None:
+    """After an AI named a task. Three in a row away from its goal, and its owner is asked."""
+    a, k, l = db.agent.c, db.work.c, db.link.c
+    with change(store, viewer.team_id, viewer) as w:
+        me = w.c.execute(select(db.agent).where(a.id == viewer.agent_id)).one()
+        if not me.goal or me.paused_at is not None:
+            return
+        last = w.c.execute(select(db.work).where(k.agent_id == me.id, k.created_at >= (me.goal_from or 0)).order_by(k.created_at.desc()).limit(IN_A_ROW)).all()
+        links = {}
+        for x in w.c.execute(select(l.from_id, db.card.c.subject, db.card.c.value).join(db.card, db.card.c.id == l.to_card).where(
+                l.from_id.in_([r.id for r in last]), l.kind == "relies_on", l.confirmed.is_(True))):
+            links.setdefault(x.from_id, []).append(x)
+        if len(last) == IN_A_ROW and not any(_near(me.goal, r.text, links.get(r.id, [])) for r in last):
+            _pause(w, me.id, "goal")
+
+
+def _mine(w, viewer: Viewer, agent_id: str):
+    row = access.agent_in(w.c, viewer, agent_id)
+    if row.owner_id != viewer.person_id or row.stopped_at is not None:
+        raise Refused(403, "not_yours", "Only the owner of a connected AI can do this.")
+    return row
+
+
+def set_limits(store, viewer: Viewer, agent_id: str, goal: str, budget: int | None) -> None:
+    goal = " ".join(tidy("goal", goal, 200).split())
+    with change(store, viewer.team_id, viewer) as w:
+        row = _mine(w, viewer, agent_id)
+        if (row.goal or "", row.budget) != (goal, budget):
+            w.c.execute(update(db.agent).where(db.agent.c.id == row.id).values(goal=goal or None, budget=budget, goal_from=w.now if goal != (row.goal or "") else row.goal_from))
+            w.event("agent_limits", viewer.actor, viewer.person_id, agent_id=row.id)
+
+
+def go_on(store, viewer: Viewer, agent_id: str) -> None:
+    """Its owner lets it go on: with a fresh budget for today, and its next three tasks are looked at anew."""
+    assert viewer.agent_id is None
+    with change(store, viewer.team_id, viewer) as w:
+        row = _mine(w, viewer, agent_id)
+        if row.paused_at is not None:
+            w.c.execute(update(db.agent).where(db.agent.c.id == row.id).values(paused_at=None, paused_why=None, goal_from=w.now))
+            w.c.execute(delete(db.agent_use).where(db.agent_use.c.id == row.id))
+            w.event("agent_goes_on", viewer.actor, agent_id=row.id)
+
+
+# A decision whose reason changed
+
+def _reasons(c, team_id: str, viewer: Viewer | None = None) -> list[tuple]:
+    """(decision in force, fact it relies on, since when, how) for facts that a person dropped, or that a newer shared fact contradicts."""
+    k, l, r = db.card.c, db.link.c, db.kept_reason.c
+    see = [access.visible_cards(viewer)] if viewer else []
+    links = c.execute(select(l.from_id, l.to_card).where(l.team_id == team_id, l.from_kind == "card", l.kind == "relies_on", l.confirmed.is_(True))).all()
+    rows = {x.id: x for x in c.execute(select(db.card).where(k.team_id == team_id, k.id.in_({i for x in links for i in x}), *see))}
+    kept = {(x.card_id, x.fact_id): x.at for x in c.execute(select(db.kept_reason).where(r.team_id == team_id).order_by(r.at))}
+    against = {}
+    for pair, said in clash.answers(c, team_id).items():
+        if said.disagree and len(pair) == 2:
+            both = sorted(c.execute(select(db.card).where(k.id.in_(pair), k.shared_at.is_not(None), k.type != "decision", k.status.in_(LIVE), *see)).all(), key=lambda x: (x.shared_at, x.id))
+            if len(both) == 2:
+                against[both[0].id] = (both[1], said.at)
+    out = []
+    for x in links:
+        d, f = rows.get(x.from_id), rows.get(x.to_card)
+        if d is None or f is None or not d.in_force or f.type == "decision":
+            continue
+        found = (f.changed_at, "dropped", None) if f.status in ("dropped", "replaced") else (against[f.id][1], "against", against[f.id][0]) if f.id in against else None
+        if found and kept.get((d.id, f.id), -1) < found[0]:
+            out.append((d, f, *found))
+    return out
+
+
+def reopened(c, viewer: Viewer) -> list[dict]:
+    """Decisions that stay in force although a fact behind them changed. A person looks at them again."""
+    return [{"card_id": d.id, "fact_id": f.id, "since": at, "how": how, "fact": f.text or f.subject, "now": other.text if other else None} for d, f, at, how, other in _reasons(c, viewer.team_id, viewer)]
+
+
+def note_reasons(w, viewer: Viewer, card_ids: list[str]) -> None:
+    """One event for each decision whose reason just changed, for those who can see both."""
+    for d, f, at, how, _ in _reasons(w.c, w.team.id):
+        if f.id in card_ids and at == w.now:
+            w.event("reason_changed", viewer.actor, None if d.shared_at and f.shared_at else f.owner_id if d.shared_at else d.owner_id, card_id=d.id, other_id=f.id)
+
+
+def keep(store, viewer: Viewer, card_id: str, fact_id: str) -> None:
+    """A person looked, and the decision still holds."""
+    assert viewer.agent_id is None
+    with change(store, viewer.team_id, viewer) as w:
+        d, f = access.find_card(w.c, viewer, card_id), access.find_card(w.c, viewer, fact_id)
+        if any(x[0].id == d.id and x[1].id == f.id for x in _reasons(w.c, w.team.id, viewer)):
+            w.c.execute(insert(db.kept_reason).values(team_id=w.team.id, id=new_id(), card_id=d.id, fact_id=f.id, person_id=viewer.person_id, at=w.now))
+            w.event("reason_kept", viewer.actor, None if f.shared_at else viewer.person_id, card_id=d.id, other_id=f.id)

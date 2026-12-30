@@ -922,5 +922,72 @@
     "with_model_warned_right": 0,
     "with_model_asked_before_right": 4,
     "with_model_asked_extra_right": 16
+  },
+  "moving_a_chat_2": {
+    "date": "2026-12-30 21:22",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "commit": "4090c6c",
+    "model": "gemma-4-26b-a4b-it",
+    "company": "Adaption",
+    "calls": {
+      "dollars": 0.06229,
+      "failed": 1,
+      "seconds_median": 1.02,
+      "seconds_slowest": 11.29
+    },
+    "answers": {
+      "chats": 19,
+      "chats_failed": 1,
+      "questions": 190,
+      "full_chat": {
+        "right": 188,
+        "said_unknown": 0,
+        "confident_wrong": 2,
+        "words": 40761
+      },
+      "summary": {
+        "right": 142,
+        "said_unknown": 43,
+        "confident_wrong": 5,
+        "words": 7687
+      },
+      "summary_careful": {
+        "right": 135,
+        "said_unknown": 50,
+        "confident_wrong": 5,
+        "words": 8409
+      },
+      "pack_without_summary": {
+        "right": 114,
+        "said_unknown": 65,
+        "confident_wrong": 11,
+        "words": 7641
+      },
+      "pack_before_quiz": {
+        "right": 146,
+        "said_unknown": 36,
+        "confident_wrong": 8,
+        "words": 10504
+      },
+      "pack_after_quiz": {
+        "right": 147,
+        "said_unknown": 35,
+        "confident_wrong": 8,
+        "words": 11178
+      }
+    },
+    "marking_without_the_model": {
+      "atoll": {
+        "right, marked right": 98,
+        "right, marked unclear": 298,
+        "right, marked wrong": 4,
+        "wrong, marked unclear": 157,
+        "wrong, marked wrong": 43
+      },
+      "same_text": {
+        "right, marked wrong": 400,
+        "wrong, marked wrong": 200
+      }
+    }
   }
 }

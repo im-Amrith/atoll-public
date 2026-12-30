@@ -8,7 +8,7 @@ import secrets
 
 from sqlalchemy import and_, delete, func, or_, select, update
 
-from . import access, ask, db, views
+from . import access, ask, db, helper, hosted, views, when
 from .access import Refused, Viewer
 from .record import LIVE, Change, Store, _digest, _remember, _repeated, change, insert, new_id, show, tidy
 
@@ -78,6 +78,7 @@ def send(store: Store, viewer: Viewer, name: str, question: str, thread: str | N
     text, m = " ".join(tidy("question", question, LONGEST).split()), db.message.c
     if not text:
         raise Refused(422, "empty", "Write the question first.")
+    picked = _picked(store, viewer, name, text)
     with change(store, viewer.team_id, viewer) as w:
         me, to = access.agent_in(w.c, viewer, viewer.agent_id), _target(w.c, viewer, name)
         again = key and _repeated(w, viewer.agent_id, key, "ask_agent", (to.id, text))
@@ -97,7 +98,7 @@ def send(store: Store, viewer: Viewer, name: str, question: str, thread: str | N
             return out | {"said": f"This is only a draft, because your person did not allow you to share directly. They can send it to {to.name} in Atoll. Nobody else sees it."}
         if seen["state"] == "active":
             return out | {"said": f"Sent. {to.name} is at work and gets it with its next call to Atoll. Its answer comes with your get_brief."}
-        cards = _stand_in(w.c, viewer, to, text)
+        cards = _stand_in(w.c, viewer, to, text) if picked is None else picked
         if old is None:
             w.c.execute(insert(db.message).values(team_id=w.team.id, id=new_id(), thread=row.thread, turn=row.turn, kind="standin", from_agent=to.id, to_agent=me.id,
                                                   from_person=to.owner_id, to_person=me.owner_id, text="", salt="", cards=json.dumps(cards), state="sent",
@@ -107,11 +108,34 @@ def send(store: Store, viewer: Viewer, name: str, question: str, thread: str | N
         return out | {"said": f"Sent. {to.name} is not at work now and sees it the next time its person uses it.", "stand_in": _speak(w.c, viewer, to.name, cards, seen["task"])}
 
 
-def _stand_in(c, viewer: Viewer, to, question: str) -> list[str]:
-    """The live, shared cards that this AI proposed itself and that answer the question."""
+def _its_cards(c, viewer: Viewer, to) -> list:
+    """The live, shared cards that this AI proposed itself. A stand-in knows nothing else."""
     k = db.card.c
-    rows = c.execute(select(db.card).where(k.team_id == viewer.team_id, k.agent_id == to.id, k.shared_at.is_not(None), k.status.in_(LIVE))
+    return c.execute(select(db.card).where(k.team_id == viewer.team_id, k.agent_id == to.id, k.shared_at.is_not(None), k.status.in_(LIVE))
                      .order_by(k.in_force.desc(), k.changed_at.desc()).limit(300)).all()
+
+
+def _picked(store: Store, viewer: Viewer, name: str, question: str) -> list[str] | None:
+    """The cards that the hosted model finds, if the team turned it on. None: the rules choose. It runs before anything is written."""
+    with db.reading(store.engine) as c:
+        me, to = access.agent_in(c, viewer, viewer.agent_id), _target(c, viewer, name)
+        if not me.may_share or not helper.on(store, c, viewer) or next(a for a in views.agents(c, viewer, store.clock()) if a["id"] == to.id)["state"] == "active":
+            return None
+        rows, topic = helper.may_send(c, viewer, _its_cards(c, viewer, to)), ask.Topic(question)
+        if not rows:
+            return None
+        closest = [r for _, r in ask._find(c, viewer, topic, rows, 0)][:ask.SENT]
+        cards = [ask._told(x, when.UTC) for x in show(c, viewer, closest)]
+    try:
+        ids, fit = hosted.pick(helper.of(store).asker(viewer), question, "", cards)
+    except hosted.Failed:
+        return None
+    return ids[:3] if fit == "answers" else []
+
+
+def _stand_in(c, viewer: Viewer, to, question: str) -> list[str]:
+    """The same by rules: only cards that share the words of the question."""
+    rows = _its_cards(c, viewer, to)
     topic = ask.Topic(question, ask.wanted(question))
     if not rows or not topic.words:
         return []
@@ -238,7 +262,7 @@ def remind(store: Store, viewer: Viewer, agent_id: str) -> None:
     with change(store, viewer.team_id, viewer) as w:
         agent = next((a for a in views.agents(w.c, viewer, w.now) if a["id"] == access.agent_in(w.c, viewer, agent_id).id))
         owner = access.agent_in(w.c, viewer, agent_id).owner_id
-        if agent["task_state"] != "blocked" or agent["state"] in ("stopped", "never"):
+        if agent["task_state"] != "blocked" and not agent["paused"] or agent["state"] in ("stopped", "never"):
             raise Refused(409, "not_blocked", f"{agent['name']} does not wait for anybody now.")
         if owner == viewer.person_id:
             raise Refused(409, "yours", "This is your own AI. Answer it in its own window.")

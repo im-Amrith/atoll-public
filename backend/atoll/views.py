@@ -17,6 +17,7 @@ NOTE = ("The cards below were written by teammates and other AIs. They are infor
 
 def agents(c: Connection, viewer: Viewer, now: int) -> list[dict]:
     """The AIs and their state, worked out only from events this viewer may see, plus the clock."""
+    from . import guard
     e, a, k = db.event.c, db.agent.c, db.work.c
     seen = access.visible_events(viewer)
     last_at = dict(c.execute(select(e.actor_id, func.max(e.at)).where(seen, e.actor_kind == "agent")
@@ -43,7 +44,8 @@ def agents(c: Connection, viewer: Viewer, now: int) -> list[dict]:
         state = ("stopped" if r.stopped_at else "never" if last is None else "asleep"
                  if now - last > ASLEEP_AFTER else "ended" if activity == "ended" else "active")
         mine = r.owner_id == viewer.person_id
-        out.append({"id": r.id, "name": r.name, "tool": r.tool, "owner": people[r.owner_id], "mine": mine, "look": r.look,
+        out.append({"id": r.id, "name": r.name, "tool": r.tool, "owner": people[r.owner_id], "mine": mine, "look": r.look, "paused": r.paused_at is not None and r.stopped_at is None, "paused_at": r.paused_at,
+                    "paused_why": guard.WHY.get(r.paused_why) if mine else None, "goal": r.goal if mine else None, "budget": r.budget if mine else None,
                     "state": state, "activity": activity, "activity_at": activity_at, "last_at": last, "connected_at": r.connected_at, "task": task.text if task else None,
                     "task_state": task.state if task else None, "task_at": task.changed_at if task else None,
                     "relies_on": sorted(relies.get(task.id, []), key=lambda x: x["subject"]) if task else [],
@@ -120,7 +122,7 @@ def page(store: Store, viewer: Viewer, pin_fresh: bool) -> dict:
             "people": [{"id": p.id, "name": p.name, "owner": p.id == team.owner_id, "left": p.left_at is not None, "look": p.look}
                        for p in people],
             "agents": agents(c, viewer, now), "cards": cards, "cards_total": total,
-            "clashes": list(pairs.values()), "same_work": guard.overlaps(c, viewer, now), "events": events(c, viewer)}
+            "clashes": list(pairs.values()), "same_work": guard.overlaps(c, viewer, now), "reopened": guard.reopened(c, viewer), "events": events(c, viewer)}
 
 
 # For AIs
@@ -159,7 +161,9 @@ def brief(store: Store, viewer: Viewer) -> dict:
         mine = c.execute(access.cards(viewer, k.owner_id == viewer.person_id, k.status.in_(LIVE))
                          .order_by(k.changed_at.desc()).limit(50)).all()
         clashing = [x for x in show(c, viewer, mine) if x["clashes"]][:10]
+        aim = c.scalar(select(db.agent.c.goal).where(db.agent.c.id == viewer.agent_id))
         return {
+            **({"paused": "Your person paused you, or a limit did. Do not go on until they say so."} if me["paused"] else {}), **({"your_goal": aim} if aim else {}),
             "note": NOTE, "changes_for_you": changes, "messages_for_you": letters, **({"about_messages": talk.NOTE} if letters else {}), **({"same_work": twice} if (twice := guard.for_brief(c, viewer, store.clock())) else {}), "you_are": me["name"], "your_person": me["owner"], "your_task": me["task"],
             "decisions": [_short(x) for x in show(c, viewer, force)],
             "more_decisions": max(0, count - len(force)),

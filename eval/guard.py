@@ -125,10 +125,79 @@ def tasks(rows: list[dict], ask=None, show: bool = False) -> dict:
     return out
 
 
+def standins(rows: list[dict], ask=None, show: bool = False) -> dict:
+    """The real stand-in on a real database, one team for each row."""
+    import tempfile
+
+    from sqlalchemy import insert, select
+
+    from atoll import db, record, talk
+    from atoll.access import Viewer
+    n = {"stand-in": Counter(), "word search, 2 shared words": Counter(), **({"stand-in with the model": Counter()} if ask else {})}
+    with tempfile.TemporaryDirectory(dir=ROOT / ".cache") as folder:
+        engine = db.connect(f"sqlite:///{Path(folder, 'eval.db').as_posix()}")
+        db.metadata.create_all(engine)
+        for i, r in enumerate(rows):
+            team, own = f"t{i}", {"status": "proposed", "in_force": False}
+            state = {"in_force": {"status": "agreed", "in_force": True}, "disputed": {"status": "disputed", "in_force": True}, "proposed": own}
+            cards = [dict(team_id=team, id=f"{i}c{x}", owner_id=f"p{i}", agent_id=f"a{i}", type=c["type"], salt="x", version="v", created_at=x + 1, shared_at=x + 1, changed_at=x + 1,
+                          **state[c["status"]], **record._finish({k: c.get(k) or "" for k in ("subject", "value", "text", "reason", "proof")} | {"source": ""})) for x, c in enumerate(r["cards"])]
+            with db.writing(engine) as c:
+                c.execute(insert(db.team).values(id=team, name="Eval", owner_id=f"p{i}", events=0))
+                c.execute(insert(db.person).values(team_id=team, id=f"p{i}", name="P", pin_tries=0, joined_at=1))
+                c.execute(insert(db.agent).values(team_id=team, id=f"a{i}", owner_id=f"p{i}", name="A", tool="other", key_hash=f"h{i}", may_share=True, created_at=1))
+                c.execute(insert(db.card), cards)
+            with engine.connect() as c:
+                got = talk._stand_in(c, Viewer(team, f"p{i}"), SimpleNamespace(id=f"a{i}"), r["question"])
+            asked = set(matcher.ideas(r["question"]))
+            shared = sorted(((len(asked & set(matcher.ideas(f"{c['subject']} {c['value']} {c['text']}"))), -x) for x, c in enumerate(r["cards"])), reverse=True)
+            by_model = []
+            if ask:
+                try:
+                    ids, fit = hosted.pick(ask, r["question"], "", [{"id": f"{i}c{x}", "subject": c["subject"], "choice": c["value"], "text": c["text"], "reason": "", "type": c["type"], "state": c["status"].replace("_", " "),
+                                                                     "from": "P", "agreed_by": None, "agreed_on": None} for x, c in enumerate(r["cards"])])
+                    by_model = [int(x.split("c")[1]) for x in ids[:3]] if fit == "answers" else []
+                except hosted.Failed:
+                    n["stand-in with the model"]["calls_failed"] += 1
+                    by_model = [int(x.split("c")[1]) for x in got]  # as in Atoll: then the rules answer
+            for way, said in ((("stand-in with the model", by_model),) if ask else ()) + (("stand-in", [int(x.split("c")[1]) for x in got]), ("word search, 2 shared words", [-shared[0][1]] if shared and shared[0][0] >= 2 else [])):
+                hit = bool(set(said) & set(r["answers"]))
+                n[way].update(with_an_answer=bool(r["answers"]), answered_right=hit, answered_only_wrong_cards=bool(r["answers"] and said and not hit), said_nothing_but_could=bool(r["answers"]) and not said,
+                              without_an_answer=not r["answers"], answered_anyway=not r["answers"] and bool(said))
+                if show and (hit != bool(r["answers"]) or not r["answers"] and said):
+                    print(way, "|", r["question"], "| want", [r["cards"][x]["text"] for x in r["answers"]], "| got", [r["cards"][x]["text"] for x in said])
+        engine.dispose()
+    return {k: dict(v) for k, v in n.items()}
+
+
+def once() -> None:
+    """Data that nobody has looked at. Only totals, and only one time."""
+    import subprocess
+    import time
+
+    import run
+    from hosted import Asker, spent
+
+    file, name = ROOT / "eval" / "results.json", "step_6"
+    if name in json.loads(file.read_text(encoding="utf-8")):
+        raise SystemExit("This was measured already. The set is spent. Write a new one for a new measurement.")
+    rows, like = {k: read(f) for k, f in HELD_OUT.items()}, {k: read(f) for k, f in DEV.items()}
+    for k in rows:  # says which file is wrong before anything is spent, and prints none of its words
+        assert rows[k] and all(set(like[k][0]) <= set(r) for r in rows[k]), f"{k} has another shape"
+    ask = Asker(helper.MODEL, "unseen step 6")
+    found = {"steps": steps(rows["steps"], ask), "tasks": tasks(rows["tasks"], ask), "pulls": pulls(rows["pulls"], ask), "standins": standins(rows["standins"], ask)}
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    results = json.loads(file.read_text(encoding="utf-8")) | {name: {"date": time.strftime("%Y-%m-%d %H:%M"), "machine": run.machine(), "commit": commit, "model": helper.MODEL, "company": hosted.COMPANY,
+                                                                    "rows": {k: len(v) for k, v in rows.items()}, "calls": ask.about(), "unseen": found}}
+    file.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(results[name], indent=1), "spent in all:", round(spent(), 4))
+
+
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "rules"
     if what == "once":
-        raise SystemExit("Not yet: the critic is not built.")
+        once()
+        raise SystemExit
     asker = None
     if what == "model":
         from hosted import Asker  # eval/hosted.py
@@ -136,7 +205,7 @@ if __name__ == "__main__":
     only = next((x for x in sys.argv[2:] if x in DEV), None)
     show = "--show" in sys.argv
     if only:
-        print(json.dumps({only: {"steps": steps, "tasks": tasks, "pulls": pulls}[only](read(DEV[only]), asker, show), **({"calls": asker.about()} if asker else {})}, indent=1))
+        print(json.dumps({only: {"steps": steps, "tasks": tasks, "pulls": pulls, "standins": standins}[only](read(DEV[only]), asker, show), **({"calls": asker.about()} if asker else {})}, indent=1))
         raise SystemExit
-    print(json.dumps({"steps": steps(read(DEV["steps"]), asker, show), "tasks": tasks(read(DEV["tasks"]), asker, show), "pulls": pulls(read(DEV["pulls"]), asker, show), **({"calls": asker.about()} if asker else {}),
+    print(json.dumps({"steps": steps(read(DEV["steps"]), asker, show), "tasks": tasks(read(DEV["tasks"]), asker, show), "pulls": pulls(read(DEV["pulls"]), asker, show), "standins": standins(read(DEV["standins"]), asker, show), **({"calls": asker.about()} if asker else {}),
                       "words": Counter(x["answer"] for x in read(DEV["steps"]))}, indent=1, ensure_ascii=False))

@@ -547,6 +547,33 @@ def leave_disconnected(agent_id: str, person: PersonIn, store: StoreIn) -> dict:
     return {}
 
 
+class Limits(BaseModel):
+    goal: Annotated[str, Field(max_length=200)] = ""
+    budget: Annotated[int | None, Field(ge=1, le=guard.MOST_CALLS)] = None
+
+
+@router.post("/agents/{agent_id}/limits")
+def agent_limits(agent_id: str, person: PersonIn, body: Limits, store: StoreIn) -> dict:
+    guard.set_limits(store, person.viewer, agent_id, body.goal, body.budget)
+    return {}
+
+
+@router.post("/agents/{agent_id}/go-on")
+def agent_go_on(agent_id: str, person: PersonIn, store: StoreIn) -> dict:
+    guard.go_on(store, person.viewer, agent_id)
+    return {}
+
+
+class Fact(BaseModel):
+    fact: Annotated[str, Field(max_length=16)]
+
+
+@router.post("/cards/{card_id}/still-holds")
+def still_holds(card_id: str, person: PinnedIn, body: Fact, store: StoreIn) -> dict:
+    guard.keep(store, person.viewer, card_id, body.fact)
+    return {}
+
+
 @router.post("/agents/{agent_id}/sharing")
 def allow_sharing(agent_id: str, person: PersonIn, body: Allowed, store: StoreIn) -> dict:
     keys.allow_sharing(store, person.viewer, agent_id, body.allowed)

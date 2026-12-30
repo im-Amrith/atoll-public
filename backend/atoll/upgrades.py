@@ -117,6 +117,19 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       " KEY (id))",
       "CREATE INDEX ix_review_owner_id ON review (owner_id)",
       "CREATE INDEX ix_review_team_id ON review (team_id)"]),
+    (12, "A goal and a budget for each AI, and decisions whose reason changed", [
+      "ALTER TABLE agent ADD COLUMN goal TEXT",
+      "ALTER TABLE agent ADD COLUMN budget INTEGER",
+      "ALTER TABLE agent ADD COLUMN goal_from BIGINT",
+      "ALTER TABLE agent ADD COLUMN paused_at BIGINT",
+      "ALTER TABLE agent ADD COLUMN paused_why VARCHAR(8)",
+      "CREATE TABLE agent_use (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, day VARCHAR(10) NOT NULL,"
+      " calls INTEGER NOT NULL, "
+      "PRIMARY KEY (id))",
+      "CREATE INDEX ix_agent_use_team_id ON agent_use (team_id)",
+      "CREATE TABLE kept_reason (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, card_id VARCHAR(16) NOT "
+      "NULL, fact_id VARCHAR(16) NOT NULL, person_id VARCHAR(16) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (id))",
+      "CREATE INDEX ix_kept_reason_team_id ON kept_reason (team_id)"]),
 ]
 
 

@@ -94,16 +94,15 @@ def _cards(c, viewer: Viewer, rows) -> tuple[Steps, dict[str, int]]:
         turns = [r for r in events if r.kind in ("card_agreed", "card_replaced", "card_objected", "card_kept", "card_dropped", "card_restored")]
         status, force = ("proposed", False) if turns else (row.status, row.in_force)
         edits, reasons = [r.at for r in events if r.kind == "card_edited" and r.detail is None], [r.at for r in events if r.kind == "card_edited"]
-        out.add(i, begin, **first, version="", status=status, in_force=force, shared=False, shared_at=None, agreed_by=None, agreed_at=None, can_settle=False,
+        # the words of before are not kept anywhere, and the later ones were not true then
+        then = first | ({"value": "", "text": "(its words were changed later)"} if edits else {}) | ({"reason": "", "proof": "", "source": ""} if reasons else {})
+        out.add(i, begin, **then, version="", status=status, in_force=force, shared=False, shared_at=None, agreed_by=None, agreed_at=None, can_settle=False,
                 objections=[], clashes=[], would_replace=[], may_rely_on=[], reworded=bool(edits))
         if row.shared_at:
             out.add(i, row.shared_at, shared=True, shared_at=row.shared_at)
         if edits:
-            # the words of before are not kept anywhere, and the later ones were not true then
-            out.add(i, begin, value="", text="(its words were changed later)")
             out.add(i, max(edits), reworded=False, value=first["value"], text=first["text"])
         if reasons:
-            out.add(i, begin, reason="", proof="", source="")
             out.add(i, max(reasons), reason=first["reason"], proof=first["proof"], source=first["source"])
         for r in turns:
             if r.kind == "card_agreed":
@@ -145,7 +144,7 @@ def _agents(c, viewer: Viewer, rows, now: int) -> Steps:
     for i, made in c.execute(select(db.agent.c.id, db.agent.c.created_at).where(db.agent.c.team_id == viewer.team_id)).all():
         if a := base.get(i):
             out.add(i, made, **{k: a[k] for k in ("id", "name", "tool", "owner", "mine")}, state="never", stopped=False, activity=None, activity_at=None,
-                    last_at=None, connected_at=None, task=None, task_state=None, task_at=None, work=None, look=None, may_share=None, reconnect=False)
+                    last_at=None, connected_at=None, task=None, task_state=None, task_at=None, work=None, look=None, may_share=None, reconnect=False, paused=False)
     for r in rows:
         if r.actor_kind == "agent" and r.actor_id in out.of:
             what = {"last_at": r.at}
@@ -158,6 +157,8 @@ def _agents(c, viewer: Viewer, rows, now: int) -> Steps:
             out.add(r.actor_id, r.at, **what)
         if r.agent_id in out.of and r.kind == "agent_stopped":
             out.add(r.agent_id, r.at, stopped=True)
+        if r.agent_id in out.of and r.kind in ("agent_paused", "agent_goes_on"):
+            out.add(r.agent_id, r.at, paused=r.kind == "agent_paused", paused_at=r.at)
         if r.agent_id in out.of and r.kind == "look_changed":
             out.add(r.agent_id, r.at, look=r.detail)
     return out

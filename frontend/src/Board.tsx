@@ -3,6 +3,7 @@ import { get, newKey, post, Refused, type Agent, type Card, type Happened, type 
 import { useFresh } from './Ask'
 import { Looks } from './Looks'
 import { drafts, Talk, type Post } from './Talk'
+import { Changed, Limits, Paused } from './Limits'
 import { Pull } from './Pull'
 import { Twice } from './Twice'
 import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
@@ -71,6 +72,12 @@ export function sentence(e: Happened): string {
     case 'pull_checked': return `${e.by} checked a pull request`
     case 'pull_check_shared': return `${e.by} shared the check of a pull request`
     case 'pull_check_deleted': return `${e.by} deleted the check of a pull request`
+    case 'agent_paused': return `${e.agent} was paused and waits for its person`
+    case 'agent_goes_on': return `${e.by} let ${e.agent} go on`
+    case 'agent_limits': return `${e.by} set the goal or daily limit of ${e.agent}`
+    case 'reason_changed': return `The reason for ${about} changed. It stays in force`
+    case 'reason_kept': return `${e.by} said that ${about} still holds`
+    case 'clash_over': return `Two cards about ${about} no longer disagree`
     case 'step_tried': return `${e.by} tried a step first: ${e.detail === 'stop' ? 'stop, it goes against' : 'ask, it seems to touch'} “${e.subject ?? 'a card'}”`
     case 'same_work': return `${e.agent} and another AI seem to do the same work`
     case 'not_same_work': return `${e.by} said that two tasks are not the same work`
@@ -222,6 +229,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
               void reload()
             }}>Leave disconnected</button></span></li>))}</ul>
       </section>}
+      {!!state.reopened?.length && <Changed list={state.reopened} cards={cards} act={act} done={reload} onReplace={card => setOpen({ kind: 'write', replaces: card })} />}
       <nav aria-label="Pages">{VIEWS.map(([v, label]) => <button key={v} className={view === v ? '' : 'second'}
         aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}>{label}{v === 'talk' && letterCount > 0 && ` (${letterCount})`}</button>)}</nav>
       {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
@@ -270,7 +278,8 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
             <li key={a.id} className={`agent ${a.state}`}>
               <div className="row"><b>{a.name}</b><span className="tag"><span aria-hidden>{STATE[a.state][0]} </span>{STATE[a.state][1]}</span></div>
               <small>{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
-              {!a.mine && a.task_state === 'blocked' && a.state !== 'stopped' && <button className="second" onClick={async () => { await act(`/api/agents/${a.id}/remind`).then(() => setNote(`${a.owner} sees your reminder in Atoll.`), e => setNote(e.message)); void reload() }}>Remind {a.owner}</button>}
+              {!a.mine && (a.task_state === 'blocked' || a.paused) && a.state !== 'stopped' && <button className="second" onClick={async () => { await act(`/api/agents/${a.id}/remind`).then(() => setNote(`${a.owner} sees your reminder in Atoll.`), e => setNote(e.message)); void reload() }}>Remind {a.owner}</button>}
+              <Paused a={a} act={act} done={reload} />
               <Twice agent={a.id} state={state} act={act} done={reload} />
               {a.task && a.state !== 'stopped' && <p>{a.task_state === 'done' ? 'Finished: ' : a.task_state === 'blocked' ? 'Needs a person: ' : 'Working on: '}{a.task}</p>}
               {a.state !== 'stopped' && <div className="actions">
@@ -278,6 +287,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
                   await post(`/api/agents/${a.id}/sharing`, { allowed: e.target.checked }).catch(error => setNote(error.message))
                   void reload()
                 }} /> May share cards without asking me</label>}
+                {a.mine && <Limits key={`${a.goal} ${a.budget}`} a={a} act={act} done={reload} />}
                 {a.mine && <Looks kind="ai" now={a.look} taken={state.agents.map(x => x.look)} onChoose={async look => { await act(`/api/agents/${a.id}/look`, { look }); void reload() }} />}
                 {(a.mine || state.me.owner) && <button className="link" onClick={() => setOpen({ kind: 'stop', agent: a })}
                   aria-label={`Disconnect ${a.name}`}>Disconnect</button>}

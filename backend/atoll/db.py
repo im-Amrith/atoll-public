@@ -58,7 +58,12 @@ agent = _table("agent", _id(), Column("owner_id", String(16), nullable=False), C
                _time("stopped_at"), _time("created_at"),
                # Disconnected because its person's key was replaced, and not yet connected again.
                Column("reconnect", Boolean, nullable=False, default=False, server_default=false()),
-               Column("look", String(16)))  # its character on the island, if its owner chose one
+               Column("look", String(16)),  # its character on the island, if its owner chose one
+               # Set by its owner, who alone sees them: what it is for, and how many tool calls a day.
+               Column("goal", Text), Column("budget", Integer), _time("goal_from"), _time("paused_at"), Column("paused_why", String(8)))
+agent_use = _table("agent_use", _id(), Column("day", String(10), nullable=False), Column("calls", Integer, nullable=False))  # one row for each AI with a budget
+kept_reason = _table("kept_reason", _id(), Column("card_id", String(16), nullable=False), Column("fact_id", String(16), nullable=False),
+                     Column("person_id", String(16), nullable=False), _time("at", nullable=False))  # "this decision still holds", said by a person
 
 card = _table(
     "card", _id(), Column("owner_id", String(16), nullable=False), Column("agent_id", String(16)),
