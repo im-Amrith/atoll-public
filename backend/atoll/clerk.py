@@ -370,6 +370,21 @@ def together(text: str, start_at: int, told: list[dict], ours: list[Find]) -> li
     return sorted(out + rest, key=lambda f: f.start)
 
 
+AIM = re.compile(r"(?i)\b(?:goal|aim|dream|want(?:s|ed)? to|need(?:s|ed)? to|need help|trying to|planning|plan to|(?:am|are|is|'m|'re) (?:making|building|opening|planning|writing|organi[sz]ing|moving)|chahiye|have to)\b")
+NEXT = re.compile(r"(?i)\b(?:next|first (?:job|thing|task|step)|tomorrow|tonight|today i|so now|kal|naale|then i|first tickets|will start|start with)\b")
+
+
+def ends(text: str) -> tuple[str, str]:
+    """What a person said early about the goal, and late about the next step. Only a suggestion, in their own words. May be empty."""
+    turns = [s for s in said(text) if not MACHINE.match(s.who) and not s.machine]
+    own = [part for s in turns for _, part in _sentences(s) if len(part) <= LONGEST]
+    goal = next((x for x in own[:12] if AIM.search(x) and "?" not in x), "")
+    if 0 < len(goal.split()) < 9:  # "I need help." says little without the rest of that message
+        goal = next((s.text for s in turns if goal in s.text), goal)
+    then = next((x for x in reversed(own[-14:]) if NEXT.search(x) and "?" not in x and len(x.split()) > 3), "")
+    return _short(goal, 300), _short(then, 300)
+
+
 def doubtful(text: str, start_at: int = 0) -> list[Find]:
     """Sentences that may settle something, but not clearly enough for plain rules. Only a model looks at them."""
     return [f for f in _every(text, MAYBE) if f.score < ENOUGH and f.start >= start_at]

@@ -85,6 +85,11 @@ def _status(c, viewer: Viewer, row, wrong: tuple = ()) -> dict:
             "questions": [] if done else [{"id": q.card_id, "question": q.words} for q in left]}
 
 
+def _tell(store: Store, viewer: Viewer) -> None:
+    """A round adds no event to the log, so the open page has to be told here."""
+    store.live.tell(viewer.team_id, [viewer.person_id])
+
+
 def take(store: Store, viewer: Viewer, code: str) -> dict:
     """An AI of the same person starts in the new chat. The first AI that comes keeps it."""
     h = db.handoff.c
@@ -98,8 +103,10 @@ def take(store: Store, viewer: Viewer, code: str) -> dict:
                                         .values(agent_id=viewer.agent_id, state="running")).rowcount:
             raise Refused(404, "bad_code", "This code does not work. It may be used, older than a day, or from somebody else. "
                                            "Your person can make a new starter pack in Atoll.")
-        return {"pack": pack.words(_pack(c, viewer, row)), **_status(c, viewer, row),
-                "next": "Read the pack. Then call answer_quiz with this handoff, this round and your answers by question ID, from what you now know."}
+        out = {"pack": pack.words(_pack(c, viewer, row)), **_status(c, viewer, row),
+               "next": "Read the pack. Then call answer_quiz with this handoff, this round and your answers by question ID, from what you now know."}
+    _tell(store, viewer)
+    return out
 
 
 def answer(store: Store, viewer: Viewer, handoff_id: str, number: int, answers: dict[str, str]) -> dict:
@@ -133,7 +140,9 @@ def answer(store: Store, viewer: Viewer, handoff_id: str, number: int, answers: 
             if over:
                 w.event("handoff_done", viewer.actor, only_for=viewer.person_id, detail=f"{len(have) + len(right)} of {total}")
             row = _mine(w.c, viewer, handoff_id)
-        return _status(w.c, viewer, row, tuple(i for i, x in marks.items() if x != "right"))
+        out = _status(w.c, viewer, row, tuple(i for i, x in marks.items() if x != "right"))
+    _tell(store, viewer)
+    return out
 
 
 def listed(store: Store, viewer: Viewer) -> list[dict]:

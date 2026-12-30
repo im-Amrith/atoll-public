@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { get, type Card } from './api'
+import { get, type Card, type ToMove } from './api'
 import { message } from './Ask'
 import { Copy, Field, Form, NoPasswords, Problem } from './ui'
 
@@ -13,12 +13,12 @@ type Brief = { id: string; subject: string; value: string; text: string; in_forc
 type Pair = { kind: 'both' | 'disagree' | 'first' | 'second'; first: Brief | null; second: Brief | null }
 
 /** Moving a chat: choose what goes, hand it over, and watch how much of it arrived. */
-export function Move({ act, tick, cards, me }: { act: Act; tick: number; cards: Card[]; me: string }) {
+export function Move({ act, tick, cards, me, from, onUsed }: { act: Act; tick: number; cards: Card[]; me: string; from: ToMove | null; onUsed: () => void }) {
   const [moves, setMoves] = useState<Moved[] | null>(null)
   const [problem, setProblem] = useState('')
-  const [goal, setGoal] = useState('')
-  const [next, setNext] = useState('')
-  const [chosen, setChosen] = useState<Set<string>>(new Set())
+  const [goal, setGoal] = useState(from?.goal ?? '')
+  const [next, setNext] = useState(from?.next_step ?? '')
+  const [chosen, setChosen] = useState<Set<string>>(new Set(from?.cards))
   const [code, setCode] = useState('')
   const [open, setOpen] = useState<[Brief, Brief][]>([])
   const load = () => get<{ handoffs: Moved[] }>('/api/handoffs').then(x => { setMoves(x.handoffs); setProblem('') }, e => setProblem(message(e)))
@@ -42,8 +42,9 @@ export function Move({ act, tick, cards, me }: { act: Act; tick: number; cards: 
         {!code && (live.length === 0 ? <p className="empty">There are no cards yet. Import the old chat first.</p>
           : <Form button={picked.length ? `Make a starter pack from ${picked.length} ${picked.length === 1 ? 'card' : 'cards'}` : 'Make the starter pack'} onSend={async () => {
             const made = await act<{ code: string }>('/api/handoffs', { goal, next_step: next, cards: picked.map(c => c.id), open: open.map(([a, b]) => [a.id, b.id]) })
-            setCode(made.code); setGoal(''); setNext(''); setChosen(new Set()); setOpen([]); await load()
+            setCode(made.code); setGoal(''); setNext(''); setChosen(new Set()); setOpen([]); onUsed(); await load()
           }}>
+            {from && <p>These are words from the chat you imported. Change them until they are right.</p>}
             <Field label="What is the goal?" value={goal} onChange={setGoal} max={300} required />
             <Field label="What should happen next?" value={next} onChange={setNext} max={300} required />
             <NoPasswords />

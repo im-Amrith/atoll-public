@@ -175,3 +175,27 @@ def test_merging_shows_nothing_that_the_person_may_not_see(team):
                        ("/api/handoffs", {"goal": "g", "next_step": "n", "cards": [], "open": [[mine["id"], secret["id"]]]})):
         reply = team.asha.post(path, body)
         assert reply.status_code == 404 and "SECRETVALUE" not in reply.text
+
+
+def test_finishing_an_import_suggests_a_move_and_saves_none_of_it(team):
+    from test_imports import look, send
+    job = send(team.asha, "[2026-09-21 10:00] Asha: I want to open a small bakery by November.\n[2026-09-21 10:01] Assistant: Good. Which oven?\n"
+               "[2026-09-21 10:02] Asha: Let's go with the deck oven.\n[2026-09-21 10:03] Asha: Tomorrow I will get two quotes for it.\n")
+    find = look(team.asha, job)["finds"][0]
+    team.asha.ok(f"/api/imports/{job}/finds/{find['id']}/keep", {k: find[k] for k in ("type", "subject", "value", "text", "reason", "proof")})
+    move = team.asha.ok(f"/api/imports/{job}/finish", {"keep_text": False})["move"]
+    assert "small bakery" in move["goal"] and "two quotes" in move["next_step"] and len(move["cards"]) == 1
+    assert "small bakery" not in team.everything()
+    assert team.asha.ok(f"/api/imports/{job}/finish", {"keep_text": False})["move"] == {}
+
+
+def test_the_owners_open_page_hears_of_every_round_and_nobody_elses_does(moved):
+    heard = {"asha": [], "ravi": []}
+    people = {p["name"].lower(): p["id"] for p in moved.asha.state()["people"]}
+    with moved.engine.connect() as c:
+        team_id = c.scalar(db.team.select().with_only_columns(db.team.c.id))
+    said = start(moved.new, moved.made["code"])
+    stops = [moved.store.live.listen(team_id, people[n], heard[n].append) for n in heard]
+    answer(moved.new, said, goal="Open the shop")
+    assert heard["asha"] and not heard["ravi"]
+    [stop() for stop in stops]

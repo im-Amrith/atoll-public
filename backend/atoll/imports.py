@@ -725,15 +725,24 @@ def skip(store: Store, viewer: Viewer, job_id: str, find_id: str, back: bool = F
             raise access.missing()
 
 
-def finish(store: Store, viewer: Viewer, job_id: str, keep_text: bool) -> None:
-    """Ends the review, or stops an import that is still being read. The text goes now, unless its owner keeps it."""
+def _to_move(c, job_id: str) -> dict:
+    p, f = db.import_part.c, db.import_find.c
+    texts = c.scalars(select(p.text).where(p.job_id == job_id).order_by(p.number)).all()
+    cards = c.scalars(select(f.card_id).where(f.job_id == job_id, f.state == "kept", f.card_id.is_not(None)).order_by(f.part, f.place)).all()
+    return {"goal": clerk.ends(texts[0])[0], "next_step": clerk.ends(texts[-1])[1], "cards": cards} if texts and cards else {}
+
+
+def finish(store: Store, viewer: Viewer, job_id: str, keep_text: bool) -> dict:
+    """Ends the review, or stops an import that is still being read. The text goes now, unless its owner keeps it.
+    Gives back what a move to a new chat could start from. That is not saved anywhere."""
     j = db.import_job.c
     with change(store, viewer.team_id, viewer) as w:
         _state(w.c, _mine(w.c, viewer, job_id).id)  # a part that is being saved right now is saved first, and then deleted
         job = _mine(w.c, viewer, job_id)
         if job.state in ("done", "stopped", "failed") and (keep_text or not job.keep):
-            return
+            return {}
         stopped = job.state in ("cleaning", "reading")
+        start_from = {} if stopped or job.finished_at else _to_move(w.c, job.id)
         keep_text = keep_text and not stopped
         _forget(w.c, [job.id], keep_text)
         w.c.execute(update(db.import_job).where(j.id == job.id).values(
@@ -741,3 +750,4 @@ def finish(store: Store, viewer: Viewer, job_id: str, keep_text: bool) -> None:
         if not job.finished_at:
             w.event("import_finished", viewer.actor, viewer.person_id)
     _reader(store).add(job_id)
+    return start_from

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State } from './api'
+import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State, type ToMove } from './api'
 import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
 import { Imports } from './Import'
@@ -95,6 +95,7 @@ const VIEWS: [View, string][] = [['board', 'Decisions'], ['ripple', 'Changes'], 
 export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
   const [open, setOpen] = useState<Open | null>(null)
   const [view, setView] = useState<View>('board')
+  const [moving, setMoving] = useState<ToMove | null>(null) // from an import that was just finished
   const [askPin, setAskPin] = useState(false)
   const unanswered = useRef(new Map<string, string>())
   const pinAnswer = useRef<(ok: boolean) => void>(() => {})
@@ -187,8 +188,8 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
         aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); setNote('') }}>{label}</button>)}</nav>
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
       {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} /></main>}
-      {view === 'import' && <main><Imports act={act} tick={state.now} now={state.now} reload={reload} /></main>}
-      {view === 'move' && <main><Move act={act} tick={state.now} cards={cards} me={state.me.name} /></main>}
+      {view === 'import' && <main><Imports act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
+      {view === 'move' && <main><Move act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
       <main hidden={view !== 'board'}>
         <Ask list={list} tick={state.now} />
         <section aria-labelledby="h-wait" className="wait">

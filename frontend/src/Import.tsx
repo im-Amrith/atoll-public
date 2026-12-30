@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { get, post, Refused, upload, type Card, type Find, type Import as Job } from './api'
+import { get, post, Refused, upload, type Card, type Find, type Import as Job, type ToMove } from './api'
 import { useFresh } from './Ask'
 import { when } from './Board'
 import { Field, Form, NoPasswords, Problem } from './ui'
@@ -9,16 +9,19 @@ type Way = 'paste' | 'file' | 'github'
 const WAYS: [Way, string][] = [['paste', 'Paste a chat'], ['file', 'Upload a file'], ['github', 'Read from GitHub']]
 const busy = (j: Job) => j.state === 'cleaning' || j.state === 'reading'
 
-export function Imports({ act, tick, now, reload }: { act: Act; tick: number; now: number; reload: () => Promise<void> }) {
+export function Imports({ act, tick, now, reload, onMove }: { act: Act; tick: number; now: number; reload: () => Promise<void>; onMove: (m: ToMove) => void }) {
+  const [move, setMove] = useState<ToMove | null>(null)
   const [open, setOpen] = useState('')
   const [mine, setMine] = useState(0)
   const [found, problem] = useFresh<{ imports: Job[]; github_token: boolean }>('/api/imports', tick + mine)
-  if (open) return <Review id={open} act={act} tick={tick} reload={reload} onBack={() => { setOpen(''); setMine(mine + 1) }} />
+  if (open) return <Review id={open} act={act} tick={tick} reload={reload} onBack={m => { setOpen(''); setMine(mine + 1); setMove(m?.cards ? m as ToMove : null) }} />
   const state = (j: Job) => j.state === 'cleaning' ? 'Removing secrets…' : j.state === 'reading' ? `Reading part ${Math.min(j.read + 1, j.parts)} of ${j.parts}…`
     : j.state === 'review' ? j.waiting ? `${j.waiting} to review` : 'Ready to finish' : j.state === 'done' ? `Finished, ${j.kept} kept` : j.state === 'failed' ? 'Did not work' : 'Stopped'
   return (
     <section aria-labelledby="h-import">
       <h2 id="h-import">Import decisions you already made</h2>
+      {move && <div className="box" role="status"><p><b>You kept {move.cards.length} {move.cards.length === 1 ? 'card' : 'cards'}.</b> Do you want to go on with this chat in a new one?</p>
+        <button onClick={() => onMove(move)}>Move this chat</button> <button className="link" onClick={() => setMove(null)}>Not now</button></div>}
       <p>Atoll reads a chat or notes and proposes cards, each with an exact quote. You choose what to keep. Nothing counts as agreed until a person agrees it, and only you see an import.</p>
       <p>Atoll’s reader uses simple rules and misses many decisions. <b>An AI you connected reads better.</b> Paste the chat there and say: <q>Record every decision in this chat in Atoll with share_card. Keep each one private, and use the exact words as proof.</q></p>
       <Start token={!!found?.github_token} onStarted={id => { setMine(mine + 1); setOpen(id) }} />
@@ -68,12 +71,12 @@ function Start({ token, onStarted }: { token: boolean; onStarted: (id: string) =
   </div>
 }
 
-function Review({ id, act, tick, reload, onBack }: { id: string; act: Act; tick: number; reload: () => Promise<void>; onBack: () => void }) {
+function Review({ id, act, tick, reload, onBack }: { id: string; act: Act; tick: number; reload: () => Promise<void>; onBack: (move?: Partial<ToMove>) => void }) {
   const [mine, setMine] = useState(0)
   const [found, problem] = useFresh<{ import: Job; finds: Find[] }>(`/api/imports/${id}`, tick + mine)
   const [keep, setKeep] = useState(false)
   const again = () => setMine(n => n + 1)
-  const back = <button className="link" onClick={onBack}>← All imports</button>
+  const back = <button className="link" onClick={() => onBack()}>← All imports</button>
   if (!found) return <section>{back}<Problem>{problem}</Problem>{!problem && <p role="status">Opening…</p>}</section>
   const { import: job, finds } = found
   const waiting = finds.filter(f => f.state === 'waiting'), skipped = finds.filter(f => f.state === 'skipped')
@@ -94,7 +97,7 @@ function Review({ id, act, tick, reload, onBack }: { id: string; act: Act; tick:
         <ul className="cards">{some.map(f => <Proposal key={f.id} find={f} job={id} act={act} onDone={() => { again(); void reload() }} />)}</ul></div> })}
       {skipped.length > 0 && <details><summary>Skipped ({skipped.length})</summary><ul className="plain">{skipped.map(f => (
         <li key={f.id}>“{f.proof}” <button className="link" onClick={() => act(`/api/imports/${id}/finds/${f.id}/skip?back=true`).then(again, again)}>Bring back</button></li>))}</ul></details>}
-      {job.state === 'review' && <Form button="Finish this review" onSend={async () => { await act(`/api/imports/${id}/finish`, { keep_text: keep }); onBack() }}>
+      {job.state === 'review' && <Form button="Finish this review" onSend={async () => { onBack((await act<{ move: Partial<ToMove> }>(`/api/imports/${id}/finish`, { keep_text: keep })).move) }}>
         <p>{keep ? 'Atoll keeps the text, without the secrets it found. Only you can read it.' : 'Finishing deletes the imported text and everything you did not keep.'}
           {!keep && job.delete_at && ` Without that, it is deleted on ${new Date(job.delete_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.`}</p>
         <label className="check"><input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} /> Keep the imported text</label></Form>}

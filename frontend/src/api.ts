@@ -117,6 +117,7 @@ export type Ripple = {
   id: string; kind: 'replaced' | 'dropped'; state: 'planned' | 'running' | 'back' | 'done'; paused: boolean; by: string; opened_at: number
   done_at: number | null; card: Short | null; before: Short[]; items: Part[]; untouched: number; seen: string; may_run: boolean
 }
+export type ToMove = { goal: string; next_step: string; cards: string[] }
 export type Week = { from: number; to: number; back: number; decided: Card[]; changed: Card[]; open: Card[] }
 export type Leaving = { person: { id: string; name: string }; total: number; cards: { card: Card; missing: string[] }[] }
 export type Import = {

@@ -519,8 +519,7 @@ def import_skip(job_id: str, find_id: str, person: PersonIn, store: StoreIn, bac
 
 @router.post("/imports/{job_id}/finish")
 def import_finish(job_id: str, person: PersonIn, body: Finished, store: StoreIn) -> dict:
-    imports.finish(store, person.viewer, job_id, body.keep_text)
-    return {}
+    return {"move": imports.finish(store, person.viewer, job_id, body.keep_text)}
 
 
 # AIs
