@@ -550,11 +550,13 @@ def leave_disconnected(agent_id: str, person: PersonIn, store: StoreIn) -> dict:
 class Limits(BaseModel):
     goal: Annotated[str, Field(max_length=200)] = ""
     budget: Annotated[int | None, Field(ge=1, le=guard.MOST_CALLS)] = None
+    zone: Annotated[str, Field(max_length=64)] = ""  # so that its day ends at this person's midnight
 
 
 @router.post("/agents/{agent_id}/limits")
 def agent_limits(agent_id: str, person: PersonIn, body: Limits, store: StoreIn) -> dict:
     guard.set_limits(store, person.viewer, agent_id, body.goal, body.budget)
+    keys.remember_zone(store, person.viewer, body.zone)
     return {}
 
 

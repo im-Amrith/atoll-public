@@ -67,10 +67,32 @@ def _pack(c, viewer: Viewer, row) -> pack.Pack:
         force = next((x["other"]["id"] for x in card["clashes"] if x["other"]["in_force"]), None)
         if force and not card["in_force"]:
             instead[card["id"]] = force
+    gone = {i for i in ids if i in rows and rows[i].status in ("dropped", "replaced")}
+    instead |= _after(c, viewer, gone)
     force = {r.id: r for r in c.execute(access.cards(viewer, k.id.in_(instead.values())))} if instead else {}
-    made = pack.build(row.goal, row.next_step, [rows[i] for i in ids if i in rows], {a: force[b] for a, b in instead.items() if b in force}, still_open)
+    instead = {a: b for a, b in instead.items() if b in force}
+    made = pack.build(row.goal, row.next_step, [rows[i] for i in ids if i in rows and (i not in gone or i in instead)], {a: force[b] for a, b in instead.items()}, still_open)
+    made.ended = [rows[i] for i in ids if i in gone and i not in instead]
     made.summary = row.summary
     return made
+
+
+def _after(c, viewer: Viewer, gone: set[str]) -> dict[str, str]:
+    """For each card that was replaced: the decision that holds in its place now, however often it was replaced."""
+    l, k, out, at = db.link.c, db.card.c, {}, {i: i for i in gone}
+    for _ in range(50):  # far more replacements than any team makes, and never an endless circle
+        if not at:
+            break
+        new = {}
+        for x in c.execute(select(l.to_card, k.id, k.in_force, k.status).join(db.card, k.id == l.from_id).where(
+                access.visible_cards(viewer), l.kind == "replaces", l.to_card.in_(set(at.values())), k.agreed_at.is_not(None))):
+            for start in [a for a, b in at.items() if b == x.to_card]:
+                if x.in_force:
+                    out[start] = x.id
+                elif x.status == "replaced":
+                    new[start] = x.id
+        at = {a: b for a, b in new.items() if a not in out}
+    return out
 
 
 def _right(c, handoff_id: str) -> dict[str, int]:

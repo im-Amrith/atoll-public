@@ -618,6 +618,7 @@ def share(store, viewer, card_id, version, key) -> dict:
             for x in w.c.execute(select(l.from_id, k.agent_id).join(db.work, k.id == l.from_id).join(db.agent, a.id == k.agent_id).where(
                     l.to_card == card_id, l.from_kind == "work", l.kind == "relies_on", l.confirmed.is_(True), a.stopped_at.is_(None))).all():
                 w.event("link_added", viewer.actor, work_id=x.from_id, other_id=card_id, agent_id=x.agent_id)  # the team sees this link from now on, so it is told now
+            guard.note_reasons(w, viewer, [card_id])
         return show_one(w.c, viewer, card_id)
 
 
@@ -770,6 +771,8 @@ def delete(store, viewer, card_id, version, key) -> dict:
                         .values(reason="", settled_at=func.coalesce(db.objection.c.settled_at, w.now)))
             w.event("card_deleted", viewer.actor, _about(row), card_id=card_id)
             ripple.went(w, card_id)
+            if row.status not in ("dropped", "replaced"):  # else it was told then
+                guard.note_reasons(w, viewer, [card_id])
         return show_one(w.c, viewer, card_id)
 
 

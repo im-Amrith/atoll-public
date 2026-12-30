@@ -36,7 +36,7 @@ def build(get_store) -> MCPServer:
     """get_store() gives the running server's Store. It exists only once the server has started."""
     mcp = MCPServer("atoll", title="Atoll", instructions=INSTRUCTIONS, log_level="WARNING")
 
-    async def run(ctx: Context, work, read: bool = False) -> str:
+    async def run(ctx: Context, work, read: bool = False, writes: bool = False) -> str:
         def job() -> str:
             store: Store = get_store()
             with store.engine.connect() as c:
@@ -45,7 +45,7 @@ def build(get_store) -> MCPServer:
                 raise Refused(401, "bad_key", "This key does not work. Ask your person to connect you again in Atoll.")
             store.limits.use(agent.id)
             record.connected(store, agent)
-            guard.count(store, agent, read)
+            guard.count(store, agent, read and not writes)
             if read:
                 record.activity(store, agent, "reading")
             answer = work(store, Viewer(agent.team_id, agent.owner_id, agent.id), agent)
@@ -130,7 +130,7 @@ def build(get_store) -> MCPServer:
             saved = record.set_task(store, viewer, task, state, relies_on, unrelated)
             guard.on_goal(store, viewer)
             twice = guard.look(store, viewer) if state != "done" else []
-            return {"message": "Saved. The team can see this." + _old_ones(store, viewer, relies_on) + "".join(" " + x for x in twice) + (_MAYBE if saved["may_rely_on"] else ""), **saved}
+            return {"message": "Saved. The team can see this." + _old_ones(store, viewer, relies_on) + "".join(" " + x for x in twice) + (_MAYBE if saved["may_rely_on"] else ""), **({"note": guard.NOTE} if twice else {}), **saved}
         return await run(ctx, work)
 
     @mcp.tool(structured_output=False)
@@ -144,7 +144,7 @@ def build(get_store) -> MCPServer:
     async def start_handoff(ctx: Context, code: str) -> str:
         """Continue an earlier chat here. code: the one your person got from Atoll with the starter pack.
         You get the pack and a short quiz about it. Then call answer_quiz."""
-        return await run(ctx, lambda store, viewer, agent: handoff.take(store, viewer, code), read=True)
+        return await run(ctx, lambda store, viewer, agent: handoff.take(store, viewer, code), read=True, writes=True)
 
     @mcp.tool(structured_output=False)
     async def answer_quiz(ctx: Context, handoff: str, round: int, answers: dict[str, str]) -> str:

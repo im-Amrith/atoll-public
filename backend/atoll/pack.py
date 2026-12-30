@@ -29,6 +29,7 @@ class Pack:
     left_out: int = 0
     open: list[tuple] = field(default_factory=list)  # two chats say different things, and the person has not chosen
     summary: str = ""  # written by a model
+    ended: list = field(default_factory=list)  # the team dropped it, and nothing took its place
 
 
 @dataclass
@@ -92,6 +93,7 @@ def words(pack: Pack) -> str:
         out += ["", "# Summary by a model, which may be wrong", "Where it differs from the list below, the list is right. " + _line(pack.summary)]
     out += ["", "# Decisions and rules", *map(one, pack.cards)]
     out += [f"- Out of date: {_line(a.subject)} was {_line(a.value or a.text)} in the chat. The team decided {_line(b.value or b.text)}." for a, b in pack.old]
+    out += [f"- No longer holds: {_line(c.subject)} was {_line(c.value or c.text)}. The team dropped it, and Atoll knows nothing in its place." for c in pack.ended]
     out += [f"- Still open: {_line(a.subject)} is {_line(a.value or a.text)} in one chat and {_line(b.value or b.text)} in the other. Ask your person. Do not choose."
             for a, b in pack.open]
     if pack.left_out:

@@ -146,10 +146,12 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
   const pinAnswer = useRef<(ok: boolean) => void>(() => {})
   const [log, setLog] = useState<'' | 'checking' | 'intact' | 'broken' | 'failed'>('')
   const [note, setNote] = useState('')
-  const noteAt = useRef<HTMLParagraphElement>(null)
+  const noteAt = useRef<HTMLParagraphElement>(null), said = useRef({ note: '', at: 0 })
   useEffect(() => { // the button that was pressed is gone, so keyboard and screen reader continue at what happened
-    if (note && (!document.activeElement || document.activeElement === document.body)) noteAt.current?.focus({ preventScroll: true })
-  }, [note, view, open])
+    if (note !== said.current.note) said.current = { note, at: Date.now() }
+    const lost = !document.activeElement || document.activeElement === document.body
+    if (note && lost && Date.now() - said.current.at < 4000) noteAt.current?.focus({ preventScroll: true })
+  }) // after every change, because the button often goes a moment later than the note comes
 
   /**
    * Sends one action. Asks for the PIN when the server wants it, then sends the same request again.
@@ -201,7 +203,8 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
   const past = cards.filter(c => !live(c))
   const stuck = state.agents.filter(a => a.task_state === 'blocked' && a.state === 'active')
   const cutOff = state.agents.filter(a => a.reconnect)
-  const waiting = disputed.length + proposed.length + stuck.length
+  const paused = state.agents.filter(a => a.paused && a.state !== 'stopped')
+  const waiting = disputed.length + proposed.length + stuck.length + paused.length + (state.reopened?.length ?? 0)
   const list = (some: Card[]) => <ul className="cards">{some.map(c =>
     <CardItem key={c.id} card={c} now={state.now} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
       onReplace={card => setOpen({ kind: 'write', replaces: card })} onEdit={card => setOpen({ kind: 'write', edit: card })} />)}</ul>
@@ -229,7 +232,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
               void reload()
             }}>Leave disconnected</button></span></li>))}</ul>
       </section>}
-      {!!state.reopened?.length && <Changed list={state.reopened} cards={cards} act={act} done={reload} onReplace={card => setOpen({ kind: 'write', replaces: card })} />}
+      {!!state.reopened?.length && <Changed list={state.reopened} cards={cards} act={act} done={reload} say={setNote} onReplace={card => setOpen({ kind: 'write', replaces: card })} />}
       <nav aria-label="Pages">{VIEWS.map(([v, label]) => <button key={v} className={view === v ? '' : 'second'}
         aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}>{label}{v === 'talk' && letterCount > 0 && ` (${letterCount})`}</button>)}</nav>
       {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
@@ -247,6 +250,8 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
           <h2 id="h-wait">Waiting for a person <span className="count">{waiting}</span></h2>
           {waiting === 0 && <p className="empty">Nothing is waiting. New proposals and disagreements show up here.</p>}
           {stuck.map(a => <p key={a.id} className="stuck">✋ <b>{a.name}</b> needs {a.mine ? 'you' : a.owner}: {a.task}</p>)}
+          {paused.map(a => <p key={a.id} className="stuck">‖ <b>{a.name}</b> is paused and needs {a.mine ? 'you' : a.owner}. See AIs.</p>)}
+          {!!state.reopened?.length && <p className="stuck">? The reason for {state.reopened.length === 1 ? 'a decision' : `${state.reopened.length} decisions`} changed. See the top of the page.</p>}
           {list([...disputed, ...proposed])}
         </section>
         <SameSubjects act={act} tick={state.now} reload={reload} say={setNote} />
@@ -279,7 +284,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
               <div className="row"><b>{a.name}</b><span className="tag"><span aria-hidden>{STATE[a.state][0]} </span>{STATE[a.state][1]}</span></div>
               <small>{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
               {!a.mine && (a.task_state === 'blocked' || a.paused) && a.state !== 'stopped' && <button className="second" onClick={async () => { await act(`/api/agents/${a.id}/remind`).then(() => setNote(`${a.owner} sees your reminder in Atoll.`), e => setNote(e.message)); void reload() }}>Remind {a.owner}</button>}
-              <Paused a={a} act={act} done={reload} />
+              <Paused a={a} act={act} done={reload} say={setNote} />
               <Twice agent={a.id} state={state} act={act} done={reload} />
               {a.task && a.state !== 'stopped' && <p>{a.task_state === 'done' ? 'Finished: ' : a.task_state === 'blocked' ? 'Needs a person: ' : 'Working on: '}{a.task}</p>}
               {a.state !== 'stopped' && <div className="actions">
@@ -287,7 +292,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
                   await post(`/api/agents/${a.id}/sharing`, { allowed: e.target.checked }).catch(error => setNote(error.message))
                   void reload()
                 }} /> May share cards without asking me</label>}
-                {a.mine && <Limits key={`${a.goal} ${a.budget}`} a={a} act={act} done={reload} />}
+                {a.mine && <Limits a={a} act={act} done={reload} />}
                 {a.mine && <Looks kind="ai" now={a.look} taken={state.agents.map(x => x.look)} onChoose={async look => { await act(`/api/agents/${a.id}/look`, { look }); void reload() }} />}
                 {(a.mine || state.me.owner) && <button className="link" onClick={() => setOpen({ kind: 'stop', agent: a })}
                   aria-label={`Disconnect ${a.name}`}>Disconnect</button>}

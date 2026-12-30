@@ -5,6 +5,7 @@ The code itself is never stored. What stays is which card, which file and which 
 
 import json
 import re
+from itertools import islice
 
 import httpx
 from sqlalchemy import and_, delete, func, insert, or_, select, update
@@ -18,6 +19,7 @@ ADDRESS = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([A-Za-z0-9][A-Za-z0
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
 MOST_LINES, LINE, AT_ONCE, MOST_FILES, MOST_BYTES = 600, 300, 100, 100, 8_000_000
 A_DAY, KEPT, DAY = 30, 50, 86_400_000
+LONGEST_READ = 4000  # of one line. Far more than is shown, so a secret at the edge is still seen whole
 
 TOUCHED = hosted._object(touched={"type": "array", "items": hosted._object(card=hosted.TEXT, line=hosted.TEXT, why=hosted.TEXT, does={"type": "string", "enum": ["follows", "against", "unrelated"]})})
 TOUCHED_RULES = (
@@ -86,11 +88,15 @@ def lines(pull: dict) -> list[tuple[str, int, str]]:
     """(file, line, words) with secrets removed. The title and the description come first, as line 0 of no file."""
     out = [("", 0, x) for x in (pull["title"], pull["body"][:1500]) if x.strip()]
     for path, new in pull["files"]:
+        room = MOST_LINES + 1 - len(out)  # one more than is read, to know that there was more
+        if room <= 0:
+            break
+        new = [(n, x[:LONGEST_READ]) for n, x in islice(((n, x) for n, x in new if x.strip()), room + 60)]  # some lines more, for a key that goes on
         clean = redact("\n".join(x for _, x in new)).split("\n")  # as a whole, so that a key over several lines is seen too
         if len(clean) != len(new):
             clean = [redact(x) for _, x in new]
         out += [(path, n, words) for (n, _), words in zip(new, clean) if words.strip()]
-    return [(p, n, redact(w)[:LINE] if p else redact(w)) for p, n, w in out]
+    return [(p, n, redact(w)[:LINE] if p else redact(w)) for p, n, w in out[:MOST_LINES + 1]]
 
 
 def compare(new: list[tuple[str, int, str]], may: list, ask) -> tuple[list[tuple[str, int, str]], str, bool]:
@@ -116,9 +122,9 @@ def compare(new: list[tuple[str, int, str]], may: list, ask) -> tuple[list[tuple
 
 def check(store, viewer: Viewer, text: str, token: str | None) -> dict:
     repository, number = address(text)
-    v, k = db.review.c, db.card.c
-    with db.reading(store.engine) as c:
-        if c.scalar(select(func.count()).select_from(db.review).where(v.owner_id == viewer.person_id, v.at > store.clock() - DAY)) >= A_DAY:
+    v, k, e = db.review.c, db.card.c, db.event.c
+    with db.reading(store.engine) as c:  # from the log, so that deleting a check gives none back
+        if c.scalar(select(func.count()).select_from(db.event).where(e.team_id == viewer.team_id, e.kind == "pull_checked", e.actor_id == viewer.person_id, e.at > store.clock() - DAY)) >= A_DAY:
             raise Refused(429, "budget", f"You checked {A_DAY} pull requests in a day. That is the most.")
     pull = fetch(repository, number, token)
     every = lines(pull)

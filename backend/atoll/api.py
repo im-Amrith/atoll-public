@@ -18,7 +18,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as PoolTimeout
 from starlette.datastructures import Headers, MutableHeaders
 
-from . import access, handoff, hooks, imports, mcp_server, record, ripple, settings, web
+from . import access, handoff, hooks, imports, mcp_server, record, ripple, settings, talk, web
 from .access import Refused
 from .record import Store
 
@@ -128,6 +128,7 @@ async def _open_store(app: FastAPI) -> None:
             app.state.store = await run_in_threadpool(settings.open_store)
             await run_in_threadpool(imports.resume, app.state.store)
             await run_in_threadpool(ripple.resume, app.state.store)
+            await run_in_threadpool(talk.sweep, app.state.store)  # the free host sleeps before six hours pass
             return
         except NOT_ANSWERING:
             log.warning("The database is not answering, or its address or password is wrong. Trying again in %s s.", wait)
@@ -148,6 +149,7 @@ async def _sweep(app: FastAPI) -> None:
             if app.state.store:
                 await run_in_threadpool(imports.sweep, app.state.store)
                 await run_in_threadpool(handoff.sweep, app.state.store)
+                await run_in_threadpool(talk.sweep, app.state.store)
         except Exception as error:
             log.warning("Old imports could not be deleted: %s", type(error).__name__)
 
@@ -183,6 +185,7 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
         if app.state.store:
             await run_in_threadpool(imports.resume, app.state.store)
             await run_in_threadpool(ripple.resume, app.state.store)
+            await run_in_threadpool(talk.sweep, app.state.store)  # the free host sleeps before six hours pass
         sweeping = asyncio.create_task(_sweep(app))
         async with mcp.session_manager.run():
             yield

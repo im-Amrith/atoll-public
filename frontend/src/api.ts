@@ -144,4 +144,4 @@ export type Find = {
 export const address = () => location.origin.replace('//localhost', '//127.0.0.1')
 export type SameWork = { id: string; at: number; may_close: boolean; works: { agent_id: string; agent: string; owner: string; task: string }[] }
 /** A decision that stays in force although a fact behind it changed. */
-export type Reopened = { card_id: string; fact_id: string; since: number; how: 'dropped' | 'against'; fact: string; now: string | null }
+export type Reopened = { card_id: string; fact_id: string; since: number; how: 'dropped' | 'deleted' | 'against'; fact: string; now: string | null }
