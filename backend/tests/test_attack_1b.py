@@ -420,13 +420,32 @@ def test_mcp_tools_hide_the_address_when_the_database_goes_away_inside_a_call(te
     assert intact(team.asha)
 
 
-def start_with(url, extra, seconds=12):
-    """What a server prints when it starts with this address."""
+def start_with(url, extra, seconds=12, until=None):
+    """What a server prints when it starts with this address. until: stop 5 seconds after it printed this word."""
     clean = {k: v for k, v in os.environ.items() if not k.startswith("ATOLL_") and k != "DATABASE_URL"}
     code = ("from atoll import settings; settings.load_env = lambda: None\n"
             "import uvicorn; uvicorn.run('atoll.api:app', host='127.0.0.1', port=%d)" % free_port())
     p = subprocess.Popen([sys.executable, "-c", code], cwd=BACKEND, env={**clean, "DATABASE_URL": url, **extra},
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    if until:
+        lines, seen = [], threading.Event()
+
+        def read():
+            for line in p.stdout:
+                lines.append(line)
+                if until in line.lower():
+                    seen.set()
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        end = time.monotonic() + seconds
+        while p.poll() is None and not seen.is_set() and time.monotonic() < end:
+            time.sleep(0.05)
+        try:
+            p.wait(5)  # it may try again and print more
+        except subprocess.TimeoutExpired:
+            p.kill()
+        reader.join(10)
+        return "".join(lines), p.poll()
     try:
         return p.communicate(timeout=seconds)[0], p.returncode
     except subprocess.TimeoutExpired:
@@ -441,7 +460,7 @@ HOSTED = {"ATOLL_HOSTED": "1", "ATOLL_SECRET": "s", "ATOLL_SETUP_CODE": "c"}
                                  "postgresql://atoll:Sup3rSecretPw@127.0.0.1:1/atoll?bogus=1",
                                  "postgresql://atoll:Sup3rSecretPw@127.0.0.1:1/atoll"])
 def test_bug_a_mistyped_address_does_not_put_the_password_in_the_log(url):
-    said, _ = start_with(url, HOSTED, 60)  # it stops by itself. Only a busy computer needs this long
+    said, _ = start_with(url, HOSTED, 60, until="database")
     assert "database" in said.lower()
     assert "Sup3rSecretPw" not in said
 

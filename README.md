@@ -93,11 +93,28 @@ Measured on 30 December 2026 on one Windows 11 laptop. Full numbers are in `eval
 | Proposals that are not decisions | 4 of 8 | 20 of 43 | 0 of 2 |
 | Same subject suggested | 9 of 50 | 10 of 50 | 0 of 50 |
 
-**Simple word search got more questions right than Atoll's rules, 10 against 7. But it also gave 23 confident wrong answers, against 1 from Atoll.** Atoll keeps the careful rules, because a wrong answer that sounds sure sends an AI off to do the wrong work. A hosted model that may do better than both is being tested.
+**Simple word search got more questions right than Atoll's rules, 10 against 7. But it also gave 23 confident wrong answers, against 1 from Atoll.** Atoll keeps the careful rules, because a wrong answer that sounds sure sends an AI off to do the wrong work. A hosted model does better than both, see below.
 
 **These are far below the plan's targets** of 90% for questions and 85% for chats. Atoll is careful, not clever: it rarely gives a wrong answer, and often says that it is not sure. Of the 24 decisions found, 13 came as "Likely" with 1 wrong beside them. The rest are under "Maybe", where most are wrong and a person skips them. An AI that asks through `find_decision` also gets the list of subjects, so that it can match other words itself. How much that helps was not measured.
 
-Models that were tried on practice data and not used: Laya (one more right answer of 30, no more decisions, 2 GB of memory) and two small word-meaning models (more wrong pairs than right ones). Jev and Adaption were never called.
+Models that were tried on practice data and not used: Laya (one more right answer of 30, no more decisions, 2 GB of memory) and two small word-meaning models (more wrong pairs than right ones). Jev was never called.
+
+**With a hosted model.** A team's owner can turn on `gemma-4-26b-a4b-it` at Adaption. It is off by default. Code picks the 20 likeliest cards and the model only chooses among them, and a decision counts only with an exact quote from the chat. Measured once on a third unseen set, which a separate agent wrote:
+
+| On the third unseen set | Atoll's rules | Simple method | With the hosted model |
+| --- | --- | --- | --- |
+| Questions answered right | 12 of 60 | 9 of 60 | **45 of 60** |
+| **Wrong answer given as if it were sure** | 1 | 39 | **2** |
+| Said nothing is recorded, though it is | 34 | 10 | 11 |
+| Decisions found in chats | 24 of 45 | 2 of 45 | **40 of 45** |
+| Proposals that are not decisions | 23 of 47 | 1 of 3 | **1 of 41** |
+| Disagreements found | 30 of 60 | 9 of 60 | **30 of 60** as built |
+| False warnings, of 60 pairs that agree | 4 | 7 | 4 |
+| Needless questions, of 60 pairs that agree | 24 | 0 | **0** |
+
+The chats pass the plan's target of 85%. **The questions, at 75%, stay below the target of 90%, and 2 answers were wrong but sounded sure.** On practice data the model had 58 of 60 right, so practice results were too kind. In disagreements the model removes the needless questions but finds no more, because it only sees pairs that the rules are unsure about, and the rules say nothing about the other 30. Asked about every pair in the test, it found 59 of 60 with no false alarm. The site does not work that way.
+
+The whole measurement cost about 1.3 cents. A call typically took 0.5 s, the slowest 7.8 s, and one of them failed. On the site a question waits at most 6 s, then the rules answer. Adaption's free plan allows 25 calls a minute, and above that the rules answer too.
 
 **The ripple.** When a decision changes, code finds what relies on it and the best order. A tester wrote a separate solver from the description alone: on 1,500 random made-up teams, both gave the same groups and the same lowest amount of repeated work.
 
@@ -164,6 +181,7 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 | Connecting | One pasted line connected the real Claude Code in a temporary folder in 5 seconds. Existing settings stayed |
 | Codex and Antigravity | **Not tested.** Their setup was tried against stand-ins, and follows their documentation |
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
+| Hosted model | Measured with real calls on made-up data. Its switch, limits and failures are tested against a pretend server. **Not tested** on the live site, where no key is set yet |
 | Databases | Every database test runs on SQLite and on Postgres 18 |
 | Hosting | Live on Render with Neon since 30 December 2026. Checked there with a made-up team: sign-in, PIN, agreeing, an import, a full ripple, live updates, a scripted AI, hooks, and that a half-finished ripple survived a restart. The team was then deleted |
 

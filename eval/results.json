@@ -739,5 +739,105 @@
       "needless_checks": 565,
       "truly_not_affected": 1105
     }
+  },
+  "hosted_model": {
+    "date": "2026-12-30 17:29",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "commit": "df4fb85",
+    "model": "gemma-4-26b-a4b-it",
+    "company": "Adaption",
+    "calls": {
+      "dollars": 0.01313,
+      "failed": 1,
+      "seconds_median": 0.5,
+      "seconds_slowest": 7.76
+    },
+    "questions": {
+      "atoll": {
+        "questions": 60,
+        "right": 12,
+        "unsure": 13,
+        "part": 0,
+        "missed": 34,
+        "wrong": 1,
+        "ms_each": 5.1
+      },
+      "baseline": {
+        "questions": 60,
+        "right": 9,
+        "unsure": 0,
+        "part": 2,
+        "missed": 10,
+        "wrong": 39,
+        "ms_each": 0.3
+      },
+      "with_model": {
+        "questions": 60,
+        "right": 45,
+        "without_model": 7,
+        "wrong_and_sure": 2,
+        "missed": 11,
+        "wrong": 2,
+        "part": 1,
+        "unsure": 1
+      }
+    },
+    "chats": {
+      "atoll": {
+        "decisions": 45,
+        "found": 13,
+        "proposals": 20,
+        "not_a_decision": 7
+      },
+      "with_maybe": {
+        "decisions": 45,
+        "found": 24,
+        "proposals": 47,
+        "not_a_decision": 23
+      },
+      "baseline": {
+        "decisions": 45,
+        "found": 2,
+        "proposals": 3,
+        "not_a_decision": 1
+      },
+      "with_model": {
+        "decisions": 45,
+        "found": 40,
+        "proposals": 41,
+        "not_a_decision": 1
+      }
+    },
+    "disagreements": {
+      "atoll": {
+        "disagree": 60,
+        "warned": 9,
+        "asked": 21,
+        "missed": 30,
+        "do_not": 60,
+        "warned_wrongly": 4,
+        "asked_needlessly": 24
+      },
+      "baseline": {
+        "disagree": 60,
+        "warned": 9,
+        "asked": 0,
+        "missed": 51,
+        "do_not": 60,
+        "warned_wrongly": 7,
+        "asked_needlessly": 0
+      },
+      "with_model": {
+        "truth, rules, model": {
+          "no / ask / fine": 24,
+          "no / disagree / fine": 4,
+          "no / nothing / fine": 32,
+          "yes / ask / disagree": 21,
+          "yes / disagree / disagree": 9,
+          "yes / nothing / disagree": 29,
+          "yes / nothing / fine": 1
+        }
+      }
+    }
   }
 }

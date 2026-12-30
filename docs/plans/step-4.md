@@ -54,7 +54,7 @@ The scene has no other movement, apart from the camera when you move it. Water a
 | `frontend/src/world/Island.tsx`, `Creature.tsx`, `Places.tsx` | Drawing only |
 | `frontend/src/world/Slider.tsx` | Replay |
 | `backend/atoll/replay.py`, one route | What this viewer could see on that day |
-| Upgrade 5 | The body, colour and tool that an owner chose for their AI |
+| Upgrade 7 | The body, colour and tool that an owner chose for their AI |
 
 New packages: `three` and `@react-three/fiber`, pinned, loaded only when someone opens the island. `drei` only if it saves real work.
 

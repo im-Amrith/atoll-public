@@ -121,7 +121,11 @@ agent.system_one({"text": "..."}, {"reason": {"type": "choice", "instructions": 
 - Chat: `client.chat.completions.create(model=..., messages=..., max_tokens=...)`. Models: `client.models.list(type="hosted").data`.
 - Data: `client.datasets.upload_file(path, name=..., column_mapping=...)`, then `datasets.adapt(id, estimate=True)` to see the price first.
 - Training: `client.autoscientist.create(dataset_id=..., max_iterations=...)`, then poll `autoscientist.get(id)`.
-- Never called with a real key yet. `sameself/training/adaption_pipeline.py` shows the whole flow.
+- Checked with a real key on 30 December 2026: one credit is one US dollar. `gemma-4-26b-a4b-it` costs 0.077 for a million tokens in and 0.26 out. Atoll calls `https://api.prod.adaptionlabs.ai/api/v1/chat/completions` with httpx, without their package. JSON answers with a fixed shape work.
+- The free plan allows 25 calls and 250,000 tokens a minute for the whole account. Above that it answers 429 with `Retry-After`.
+- Training needs at least 1,000 rows, and 10,000 for the larger models. A dataset uploaded with `processing_mode="raw"` skips the paid adaptation. The price of a run is shown only in the app's last step, not by the API.
+- **A trained model comes as a download. We found no way to run it on Adaption**, and our free server has 512 MB, far too little for it.
+- `sameself/training/adaption_pipeline.py` shows the whole flow.
 
 ## Mistakes already made once
 
