@@ -169,7 +169,7 @@ The second run was about twice as fast, probably because the laptop was on mains
 | `find_decision`, from an AI | 204 ms | 252 ms |
 | Hook | 132 ms | 155 ms |
 
-After a sleep, the first answer took 22.5 s, measured once. A new version was online 38 s after the push, with no gap that a check every few seconds could see. Most memory used: 112 MB of 512. The team was small, with a handful of cards.
+After a sleep, the first answer took 22.5 s once. Another time visitors got an error page (502) for up to 36 s before it woke, so an uptime checker should keep it awake. A new version was online 38 s after the push, with no gap that a check every few seconds could see. Most memory used: 167 MB of 512, after an import and a full ripple in Chrome. The team was small, with a handful of cards.
 
 One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured from Node and not inside a real session. The hook at the start of a Claude Code session is slower, because it has to start PowerShell.
 
