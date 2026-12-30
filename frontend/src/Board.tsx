@@ -3,6 +3,8 @@ import { get, newKey, post, Refused, type Agent, type Card, type Happened, type 
 import { useFresh } from './Ask'
 import { Looks } from './Looks'
 import { drafts, Talk, type Post } from './Talk'
+import { Pull } from './Pull'
+import { Twice } from './Twice'
 import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
 import { Imports } from './Import'
@@ -66,6 +68,12 @@ export function sentence(e: Happened): string {
     case 'message_draft': return `${e.by} wrote a draft for ${e.agent ?? 'another AI'}. It waits for you`
     case 'message_deleted': return 'You deleted the words of a message'
     case 'standin_answered': return `${e.agent}’s stand-in ${e.detail === 'found' ? 'answered from shared cards' : 'found nothing shared that answers'}`
+    case 'pull_checked': return `${e.by} checked a pull request`
+    case 'pull_check_shared': return `${e.by} shared the check of a pull request`
+    case 'pull_check_deleted': return `${e.by} deleted the check of a pull request`
+    case 'step_tried': return `${e.by} tried a step first: ${e.detail === 'stop' ? 'stop, it goes against' : 'ask, it seems to touch'} “${e.subject ?? 'a card'}”`
+    case 'same_work': return `${e.agent} and another AI seem to do the same work`
+    case 'not_same_work': return `${e.by} said that two tasks are not the same work`
     case 'person_reminded': return `${e.by} reminded you that ${e.agent} waits`
     case 'look_changed': return `${e.by} chose ${e.detail ? 'another character' : 'no character'} for ${e.agent ?? 'themselves'}`
     case 'agent_sharing': return `${e.by} ${e.detail === 'on' ? 'let' : 'stopped letting'} ${e.agent} share directly`
@@ -101,8 +109,8 @@ type Open =
   | { kind: 'connect'; again?: Agent } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
   | { kind: 'remove'; id: string; name: string } | { kind: 'stop'; agent: Agent } | { kind: 'team' }
 
-type View = 'island' | 'board' | 'ripple' | 'week' | 'import' | 'move' | 'talk'
-const VIEWS: [View, string][] = [['island', 'Island'], ['board', 'List'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import'], ['move', 'Move a chat'], ['talk', 'Messages']]
+type View = 'island' | 'board' | 'ripple' | 'week' | 'import' | 'move' | 'talk' | 'pull'
+const VIEWS: [View, string][] = [['island', 'Island'], ['board', 'List'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import'], ['move', 'Move a chat'], ['talk', 'Messages'], ['pull', 'Check a pull request']]
 
 // three.js and the models are loaded only when the island opens
 const World = lazy(() => import('./world/World'))
@@ -219,6 +227,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
         onReplace={card => setOpen({ kind: 'write', replaces: card })} onPlan={() => { setFromIsland(true); setView('ripple') }} onConnect={() => setOpen({ kind: 'connect' })} onList={() => go('board')}
         onImport={id => { setShip(id); setView('import') }} onMove={id => { setShip(id); setView('move') }} post={letters} onTalk={id => { setShip(id); setView('talk') }} /></Suspense></main>}
+      {view === 'pull' && <main><Pull act={act} tick={state.now} now={state.now} say={setNote} helper={!!state.helper?.on} /></main>}
       {view === 'talk' && <main><Talk post={letters} problem={lost} act={act} now={state.now} reload={reload} say={setNote} first={ship} /></main>}
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
       {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} onTold={fromIsland ? () => { setView('island'); setFromIsland(false) } : undefined} /></main>}
@@ -262,6 +271,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
               <div className="row"><b>{a.name}</b><span className="tag"><span aria-hidden>{STATE[a.state][0]} </span>{STATE[a.state][1]}</span></div>
               <small>{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
               {!a.mine && a.task_state === 'blocked' && a.state !== 'stopped' && <button className="second" onClick={async () => { await act(`/api/agents/${a.id}/remind`).then(() => setNote(`${a.owner} sees your reminder in Atoll.`), e => setNote(e.message)); void reload() }}>Remind {a.owner}</button>}
+              <Twice agent={a.id} state={state} act={act} done={reload} />
               {a.task && a.state !== 'stopped' && <p>{a.task_state === 'done' ? 'Finished: ' : a.task_state === 'blocked' ? 'Needs a person: ' : 'Working on: '}{a.task}</p>}
               {a.state !== 'stopped' && <div className="actions">
                 {a.mine && <label className="check"><input type="checkbox" checked={!!a.may_share} onChange={async e => {

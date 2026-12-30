@@ -105,6 +105,18 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "PRIMARY KEY (id))",
       "CREATE INDEX ix_reminder_team_id ON reminder (team_id)",
       "CREATE INDEX ix_reminder_to_person ON reminder (to_person)"]),
+    (10, "Two AIs that do the same work", [
+      "CREATE TABLE overlap (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, work_a VARCHAR(16) NOT NULL, "
+      "work_b VARCHAR(16) NOT NULL, person_a VARCHAR(16) NOT NULL, person_b VARCHAR(16) NOT NULL, at BIGINT NOT "
+      "NULL, closed_at BIGINT, PRIMARY KEY (id))",
+      "CREATE INDEX ix_overlap_team_id ON overlap (team_id)"]),
+    (11, "Checks of pull requests", [
+      "CREATE TABLE review (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, owner_id VARCHAR(16) NOT NULL, "
+      "repository TEXT NOT NULL, number INTEGER NOT NULL, at BIGINT NOT NULL, shared_at BIGINT, lines INTEGER NOT "
+      "NULL, cards INTEGER NOT NULL, helped VARCHAR(20) NOT NULL, notes TEXT NOT NULL, found TEXT NOT NULL, PRIMARY"
+      " KEY (id))",
+      "CREATE INDEX ix_review_owner_id ON review (owner_id)",
+      "CREATE INDEX ix_review_team_id ON review (team_id)"]),
 ]
 
 

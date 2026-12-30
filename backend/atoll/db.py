@@ -155,6 +155,11 @@ message = _table("message", _id(), Column("thread", String(16), nullable=False, 
                  Column("from_person", String(16), nullable=False), Column("to_person", String(16), nullable=False), Column("text", Text, nullable=False),
                  Column("salt", String(32), nullable=False), Column("cards", Text, nullable=False),  # what a stand-in quoted. Only IDs
                  Column("state", String(8), nullable=False), _time("created_at", nullable=False), _time("sent_at"), _time("seen_at"))
+overlap = _table("overlap", _id(), Column("work_a", String(16), nullable=False), Column("work_b", String(16), nullable=False),
+                 Column("person_a", String(16), nullable=False), Column("person_b", String(16), nullable=False), _time("at", nullable=False), _time("closed_at"))
+review = _table("review", _id(), Column("owner_id", String(16), nullable=False, index=True), Column("repository", Text, nullable=False), Column("number", Integer, nullable=False),
+                _time("at", nullable=False), _time("shared_at"), Column("lines", Integer, nullable=False), Column("cards", Integer, nullable=False), Column("helped", String(20), nullable=False),
+                Column("notes", Text, nullable=False), Column("found", Text, nullable=False))  # card, file and line. Never the code
 reminder = _table("reminder", _id(), Column("from_person", String(16), nullable=False), Column("to_person", String(16), nullable=False, index=True),
                   Column("agent_id", String(16), nullable=False), _time("at", nullable=False), _time("seen_at"))
 

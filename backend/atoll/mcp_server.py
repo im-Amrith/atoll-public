@@ -1,4 +1,4 @@
-"""The nine tools an AI gets. None of them can agree, replace or drop a decision."""
+"""The ten tools an AI gets. None of them can agree, replace or drop a decision."""
 
 import json
 from typing import Literal
@@ -9,7 +9,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, db, handoff, record, ripple, talk, views
+from . import access, db, guard, handoff, record, ripple, talk, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -124,7 +124,8 @@ def build(get_store) -> MCPServer:
         relies_on: IDs of the cards this work depends on. unrelated: IDs from may_rely_on that it does not depend on."""
         def work(store, viewer, agent) -> dict:
             saved = record.set_task(store, viewer, task, state, relies_on, unrelated)
-            return {"message": "Saved. The team can see this." + _old_ones(store, viewer, relies_on) + (_MAYBE if saved["may_rely_on"] else ""), **saved}
+            twice = guard.look(store, viewer) if state != "done" else []
+            return {"message": "Saved. The team can see this." + _old_ones(store, viewer, relies_on) + "".join(" " + x for x in twice) + (_MAYBE if saved["may_rely_on"] else ""), **saved}
         return await run(ctx, work)
 
     @mcp.tool(structured_output=False)
@@ -152,6 +153,13 @@ def build(get_store) -> MCPServer:
         conversation: the one you got before, to go on with it. If that AI is not at work, its stand-in answers from what it shared.
         Both owners can read the words. Never include anything private, a password or a key. Ask find_decision first for decisions."""
         return await run(ctx, lambda store, viewer, agent: talk.send(store, viewer, to, question, conversation, request_key or None))
+
+    @mcp.tool(structured_output=False)
+    async def try_action(ctx: Context, step: str, relies_on: list[str] | None = None) -> str:
+        """Check a step BEFORE you do it, when it is hard to undo, costs money, or others would notice: deleting, sending, publishing, buying,
+        deploying, choosing a tool or a design. step: what you are about to do, in one or two plain sentences, up to 600 characters.
+        relies_on: IDs of cards it depends on. The answer is stop, ask or nothing_found. It never means "safe": read the cards in "closest" too."""
+        return await run(ctx, lambda store, viewer, agent: guard.try_action(store, viewer, step, relies_on))
 
     @mcp.tool(structured_output=False)
     async def reply(ctx: Context, message: str, answer: str, request_key: str | None = None) -> str:

@@ -111,7 +111,7 @@ def page(store: Store, viewer: Viewer, pin_fresh: bool) -> dict:
             for clash in card["clashes"]:
                 a, b = card["id"], clash["other"]["id"]
                 pairs[frozenset((a, b))] = {"card_id": a, "other_id": b}
-        from . import helper
+        from . import guard, helper
         return {
             "now": now, "team": {"id": team.id, "name": team.name},
             "helper": {"company": helper.hosted.COMPANY, "on": team.helper_on, "private": me.helper_private} if helper.of(store).key else None,
@@ -120,7 +120,7 @@ def page(store: Store, viewer: Viewer, pin_fresh: bool) -> dict:
             "people": [{"id": p.id, "name": p.name, "owner": p.id == team.owner_id, "left": p.left_at is not None, "look": p.look}
                        for p in people],
             "agents": agents(c, viewer, now), "cards": cards, "cards_total": total,
-            "clashes": list(pairs.values()), "events": events(c, viewer)}
+            "clashes": list(pairs.values()), "same_work": guard.overlaps(c, viewer, now), "events": events(c, viewer)}
 
 
 # For AIs
@@ -145,7 +145,7 @@ def clash_view(other: dict) -> dict:
 
 
 def brief(store: Store, viewer: Viewer) -> dict:
-    from . import ripple, talk
+    from . import guard, ripple, talk
     most, changes, letters = 30, ripple.notes_for(store, viewer), talk.inbox(store, viewer)
     with db.reading(store.engine) as c:
         k = db.card.c
@@ -160,7 +160,7 @@ def brief(store: Store, viewer: Viewer) -> dict:
                          .order_by(k.changed_at.desc()).limit(50)).all()
         clashing = [x for x in show(c, viewer, mine) if x["clashes"]][:10]
         return {
-            "note": NOTE, "changes_for_you": changes, "messages_for_you": letters, **({"about_messages": talk.NOTE} if letters else {}), "you_are": me["name"], "your_person": me["owner"], "your_task": me["task"],
+            "note": NOTE, "changes_for_you": changes, "messages_for_you": letters, **({"about_messages": talk.NOTE} if letters else {}), **({"same_work": twice} if (twice := guard.for_brief(c, viewer, store.clock())) else {}), "you_are": me["name"], "your_person": me["owner"], "your_task": me["task"],
             "decisions": [_short(x) for x in show(c, viewer, force)],
             "more_decisions": max(0, count - len(force)),
             "not_agreed_yet": [_short(x) for x in show(c, viewer, open_)],

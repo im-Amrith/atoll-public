@@ -1,0 +1,225 @@
+"""A trial run before a step that is hard to undo, and a warning when two AIs do the same work.
+
+Code decides. The rules alone may say "stop". The hosted model reads and suggests: it can only turn "nothing found" into
+"ask". Atoll never says that a step is safe. The words of a step are not stored.
+"""
+
+import logging
+from types import SimpleNamespace
+
+from sqlalchemy import and_, func, insert, or_, select, update
+
+from . import access, clash, db, helper, hosted, matcher, ripple
+from .access import Refused, Viewer
+from .record import LIVE, change, new_id, tidy
+
+log = logging.getLogger("uvicorn.error")
+LONGEST, READ, NEAREST = 600, 400, 5
+SENT = 30  # cards that the model reads for one step
+SENT_TASKS = 12
+HOUR, DAY = 3_600_000, 86_400_000
+FRESH = DAY  # a task that nobody touched for a day is not "being worked on now"
+
+STEP = hosted._object(cards={"type": "array", "items": hosted._object(card=hosted.TEXT, why=hosted.TEXT, step={"type": "string", "enum": ["follows", "against", "unrelated"]})})
+STEP_RULES = (
+    "An AI is about to do a step for its team. You get the step and the cards with what the team decided. "
+    "List only the cards that this step touches, at most 3, most of the time one or none. For each: first why, in up to 15 words, "
+    'comparing what the step does with what the card says. Then step: "against" if doing the step leads to something else than the card says, or breaks its rule or limit. '
+    '"follows" if the step does what the card says, stays inside its limit, undoes a mistake against it, or gets ready for it. "unrelated" if it only shares a word or topic. '
+    "Compare meanings, not words: a product name can stand for a kind of thing. Work out amounts, sizes and times: a limit is broken only when the number goes over it. "
+    "A card about one place, thing or group says nothing about another one. Never guess.")
+TASKS = hosted._object(same={"type": "array", "items": hosted.TEXT})
+TASKS_RULES = (
+    "Two AIs of a team should not do the same work twice. You get the task that one AI starts, and the tasks that other AIs do now. "
+    "Give the IDs of the tasks that are the same piece of work: if one is finished, the other needs nothing more, or both would make or change the same thing in the same way. "
+    "Other words are fine. Not the same: two steps after each other, two parts of one project, the same action on different things, or another action on the same thing. "
+    "Usually none is the same. Then give an empty list.")
+
+
+def _words(card) -> set[str]:
+    return set(matcher.ideas(f"{card.subject} {card.value} {card.text}"))
+
+
+def by_words(step: str, cards: list) -> list:
+    """Every card, those that share the most words with the step first. The order of the rest stays."""
+    mine = set(matcher.ideas(step))
+    return sorted(cards, key=lambda r: -sum(matcher.weight(w) for w in mine & _words(r)))
+
+
+def against(step: str, cards: list) -> list:
+    """The cards that the rules are sure about."""
+    it = SimpleNamespace(type="decision", subject=step, value=step, text=step)
+    return [r for r in cards if clash.near(it, r) and clash.judge(it, r, True) == "disagree"]
+
+
+def suggested(ask, step: str, cards: list) -> list:
+    """The cards that the model thinks the step goes against."""
+    short = {f"k{n}": r for n, r in enumerate(cards, 1)}
+    lines = "\n".join(hosted._inside({"id": s, "type": r.type, "subject": r.subject, "choice": r.value, "text": r.text,
+                                      "state": "disputed" if r.status == "disputed" else "in force"}) for s, r in short.items())
+    said = ask(STEP_RULES, f"<cards>\n{lines}\n</cards>\n<step>{hosted._inside(step)}</step>", STEP, 260).get("cards")
+    if not isinstance(said, list):
+        raise hosted.Failed("another shape")
+    # doing what a disputed card says is not settled either, so that is a reason to ask as well
+    return list({r.id: r for x in said if isinstance(x, dict) and (r := short.get(str(x.get("card"))))
+                 and (x.get("step") == "against" or x.get("step") == "follows" and r.status == "disputed")}.values())
+
+
+def same_work(ask, task: str, others: list[str]) -> list[int]:
+    """Which of the other tasks are the same work, by their place."""
+    lines = "\n".join(hosted._inside({"id": f"t{n}", "task": x}) for n, x in enumerate(others, 1))
+    said = ask(TASKS_RULES, f"<new>{hosted._inside(task)}</new>\n<others>\n{lines}\n</others>", TASKS, 60).get("same")
+    if not isinstance(said, list):
+        raise hosted.Failed("another shape")
+    told = set(map(str, said))
+    return [n for n in range(len(others)) if f"t{n + 1}" in told]
+
+
+def same_words(a: str, b: str) -> bool:
+    """The rules see only that two tasks say the same in nearly the same words."""
+    x, y = set(matcher.ideas(a)), set(matcher.ideas(b))
+    return bool(x) and x == y
+
+
+# Trying a step
+
+def try_action(store, viewer: Viewer, step: str, relies_on: list[str] | None = None) -> dict:
+    step = tidy("step", step, LONGEST)
+    if not step:
+        raise Refused(422, "empty", "Say in one or two sentences what you are about to do.")
+    k = db.card.c
+    with db.reading(store.engine) as c:
+        # what counts: in force, or an open disagreement. A decision that is only proposed forbids nothing
+        rows = by_words(step, c.execute(access.cards(viewer, k.type.in_(("decision", "limit", "fact")), or_(k.in_force.is_(True), k.status == "disputed", and_(
+            k.type != "decision", k.status.in_(LIVE)))).order_by(k.in_force.desc(), k.changed_at.desc()).limit(READ)).all())
+        old = ripple.outdated(c, viewer, relies_on)
+        may = helper.may_send(c, viewer, rows)[:SENT] if rows and helper.on(store, c, viewer) else []
+    sure, maybe, helped = against(step, rows), [], ""
+    if may and not sure:
+        try:
+            maybe, helped = suggested(helper.of(store).asker(viewer), step, may), hosted.COMPANY
+        except hosted.Failed:
+            pass
+    ids = [r.id for r in sure + maybe]
+    with change(store, viewer.team_id, viewer) as w:  # as they are now. Someone may have changed them meanwhile
+        there = {r.id: r for r in w.c.execute(access.cards(viewer, k.id.in_(ids + [r.id for r in rows[:NEAREST]]), k.status != "deleted")).all()}
+        found = [there[x] for x in ids if x in there and there[x].status in LIVE]
+        firm = [r for r in found if r.id in {x.id for x in sure} and r.status != "disputed"]
+        answer = "stop" if firm else "ask" if found or old else "nothing_found"
+        hit = (firm or found or [None])[0]
+        e = db.event.c
+        again = w.c.scalar(select(func.count()).select_from(db.event).where(
+            e.team_id == w.team.id, e.kind == "step_tried", e.actor_id == viewer.agent_id, e.card_id == (hit.id if hit else None), e.detail == answer, e.at > w.now - HOUR)) if hit else 0
+        if hit and not again:  # only for its own person. Others would learn from it what that AI plans
+            w.event("step_tried", viewer.actor, viewer.person_id, card_id=hit.id, agent_id=viewer.agent_id, detail=answer)
+        near = [there[r.id] for r in rows[:NEAREST] if r.id in there and r.id not in ids]
+        return {"answer": answer, "message": _say(answer, found, old), "against": [_card(r) for r in (firm or found)], "outdated": old,
+                "closest": [_card(r) for r in near], "helped": helped}
+
+
+def _card(r) -> dict:
+    return {"id": r.id, "type": r.type, "subject": r.subject, "value": r.value, "text": r.text, "state": "disputed" if r.status == "disputed" else "in force" if r.in_force or r.type != "decision" else r.status}
+
+
+def _say(answer: str, found: list, old: list[str]) -> str:
+    names = ", ".join(f'"{r.subject}: {r.value or r.text}"' for r in found[:3])
+    if answer == "stop":
+        return f"Stop. This goes against {names}. Do not do it. Tell your person. Only a person can change a decision."
+    if answer == "ask":
+        why = f"This seems to touch {names}." if found else "You rely on something that changed."
+        return why + " Ask your person before you do it." + "".join(" " + x for x in old)
+    return ("Atoll found nothing against this. That does not mean it is safe: it knows only what was recorded, and it can miss other words. "
+            "Read the cards in closest. If your step goes against one of them, stop and ask your person.")
+
+
+# Two AIs, one task
+
+def _now(c, team_id: str, now: int) -> list:
+    """The newest task of each connected AI, if it is still being worked on. Tasks are public."""
+    k, a = db.work.c, db.agent.c
+    last = {}
+    for r in c.execute(select(db.work, a.owner_id, a.name).join(db.agent, a.id == k.agent_id).where(k.team_id == team_id, a.stopped_at.is_(None))
+                       .order_by(k.changed_at, k.created_at)):
+        last[r.agent_id] = r
+    return [r for r in last.values() if r.state != "done" and now - r.changed_at < FRESH]
+
+
+def started(store, viewer: Viewer) -> None:
+    """An AI said what it works on. The rules answer at once. The model, if the team allows it, without making anybody wait."""
+    with db.reading(store.engine) as c:
+        now = _now(c, viewer.team_id, store.clock())
+        mine = next((r for r in now if r.agent_id == viewer.agent_id), None)
+        others = sorted((r for r in now if r.agent_id != viewer.agent_id), key=lambda r: -r.changed_at)
+        if not mine or not others:
+            return
+        known = {frozenset(x) for x in c.execute(select(db.overlap.c.work_a, db.overlap.c.work_b).where(db.overlap.c.team_id == viewer.team_id))}
+        others = [r for r in others if frozenset((mine.id, r.id)) not in known]
+        ask = bool(others) and helper.on(store, c, viewer)
+    same = [r for r in others if same_words(mine.text, r.text)]
+    _keep(store, viewer, mine, same)
+    rest = sorted((r for r in others if r not in same), key=lambda r: -len(set(matcher.ideas(r.text)) & set(matcher.ideas(mine.text))))[:SENT_TASKS]
+    if not ask or not rest:
+        return
+
+    def work() -> None:
+        try:
+            _keep(store, viewer, mine, [rest[n] for n in same_work(helper.of(store).asker(viewer, 20), mine.text, [r.text for r in rest])])
+        except (hosted.Failed, Refused):
+            pass
+        except Exception as error:  # never more than a missing warning
+            log.warning("Tasks could not be compared: %s", type(error).__name__)
+    helper.of(store).pool.submit(work)
+
+
+def _keep(store, viewer: Viewer, mine, same: list) -> None:
+    if not same:
+        return
+    o = db.overlap.c
+    with change(store, viewer.team_id, viewer) as w:
+        still = {r.id for r in _now(w.c, w.team.id, w.now)}
+        for r in same:
+            a, b = sorted((mine, r), key=lambda x: x.id)
+            if {a.id, b.id} <= still and not w.c.scalar(select(o.id).where(o.work_a == a.id, o.work_b == b.id)):
+                w.c.execute(insert(db.overlap).values(team_id=w.team.id, id=new_id(), work_a=a.id, work_b=b.id, person_a=a.owner_id, person_b=b.owner_id, at=w.now))
+                w.event("same_work", ("server", "atoll"), work_id=mine.id, agent_id=mine.agent_id, other_id=r.agent_id)
+
+
+def overlaps(c, viewer: Viewer, now: int) -> list[dict]:
+    """The pairs that still do the same work now, as far as Atoll can tell."""
+    o = db.overlap.c
+    there = {r.id: r for r in _now(c, viewer.team_id, now)}
+    people = dict(c.execute(select(db.person.c.id, db.person.c.name).where(db.person.c.team_id == viewer.team_id)).all())
+    out = []
+    for x in c.execute(select(db.overlap).where(o.team_id == viewer.team_id, o.closed_at.is_(None), o.work_a.in_(list(there)), o.work_b.in_(list(there))).order_by(o.at.desc())):
+        a, b = there[x.work_a], there[x.work_b]
+        out.append({"id": x.id, "at": x.at, "may_close": viewer.agent_id is None and viewer.person_id in (a.owner_id, b.owner_id),
+                    "works": [{"agent_id": r.agent_id, "agent": r.name, "owner": people[r.owner_id], "task": r.text} for r in (a, b)]})
+    return out
+
+
+def look(store, viewer: Viewer) -> list[str]:
+    """Compares the task that was just named, and says what is known already."""
+    started(store, viewer)
+    with db.reading(store.engine) as c:
+        return for_brief(c, viewer, store.clock())
+
+
+def not_same(store, viewer: Viewer, overlap_id: str) -> None:
+    """One of the two owners says that it is not the same work. It is not asked again."""
+    o = db.overlap.c
+    with change(store, viewer.team_id, viewer) as w:
+        row = w.c.execute(select(db.overlap).where(o.team_id == w.team.id, o.id == overlap_id[:16].replace("\0", ""))).first()
+        if not row or viewer.person_id not in (row.person_a, row.person_b):
+            raise access.missing()
+        if row.closed_at is None:
+            w.c.execute(update(db.overlap).where(o.id == row.id).values(closed_at=w.now))
+            w.event("not_same_work", viewer.actor, other_id=row.id)
+
+
+def for_brief(c, viewer: Viewer, now: int) -> list[str]:
+    out = []
+    for x in overlaps(c, viewer, now):
+        other = [r for r in x["works"] if r["agent_id"] != viewer.agent_id]
+        if len(other) == 1:
+            out.append(f'{other[0]["agent"]} ({other[0]["owner"]}\'s AI) seems to do the same work now: "{other[0]["task"]}". Ask it with ask_agent, or tell your person, before you go on.')
+    return out

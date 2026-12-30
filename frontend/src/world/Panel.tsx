@@ -3,6 +3,7 @@ import type { Card, Happened, Ripple, State } from '../api'
 import { sentence, when } from '../Board'
 import { Words } from '../Cards'
 import type { Ship } from './ships.ts'
+import { Twice } from '../Twice'
 import { Looks } from '../Looks'
 import type { Being, Stone, Table } from './story.ts'
 
@@ -69,6 +70,7 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
         {being.standsFor && <p>This is not {being.name.replace('’s stand-in', '')} itself. It quotes only cards that were shared, and never guesses. The real one sees the question the next time it is used.</p>}
         {being.pose === 'talk' && being.mine && <div className="act"><button onClick={() => onAct('talk', '')}>Read the messages</button></div>}
         {being.kind === 'ai' && !being.standsFor && <>
+          <Twice agent={being.id} state={state} />
           <section><h3>Relies on</h3>{relies.length ? <ul>{relies.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">Nothing that you can see is recorded.</p>}</section>
           <section><h3>Proposed</h3>{proposed.length ? <ul>{proposed.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">No decision yet.</p>}</section></>}
         {agent?.mine && <Looks kind="ai" now={agent.look} taken={state.agents.map(a => a.look)} onChoose={look => onAct('look', `${agent.id} ${look ?? ''}`)} />}

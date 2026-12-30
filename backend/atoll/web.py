@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, clash, db, handoff, harbour, helper, imports, joins, keys, record, replay, ripple, talk, views
+from . import access, ask, clash, critic, db, guard, handoff, harbour, helper, imports, joins, keys, record, replay, ripple, talk, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -649,6 +649,39 @@ def remind(agent_id: str, person: PersonIn, store: StoreIn) -> dict:
 @router.post("/reminders/{reminder_id}/seen")
 def reminder_seen(reminder_id: str, person: PersonIn, store: StoreIn) -> dict:
     talk.reminder_seen(store, person.viewer, reminder_id)
+    return {}
+
+
+class Pull(BaseModel):
+    address: Annotated[str, Field(max_length=400)]
+
+
+@router.get("/reviews")
+def reviews(person: PersonIn, store: StoreIn) -> dict:
+    return {"reviews": critic.listed(store, person.viewer)}
+
+
+@router.post("/reviews")
+def review(person: PersonIn, body: Pull, store: StoreIn) -> dict:
+    """Reads one pull request. It writes nothing to GitHub."""
+    return {"review": critic.check(store, person.viewer, body.address, _github_token(person.viewer))}
+
+
+@router.post("/reviews/{review_id}/share")
+def review_share(review_id: str, person: PersonIn, store: StoreIn) -> dict:
+    critic.share(store, person.viewer, review_id)
+    return {}
+
+
+@router.post("/reviews/{review_id}/delete")
+def review_delete(review_id: str, person: PersonIn, store: StoreIn) -> dict:
+    critic.forget(store, person.viewer, review_id)
+    return {}
+
+
+@router.post("/same-work/{overlap_id}/close")
+def not_the_same_work(overlap_id: str, person: PersonIn, store: StoreIn) -> dict:
+    guard.not_same(store, person.viewer, overlap_id)
     return {}
 
 

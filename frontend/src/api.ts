@@ -31,7 +31,7 @@ export type State = {
   me: { id: string; name: string; owner: boolean; has_pin: boolean; pin_fresh: boolean }
   people: { id: string; name: string; owner: boolean; left: boolean; look: string | null }[]
   agents: Agent[]; cards: Card[]; cards_total: number
-  clashes: { card_id: string; other_id: string }[]; events: Happened[]
+  clashes: { card_id: string; other_id: string }[]; events: Happened[]; same_work?: SameWork[]
   helper: { company: string; on: boolean; private: boolean } | null
 }
 
@@ -138,3 +138,4 @@ export type Find = {
 
 /** The address other programs should use. On Windows the name is 2 seconds slower for each request than the number. */
 export const address = () => location.origin.replace('//localhost', '//127.0.0.1')
+export type SameWork = { id: string; at: number; may_close: boolean; works: { agent_id: string; agent: string; owner: string; task: string }[] }
