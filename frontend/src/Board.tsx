@@ -25,7 +25,7 @@ export function when(at: number, now: number) {
   return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-function sentence(e: Happened): string {
+export function sentence(e: Happened): string {
   const about = e.subject ? `“${e.subject}”` : e.card_id ? 'a deleted card' : ''
   switch (e.kind) {
     case 'card_added': return `${e.by} added a private card, ${about}`

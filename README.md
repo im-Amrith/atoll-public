@@ -2,7 +2,7 @@
 
 Atoll remembers what a small remote team decided, and keeps every person's AI working from it.
 
-**Where it stands:** step 3 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, import old chats, and see which AIs a changed decision reaches, in which order. The 3D island is not built yet. See `docs/PLAN.md`.
+**Where it stands:** step 3 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, import old chats, and see which AIs a changed decision reaches, in which order. The 3D island exists only as a first version with made-up data, and is not on the site yet. See `docs/PLAN.md`.
 
 ## Try it on Windows
 
@@ -197,6 +197,7 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
 | Hosted model | Measured with real calls on made-up data. Its switch, limits and failures are tested against a pretend server. **Not tested** on the live site, where no key is set yet |
 | Moving and merging chats | Clicked through in Chrome with a scripted AI, on this laptop, and moving also on the live site. **Not tested** with a real AI tool |
+| Island | A first version with made-up data: mouse, keyboard, touch and reduced motion, by a script in Chrome. 30 characters ran at 77 frames a second on the author's laptop (Intel Iris Xe). **Not connected** to real data yet, and no other person has tried it |
 | Databases | Every database test runs on SQLite and on Postgres 18 |
 | Hosting | Live on Render with Neon since 30 December 2026. Checked there with a made-up team: sign-in, PIN, agreeing, an import, a full ripple, live updates, a scripted AI, hooks, and that a half-finished ripple survived a restart. The team was then deleted |
 
@@ -213,3 +214,7 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 ## Credits
 
 Built with FastAPI, SQLAlchemy, psycopg, LangGraph, the MCP Python SDK, React and Vite. The code was written with Claude Code, working from a plan by the project's author.
+
+The 3D models are by [Kenney](https://kenney.nl), all CC0: Mini Characters, Cube Pets, Nature Kit, Pirate Kit, Survival Kit and Furniture Kit. Each licence file is next to its models in `frontend/public/world/`. The island is drawn with three.js and React Three Fiber.
+
+The idea of a town where you can watch AIs live and work was inspired by [Agentshire](https://github.com/Agentshire/Agentshire). None of its code, models or design is used.

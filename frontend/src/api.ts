@@ -10,6 +10,8 @@ export type Card = Brief & {
   clashes: { other: Brief }[]; would_replace: Brief[]; relies_on: Brief[]; may_rely_on: Brief[]; relied_on_by: Brief[]
 }
 export type Agent = {
+  /** What its task relies on. The server does not send it yet: step 4, real data. */
+  relies_on?: Brief[]
   id: string; name: string; tool: string; owner: string; mine: boolean
   state: 'never' | 'active' | 'asleep' | 'ended' | 'stopped'; activity: string | null; last_at: number | null; connected_at: number | null
   task: string | null; task_state: string | null; may_share: boolean | null

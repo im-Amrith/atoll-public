@@ -1,20 +1,30 @@
-// One still scene with made-up data, to choose the look. It is not a part of the built site.
+// The checkpoint: the real island with made-up data. It is not a part of the built site.
+import { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../src/style.css'
-import '../src/world/island.css'
-import { COLOURS } from '../src/world/Creature'
-import { Island, type World } from '../src/world/Island'
+import { Island } from '../src/world/Island'
+import { madeUp, STEPS } from './made-up'
+import './preview.css'
 
-const world: World = {
-  beings: [
-    { id: 'a', name: 'Asha’s Claude', owner: 'Asha', body: 'crab', colour: COLOURS[0], task: '', icon: '●', word: 'Writing the login page', desk: 178 },
-    { id: 'b', name: 'Asha’s helper', owner: 'Asha', body: 'gecko', colour: COLOURS[3], task: '', icon: '✓', word: 'Confirmed', tone: 'good', desk: 137 },
-    { id: 'c', name: 'Ravi’s Codex', owner: 'Ravi', body: 'octopus', colour: COLOURS[5], task: '', icon: '✉', word: 'Told, not seen', tone: 'look', desk: 224 },
-    { id: 'd', name: 'Meera’s Claude', owner: 'Meera', body: 'puffin', colour: COLOURS[2], task: '', icon: '☾', word: 'Asleep', asleep: true, desk: 324 },
-    { id: 'e', name: 'Meera’s tester', owner: 'Meera', body: 'otter', colour: COLOURS[1], task: '', icon: '✋', word: 'Needs a person', tone: 'against', hand: true, desk: 72 },
-    { id: 'f', name: 'Ravi’s writer', owner: 'Ravi', body: 'turtle', colour: COLOURS[4], task: '', icon: '●', word: 'Working on the docs', desk: 4 }],
-  blocks: [
-    { id: '1', subject: 'Hosting', value: 'Render', state: 'agreed' }, { id: '2', subject: 'Database', value: 'Postgres', state: 'agreed' }, { id: '3', subject: 'Release day', value: 'Wednesday', state: 'agreed' },
-    { id: '4', subject: 'Sign-in', value: 'Email link', state: 'waiting' }, { id: '5', subject: 'Logo colour', value: 'Blue', state: 'agreed' }, { id: '6', subject: 'App', value: 'Flutter', state: 'disputed' }, { id: '7', subject: 'Support', value: '9 to 6', state: 'waiting' }],
+const start = Date.now(), many = Number(new URLSearchParams(location.search).get('many') ?? 0)
+function Preview() {
+  const [now, setNow] = useState(Date.now()), [changed, setChanged] = useState<number | null>(null), [note, setNote] = useState('')
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t) }, [])
+  const { state, ripples } = useMemo(() => {
+    const all = madeUp(start, now, changed)
+    // ?many=30 measures speed: the same made-up AIs again, under other names
+    for (let i = all.state.agents.length; i < many; i++) all.state.agents.push({ ...all.state.agents[i % 5], id: 'm' + i, name: 'Extra AI ' + i, owner: ['Asha', 'Ravi'][i % 2], state: i % 4 ? 'active' : 'asleep', task: null })
+    return all
+  }, [now, changed])
+  useEffect(() => { document.title = 'Island, made-up data' }, [])
+  const running = changed !== null && now < changed + (STEPS.done + 1) * 1000
+  return (
+    <div className="preview">
+      <Island state={state} ripples={ripples} ready={() => { document.body.dataset.ready = 'yes' }} onAct={() => setNote('This is made-up data, so nothing was sent.')} />
+      <div className="bar"><b>Made-up data</b>
+        <button disabled={running} onClick={() => { setNote(''); setChanged(null); setTimeout(() => setChanged(Date.now()), 60) }}>{running ? 'The change is spreading…' : changed ? 'Show the change again' : 'Change a decision'}</button>
+        <span role="status">{note || 'Drag to turn, scroll to zoom, right-drag to move, click anyone, Escape to go back.'}</span></div>
+    </div>
+  )
 }
-createRoot(document.getElementById('root')!).render(<div style={{ height: 'min(100vh, 118vw)' }}><Island world={world} still /></div>)
+createRoot(document.getElementById('root')!).render(<Preview />)

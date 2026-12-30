@@ -1,83 +1,73 @@
 # Step 4 plan: the island
 
-> **Decided on 30 December 2026.** Look A, calm daytime, in an open ocean that reaches the horizon, with the turquoise lagoon inside the ring. The other suggestions below are accepted. One exception to "nothing moves without an event": the water may move slowly, as scenery only. It stops when the page is hidden or "reduce motion" is on. Nothing that looks like an AI, a decision or activity may move without a real event. The still scene waits for a yes on the look: `frontend/preview/`.
-
-Status: **waiting for a yes**, above all on the look. Nothing here is built. Written on 30 December 2026.
+> **Rewritten on 30 December 2026** after your new instructions. The first look (a small floating ring with hand-built creatures) is dropped. **Status:** building the first checkpoint: 6 characters, 3 places, hover, click and one ripple, with made-up data. Everything after that waits for your yes.
 
 ## What you will be able to do
 
-- Open **Island** and see your team as one floating island. Each AI is a small creature at its own desk, with its task on a sign.
-- See real events happen: a creature walks to the library when its AI reads decisions, or places a glowing block when it shares one. Click anything to see the event behind it.
-- Watch a changed decision spread as a wave. Creatures it reaches turn amber, and each turns green only when its AI confirms.
-- Drag a slider back to replay the day, as you were allowed to see it at each moment.
-- Use the list instead at any time. On phones it is the default.
+- Open **Island** and explore a large island: hills, beaches, palm groves, paths and calm ocean, in daylight.
+- See each AI as an animal and each teammate as a person, at the place that matches what they really do.
+- Point at anyone to see who it is, what they do and since when. Click to follow them and read their day.
+- Watch a changed decision travel along the paths to the AIs it affects, and see each one turn green only when it confirms.
 
-## The look I suggest
+## Places
 
-| Part | Suggestion |
+| Place | Who is there, and which record puts them there |
 | --- | --- |
-| Island | A ring of sand and grass around a turquoise lagoon, seen from above at an angle. Simple flat-shaded shapes, soft shadows, a pale sky. Calm, not a game |
-| Centre | Decisions are stone blocks standing in the lagoon. Agreed: a palm green edge. Waiting: sun yellow. Disputed: coral with a crack |
-| Places | Desks along the ring, grouped by person. A small open library, a round table for disagreements. An empty gate, for step 5 |
-| Creatures | Original and rounded, about the shape of a pebble with feet. Six bodies (crab, otter, puffin, gecko, turtle and octopus shapes), eight colours, one small tool. Never a company's mascot or logo |
-| States | An icon and a word float above each creature as well as the colour: working, asleep, needs a person, told, seen, confirmed |
-| Text | Ordinary web text placed over the scene, so that it stays sharp and screen readers can read it |
+| Plaza, with the decision stones | A person who just agreed, objected or settled. Stones: ✓ green agreed, ? yellow waiting, ! coral disputed |
+| Library | An AI that just read decisions |
+| Workshops, one for each owner | An AI with a task |
+| Round table | Two AIs whose cards disagree, with both choices above it |
+| Harbour | A boat, while a chat is being moved. Only its owner sees it |
+| Beach huts and hammocks | An AI that is asleep or has ended |
+| Paths and lookouts | An AI that is connected and has no task. It strolls, labelled **Free** |
+| Post office | Nothing until step 6 exists |
 
-**Please choose:** A, this one. B, the same at dusk, with lanterns that light up for active AIs. C, plain paper shapes with outlines, the quickest to draw. I suggest **A**.
+## Honest movement
 
-## What moves, and which event moves it
+- One function without 3D, `story.ts`, turns the real state, events and time into "who, where, doing what, since when, and because of which event". The scene draws its answer and adds nothing.
+- `Free` is the one movement without an event. It never uses the working, reading or waving animation.
+- The animals have no "type" or "read" animation. At a desk they use the digging one, which moves the front paws over the keyboard. In the library they tilt their head over an open book. Both start only from a real status.
+- The server keeps only a broad kind of activity, never prompts, file names or content. That is so already.
+- Walking takes time, so a character can be on its way for some seconds. Its card says what is true now, and "on the way".
+- Water and nothing else moves as scenery. It stops when the page is hidden or "reduce motion" is on. Then characters change place at once.
 
-| Movement | Event |
-| --- | --- |
-| Sits and works, with a pulse for each new event | `activity`, `task_changed` |
-| Walks to the library and back | `activity` "reading" |
-| Carries a block to the lagoon | `card_shared` by an AI |
-| Two creatures walk to the table, with both choices above it | `clash`, `clash_confirmed`. They leave when it is settled |
-| The wave, from the old block to each affected creature | `ripple_told`, `change_told` |
-| Amber, an open eye, green | `change_told`, `change_seen`, `change_confirmed` |
-| Raises a hand | `task_changed` "blocked" |
-| Sleeps | No event for 15 minutes, by the clock |
+## Models
 
-The scene has no other movement, apart from the camera when you move it. Water and trees stand still. A function without 3D turns events and a time into "who is where, in which state". The scene only draws its answer, so tests can check it exactly.
+Kenney's Cube Pets, Mini Characters, Nature, Pirate, Survival and Furniture kits. Each one's own page and its licence file say CC0. `scripts/kits.py` copies only the models and animations we use into `frontend/public/world/`, next to the licence files. They load only when the island opens, and only for characters that are there. The ground, water, paths, awnings and light are our own code.
 
-## The slider
-
-- The server gets one new route: the events and cards of one day, for this viewer. A card appears at the time it was shared. For others there is no sign of anything earlier.
-- Replay uses the same function as the live view, with the slider as the clock.
-- 24 hours play in about 20 seconds. Stop, step to the next event, or drag. All of it works with the keyboard.
+Inspiration, credited in the README: Agentshire, for the feel of a town that is lived in. No design or code is taken from it.
 
 ## Files
 
-| New | What it does |
+| File in `frontend/src/world/` | What it does |
 | --- | --- |
-| `frontend/src/world/story.ts` | Events and time in, places and states out. No 3D |
-| `frontend/src/world/Island.tsx`, `Creature.tsx`, `Places.tsx` | Drawing only |
-| `frontend/src/world/Slider.tsx` | Replay |
-| `backend/atoll/replay.py`, one route | What this viewer could see on that day |
-| Upgrade 7 | The body, colour and tool that an owner chose for their AI |
+| `story.ts` | State, events and time in. Places, poses and words out |
+| `map.ts` | Height of the ground, paths, places, where one can stand, and the way between two places |
+| `crowd.ts` | Walking along the paths, waiting for each other, never overlapping |
+| `Ground.tsx`, `Water.tsx`, `Buildings.tsx`, `Plants.tsx` | The island |
+| `Character.tsx` | One model and its animations |
+| `Island.tsx` | Light, camera, the ripple and the buttons over the scene |
+| `Panel.tsx` | The side panel, in ordinary web text |
+| `frontend/preview/` | The checkpoint, with made-up data. It is not in the built site |
 
-New packages: `three` and `@react-three/fiber`, pinned, loaded only when someone opens the island. `drei` only if it saves real work.
+Upgrade number: the next free one, for the character that an owner chose. After your yes: the other places, replay with the slider, the real data and the choice of character.
+
+## Keyboard, touch and small screens
+
+Every character, stone and building is also a real button over the scene, so Tab, Enter and a finger reach all of it. Arrow keys turn, + and − zoom, Escape goes back. The list stays, and is the default on phones.
 
 ## Risks
 
 | Risk | What I do |
 | --- | --- |
-| Replay shows that a private card existed | A test compares another person's replay with and without the private card. They must be the same |
-| Slow on ordinary laptops | One drawing call for each kind of shape. The scene draws only when something moves. Measured with 30 creatures |
-| No 3D in the browser | It opens the list and says why |
-| Movement makes someone ill | With "reduce motion" on, creatures change place at once and the wave is a still ring |
-| Many events at once | At most a few seconds behind. After that, creatures go straight to where they belong |
-| Drawing takes too long | The function and the list come first, so each evening ends with something that works |
+| Too slow with 30 characters | Repeated plants are drawn in one call each. Measured on this laptop before the checkpoint, and again with all places |
+| Characters stuck or walking through things | `crowd.ts` is tested without 3D: 30 walkers for ten minutes, never closer than their bodies, never inside furniture, always arriving |
+| A picture shows more than the viewer may know | The island uses only the state that the server already limits to this viewer |
+| Large download | A limit of 3 MB for a visitor who sees 10 different characters, checked by the script |
+| Many events at once | Characters go straight to the latest truth. Nothing queues for longer than a few seconds |
 
 ## How I prove it
 
-- Tests: each movement has an event ID behind it, and with no events nothing moves. Green comes only from `change_confirmed`. Replay never shows more than the viewer could see then.
-- Real Chrome at 1280 and 390 px, the keyboard only, reduced motion, and 30 creatures with the frame rate measured on this laptop.
-- A fresh tester. Then you show it to 3 to 5 people and ask what they think is happening. Their answers go into the results.
-
-## My suggested answers
-
-1. **Look A.**
-2. **The island is a page beside the lists**, not the first page. It becomes the first page on wide screens if you like it.
-3. **Creatures are chosen for you**, and their owner can restyle them.
-4. **No sound.**
+- Tests: every pose except `Free` names a real event or status. Green comes only from `confirmed`. No event, no change.
+- Real Chrome at 1280 and 390 px, keyboard only, reduced motion, and the frame rate with 30 characters.
+- After your yes: a fresh tester, then 3 to 5 people who say what they think is happening.
