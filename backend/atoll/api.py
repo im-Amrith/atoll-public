@@ -139,7 +139,7 @@ async def _open_store(app: FastAPI) -> None:
             await run_in_threadpool(imports.resume, app.state.store)
             await run_in_threadpool(ripple.resume, app.state.store)
             await run_in_threadpool(talk.sweep, app.state.store)  # the free host sleeps before six hours pass
-            await run_in_threadpool(demo.begin, app.state.store)
+            await run_in_threadpool(demo.begin, app.state.store, app.state.tools)
             return
         except NOT_ANSWERING:
             log.warning("The database is not answering, or its address or password is wrong. Trying again in %s s.", wait)
@@ -186,6 +186,7 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
     @asynccontextmanager
     async def running(app: FastAPI):
         opening = None
+        app.state.tools = mcp_server.door(app, asyncio.get_running_loop())
         if app.state.store is None:
             settings.check()
             app.state.hosted, app.state.setup_code = settings.hosted(), os.environ.get("ATOLL_SETUP_CODE", "").strip()
@@ -197,7 +198,7 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
             await run_in_threadpool(imports.resume, app.state.store)
             await run_in_threadpool(ripple.resume, app.state.store)
             await run_in_threadpool(talk.sweep, app.state.store)  # the free host sleeps before six hours pass
-            await run_in_threadpool(demo.begin, app.state.store)
+            await run_in_threadpool(demo.begin, app.state.store, app.state.tools)
         sweeping = asyncio.create_task(_sweep(app))
         async with mcp.session_manager.run():
             yield

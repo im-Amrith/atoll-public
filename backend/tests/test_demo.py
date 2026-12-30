@@ -253,7 +253,7 @@ def test_the_ripple_reaches_everybody_in_order_and_only_through_real_events(stag
     assert not demo.tick(stage.store, asha.state()["team"]["id"])  # nobody moves before the visitor told them
     plan = asha.get("/api/ripples").json()["ripples"][0]
     must = [x for x in plan["items"] if x["group"] == "must"]
-    assert len(must) == 5 and len({x["agent_id"] for x in must if x["agent_id"]}) == 3 and max(x["step"] for x in must) == 3
+    assert len(must) == 5 and len({x["agent_id"] for x in must if x["agent_id"]}) == 3 and max(x["step"] for x in must) == 2
     assert not any(x["mine"] and not x["agent_id"] for x in must)  # nothing waits for the visitor
     asha.ok(f"/api/ripples/{plan['id']}/tell", {"seen": plan["seen"], "include": []})
     play(stage, asha)

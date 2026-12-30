@@ -815,9 +815,9 @@ def resume(store) -> None:
         follow(store, ripple_id)
 
 
-def removed(store, ripple_ids: list[str]) -> None:
+def removed(store, threads: list[str]) -> None:
     """The team is gone, so its checkpoints go, too."""
-    if ripple_ids:
+    if threads:
         with _one, _saver(store) as saver:
-            for ripple_id in ripple_ids:
-                saver.delete_thread("ripple-" + ripple_id)
+            for thread_id in threads:
+                saver.delete_thread(thread_id)

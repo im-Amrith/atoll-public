@@ -4,13 +4,16 @@ It is written with the same functions that real people and AIs use, with a clock
 its events, the log adds up, and the island and the replay need nothing special.
 """
 
-from sqlalchemy import select
+from pathlib import Path
+
+from sqlalchemy import insert, select
 
 from . import db, keys, record, ripple, talk
 from .access import Viewer
 
 TEAM = "Tideline (simulated)"
 VISITOR = "Asha"
+FILES = Path(__file__).with_name("crew_files")
 MINUTE, HOUR, DAY = 60_000, 3_600_000, 86_400_000
 
 
@@ -84,6 +87,15 @@ class Cast:
     def works(self, name: str, task: str, on=(), state: str = "working") -> None:
         record.set_task(self.store, self.who[name], task, state, [self.cards[x] for x in on])
 
+    def keeps(self, name: str, file: str, about: str) -> None:
+        """The small file that this AI's current task is about. The crew works on it."""
+        with record.change(self.store, self.team) as w:
+            k = db.work.c
+            work = w.c.scalar(select(k.id).where(k.agent_id == self.who[name].agent_id).order_by(k.changed_at.desc()))
+            w.c.execute(insert(db.workfile).values(team_id=self.team, id=record.new_id(), agent_id=self.who[name].agent_id, work_id=work, name=file, about=about,
+                                                   text=(FILES / file).read_text(encoding="utf-8"), changed_at=w.now))
+            w.event("file_changed", self.who[name].actor, agent_id=self.who[name].agent_id, other_id=work)
+
     def tells(self, person: str) -> None:
         """Approves the plan that waits."""
         viewer = self.who[person]
@@ -119,8 +131,8 @@ def tell(store, then: Then) -> str:
     s.says("Meera’s Claude", "colours", "decision", "Colours", "Sea blue and sand", "The pages use sea blue and sand.", "Guests in the test found it calm and easy to read.")
     s.agrees("Asha", "colours")
     then.ago(days=17)
-    s.says("Ravi’s Codex", "shape", "decision", "Booking data", "One document for each booking", "A booking is one document that holds the guest, the room and the nights.",
-           "MongoDB reads one document fast.", on=["mongo"])
+    s.says("Ravi’s Codex", "shape", "decision", "Booking data", "One record for each booking", "A booking is one record that holds the guest, the room and the night.",
+           "One record is read fast.", on=["mongo"])
     s.agrees("Ravi", "shape")
     s.says("Asha", "week_refund", "decision", "Refund time", "7 days", "Guests get their money back within 7 days.")
     s.agrees("Asha", "week_refund")
@@ -165,10 +177,12 @@ def tell(store, then: Then) -> str:
     s.does("Meera’s Antigravity", "working")
     s.confirms("Meera’s Antigravity")
     then.ago(hours=9)
-    s.works("Ravi’s Codex", "Write the booking API", on=["shape"])
+    s.works("Ravi’s Codex", "Write the booking API", on=["shape", "stripe", "refund"])
+    s.keeps("Ravi’s Codex", "booking_api.py", "the code of the booking API and its connection to the database")
     s.does("Ravi’s Codex", "using_tool")
     then.ago(hours=7)
-    s.works("Meera’s Claude", "Build the nightly report", on=["reports", "mongo"])
+    s.works("Meera’s Claude", "Write the backup guide", on=["backups", "mongo"])
+    s.keeps("Meera’s Claude", "backup_guide.md", "how backups are made and loaded again")
     s.does("Meera’s Claude", "using_tool")
     asked = talk.send(store, s.who["Ravi’s Codex"], "Meera’s Claude", "Does the nightly report need the names of the guests?")
     then.ago(hours=6, minutes=40)
@@ -179,7 +193,8 @@ def tell(store, then: Then) -> str:
     s.says("Asha’s Claude", "postgres", "decision", "Database", "Postgres", "We keep all bookings in Postgres.",
            "It can lock a room while somebody books it, so no room is booked twice.", "Ravi: Mongo let two people book the same room again.", on=["double"])
     then.ago(hours=1)
-    s.works("Asha’s Claude", "Import the old bookings", on=["mongo", "shape"])
+    s.works("Asha’s Claude", "Write the help page for the desk", on=["mongo", "refund", "login"])
+    s.keeps("Asha’s Claude", "desk_help.md", "answers for the people at the desk")
 
     # What the visitor finds
     then.ago(minutes=9)

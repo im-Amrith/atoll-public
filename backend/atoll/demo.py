@@ -17,7 +17,7 @@ from pathlib import Path
 
 from sqlalchemy import delete, func, insert, select
 
-from . import access, db, handoff, helper, keys, pack, record, ripple
+from . import access, crew, db, handoff, helper, keys, pack, record, ripple
 from .access import Refused, Viewer
 
 log = logging.getLogger("uvicorn.error")
@@ -129,6 +129,8 @@ def start(store, address: str, request: str, token: str = "", fresh: bool = Fals
         until = now + LIFE
         tables["team"][0] |= {"demo_until": until, "helper_on": bool(helper.of(store).key)}
         owner = tables["team"][0]["owner_id"]
+        for a in tables["agent"]:  # only the made-up AIs have a key that this server can work out
+            a["key_hash"] = access.digest(crew.key_of(store, a["id"]))
         for p in tables["person"]:
             p["helper_private"] = p["id"] == owner  # the page says that what the visitor types goes to the model
         with db.writing(store.engine) as c:
@@ -200,6 +202,15 @@ def tick(store, team_id: str) -> bool:
             if agent or person != team.owner_id:
                 todo.append((p, Viewer(team_id, person, agent)))
         agents = {x.id: x for x in c.execute(select(db.agent).where(a.team_id == team_id))}
+        todo = [(p, who) for p, who in todo if who.agent_id is None or crew.ours(store, agents[who.agent_id])]  # never for an AI that the visitor connected
+        real = getattr(store, "crew", None) is not None and not crew.why_off(store, c, team_id)
+    if real:  # its agents work by themselves, several at the same time
+        for p, who in [x for x in todo if x[1].agent_id]:
+            if p.note in ("go", "back") and p.confirmed_at is None:
+                if later := store.crew.take_on(p, agents[who.agent_id]):
+                    store.demo.wake(team_id, later)
+        started = {p.id for p, who in todo if who.agent_id and p.note in ("go", "back")}
+        todo = [x for x in todo if x[0].id not in started]
     for p, who in todo:  # first everybody looks
         if p.seen_at is None and (p.confirmed_at is None or p.note != "go"):
             if who.agent_id:
@@ -209,8 +220,12 @@ def tick(store, team_id: str) -> bool:
     for p, who in todo:  # then whoever may go does the work, one after the other
         if p.note in ("go", "back") and p.confirmed_at is None:
             if who.agent_id:
+                if crew.waits(store, p):
+                    continue
                 record.activity(store, agents[who.agent_id], "using_tool")
-            ripple.confirm(store, who, p.id)
+                crew.by_script(store, p, agents[who.agent_id])
+            else:
+                ripple.confirm(store, who, p.id)
             return True
     if moving and moving.agent_id in agents and agents[moving.agent_id].stopped_at is None:
         return _quiz(store, moving, Viewer(team_id, moving.owner_id, moving.agent_id))
@@ -230,7 +245,8 @@ def take(store, viewer: Viewer, handoff_id: str) -> None:
     """The visitor hands a chat to their newest simulated AI."""
     a = db.agent.c
     with store.engine.connect() as c:
-        agent = c.execute(select(db.agent).where(a.team_id == viewer.team_id, a.owner_id == viewer.person_id, a.stopped_at.is_(None)).order_by(a.created_at.desc())).first()
+        agent = next((x for x in c.execute(select(db.agent).where(a.team_id == viewer.team_id, a.owner_id == viewer.person_id, a.stopped_at.is_(None)).order_by(a.created_at.desc())).all()
+                      if crew.ours(store, x)), None)
     if agent is None:
         raise Refused(409, "no_ai", "You disconnected all your AIs in this copy. Start a new copy to try this.")
     record.activity(store, agent, "reading")
@@ -310,10 +326,14 @@ class Stage:
             self.bell.notify()
         if self.thread:
             self.thread.join(5)
+        if getattr(self.store, "crew", None):
+            self.store.crew.close()
 
 
-def begin(store) -> None:
+def begin(store, tools=None) -> None:
     """When the server starts: what ended is deleted, and the other copies go on where they were."""
+    store.tools = tools
+    crew.begin(store)
     store.demo = Stage(store)
     sweep(store)
     with store.engine.connect() as c:

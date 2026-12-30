@@ -241,6 +241,16 @@ def writing(engine: Engine) -> Iterator[Connection]:
     with engine.connect().execution_options(atoll_write=True) as connection, connection.begin():
         yield connection
 
+# The crew of the demo: AI agents that keep one small made-up file each, and bring it in line after a change. crew.py has the flow.
+workfile = _table("workfile", _id(), Column("agent_id", String(16), nullable=False), Column("work_id", String(16), nullable=False), Column("name", String(80), nullable=False),
+                  Column("about", Text, nullable=False), Column("text", Text, nullable=False), _time("changed_at", nullable=False))
+crew_run = _table("crew_run", _id(), Column("part_id", String(16), nullable=False, index=True), Column("agent_id", String(16), nullable=False), Column("file_id", String(16)),
+                  Column("note", String(8), nullable=False), Column("state", String(8), nullable=False), Column("by", String(8), nullable=False), Column("server", String(16), nullable=False),
+                  Column("tries", Integer, nullable=False), Column("calls", Integer, nullable=False), Column("old", Text, nullable=False), Column("draft", Text, nullable=False),
+                  Column("reason", Text, nullable=False), _time("started_at", nullable=False), _time("beat_at", nullable=False), _time("ended_at"))
+crew_step = _table("crew_step", _id(), Column("run_id", String(16), nullable=False, index=True), Column("agent_id", String(16), nullable=False), Column("n", Integer, nullable=False),
+                   Column("kind", String(20), nullable=False), Column("why", Text, nullable=False), Column("said", Text, nullable=False), Column("ok", Boolean, nullable=False), _time("at", nullable=False))
+
 
 def tidy(engine: Engine) -> None:
     """After private text was deleted: SQLite still holds it in its second file until that is written back and emptied."""

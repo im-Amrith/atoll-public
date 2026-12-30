@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, clash, critic, db, demo, guard, handoff, harbour, helper, imports, joins, keys, record, replay, ripple, talk, views
+from . import access, ask, clash, crew, critic, db, demo, guard, handoff, harbour, helper, imports, joins, keys, record, replay, ripple, talk, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -227,6 +227,20 @@ class Demo(BaseModel):
 def start_demo(body: Demo, request: Request, response: Response, store: StoreIn, key: Annotated[str, Header(alias="Idempotency-Key", min_length=20, max_length=80)]) -> dict:
     """A visitor's own copy of a made-up team. No key, no PIN, no sign-up."""
     _set_cookie(request, response, demo.start(store, _address(request), key, request.cookies.get(COOKIE, ""), body.fresh), demo.LIFE)
+    return {}
+
+
+@router.get("/crew")
+def crew_list(person: PersonIn, store: StoreIn) -> dict:
+    """The agents of the demo, their files and every step they took. A real team has no crew."""
+    return crew.listed(store, person.viewer) if person.demo else {"on": False, "why_off": "", "model": "", "files": [], "runs": []}
+
+
+@router.post("/crew/{run_id}/again")
+def crew_again(run_id: str, person: PersonIn, store: StoreIn) -> dict:
+    if not person.demo:
+        raise access.missing()
+    crew.again(store, person.viewer, run_id)
     return {}
 
 

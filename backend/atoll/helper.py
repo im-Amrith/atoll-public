@@ -9,6 +9,7 @@ import logging
 import os
 import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
@@ -26,6 +27,9 @@ DEMO_CALLS, DEMO_DAY = 20, 1.0  # calls for each demo copy, and dollars a day fo
 PATIENCE = 6.0
 REST = 120.0  # seconds without it, after three failures in a row
 AT_ONCE = 4
+CREW_MODEL = "gemma-4-31b-it"  # writes whole files. The smaller one sometimes never ended a long answer, see docs/EVALUATION.md
+CREW_CALLS = 30  # for the agents of one demo copy, apart from the visitor's own. Both come out of the same dollar a day
+A_MINUTE = 20  # calls that the crew may bring the last minute to. The company allows 25, and the rest is for questions
 BILLION = 1_000_000_000  # money is counted in billionths of a dollar, as whole numbers
 
 
@@ -44,10 +48,24 @@ class Helper:
         self.calls, self.day, self.total = (_number("ATOLL_HELPER_CALLS", CALLS), _number("ATOLL_HELPER_DAY_DOLLARS", DAY),
                                             _number("ATOLL_HELPER_TOTAL_DOLLARS", TOTAL))
         self.demo_calls, self.demo_day = int(_number("ATOLL_DEMO_CALLS", DEMO_CALLS)), _number("ATOLL_DEMO_DAY_DOLLARS", DEMO_DAY)
+        self.crew_model = os.environ.get("ATOLL_CREW_MODEL", "").strip() or CREW_MODEL
+        self.crew_calls = int(_number("ATOLL_CREW_CALLS", CREW_CALLS))
+        self.sent: deque[float] = deque(maxlen=200)  # when the last calls were made
         self.store, self.web, self.lock = store, web, threading.Lock()
         self.places, self.failures, self.resting = threading.BoundedSemaphore(AT_ONCE), 0, 0.0
+        self.crew_places = threading.BoundedSemaphore(AT_ONCE)
         self.pool = ThreadPoolExecutor(1, thread_name_prefix="helper")
         self.judging: set[str] = set()  # teams whose pairs are being looked at
+
+    def turn(self) -> float:
+        """Seconds until the crew may ask the model again. A place that is free is taken at once."""
+        with self.lock:
+            now = time.monotonic()
+            last = [t for t in self.sent if t > now - 60]
+            if len(last) < A_MINUTE:
+                self.sent.append(now)
+                return 0.0
+            return last[-A_MINUTE] + 60 - now
 
     def _reserve(self, viewer: Viewer, limit: int) -> tuple[str, str] | None:
         """Sets the most that this call can cost aside, before it is made. None: a limit is reached.
@@ -60,7 +78,9 @@ class Helper:
             team = c.execute(select(db.team.c.demo_until).where(db.team.c.id == viewer.team_id)).first()
         demo = team is not None and team.demo_until is not None
         if demo:
-            mine, all_, whose, dollars, calls = _demo_row(self.store, viewer.team_id), f"demo {day}", "demo", self.demo_day, self.demo_calls
+            crew = _in_crew(self.store, viewer)
+            mine, all_, whose = _demo_row(self.store, viewer.team_id, crew), f"demo {day}", "demo"
+            dollars, calls = self.demo_day, self.crew_calls if crew else self.demo_calls
         u, engine = db.helper_use.c, self.store.engine
         if engine.dialect.name == "postgresql":
             from sqlalchemy.dialects.postgresql import insert as add
@@ -88,23 +108,28 @@ class Helper:
         with db.writing(self.store.engine) as c:
             c.execute(update(db.helper_use).where(db.helper_use.c.id.in_(rows)).values(cost=db.helper_use.c.cost - too_much))
 
-    def asker(self, viewer: Viewer, patience: float = PATIENCE):
-        """What hosted.py calls to ask the model, for one person. Raises hosted.Failed when the rules must do it alone."""
+    def asker(self, viewer: Viewer, patience: float = PATIENCE, crew: bool = False):
+        """What hosted.py calls to ask the model, for one person. Raises hosted.Failed when the rules must do it alone.
+        crew: an agent of the demo. It has its own model, waits its turn before, and tries again itself."""
+        model, places = self.crew_model if crew else self.model, self.crew_places if crew else self.places
+
         def ask(rules: str, words: str, shape: dict, tokens: int) -> dict:
             if self.resting > time.monotonic():
                 raise hosted.Failed("resting")
-            if not self.places.acquire(blocking=False):
+            if not places.acquire(blocking=False):
                 raise hosted.Failed("busy")
             try:
-                limit = int(hosted.most(self.model, rules + words, tokens) * BILLION) + 1
+                limit = int(hosted.most(model, rules + words, tokens) * BILLION) + 1
                 rows = self._reserve(viewer, limit)
                 if rows is None:
                     raise hosted.Failed("a limit is reached")
                 with self.lock:
                     self.web = self.web or httpx.Client()
+                    if not crew:
+                        self.sent.append(time.monotonic())
                 cost, why = limit / BILLION, "stopped"  # if anything goes wrong here, it counts as if it was paid in full
                 try:
-                    found, cost = hosted.call(self.web, self.key, self.model, rules, words, shape, tokens, patience)
+                    found, cost = hosted.call(self.web, self.key, model, rules, words, shape, tokens, patience)
                     self.failures = 0
                     return found
                 except hosted.Failed as error:
@@ -112,7 +137,7 @@ class Helper:
                     if error.wait:  # nothing is wrong. The company allows only so many calls a minute
                         self.resting = time.monotonic() + error.wait
                         raise
-                    self.failures += 1
+                    self.failures += not crew
                     if self.failures >= 3:
                         self.failures, self.resting = 0, time.monotonic() + REST
                         log.warning("The hosted model failed three times (%s) and is left alone for 2 minutes.", why)
@@ -120,7 +145,7 @@ class Helper:
                 finally:
                     self._settle(rows, limit - round(cost * BILLION))
             finally:
-                self.places.release()
+                places.release()
         return ask
 
     def close(self) -> None:
@@ -143,18 +168,26 @@ def is_demo(c, team_id: str) -> bool:
     return c.scalar(select(db.team.c.demo_until).where(db.team.c.id == team_id)) is not None
 
 
-def _demo_row(store, team_id: str) -> str:
+def _in_crew(store, viewer: Viewer) -> bool:
+    from . import crew
+    if not viewer.agent_id:
+        return False
+    with store.engine.connect() as c:
+        return crew.ours(store, c.execute(select(db.agent).where(db.agent.c.id == viewer.agent_id)).first())
+
+
+def _demo_row(store, team_id: str, crew: bool = False) -> str:
     from .record import keyed
-    return keyed(store.secret, "helper demo", team_id)[:16]
+    return keyed(store.secret, "helper crew" if crew else "helper demo", team_id)[:16]
 
 
-def demo_left(store, c, team_id: str) -> tuple[int, float]:
+def demo_left(store, c, team_id: str, crew: bool = False) -> tuple[int, float]:
     """The calls that this copy has left, and the dollars that all copies have left today."""
     u, day = db.helper_use.c, datetime.fromtimestamp(store.clock() / 1000, UTC).strftime("%Y-%m-%d")
-    used = dict(c.execute(select(u.id, u.calls).where(u.id == _demo_row(store, team_id))).all())
+    used = dict(c.execute(select(u.id, u.calls).where(u.id == _demo_row(store, team_id, crew))).all())
     spent = c.scalar(select(u.cost).where(u.id == f"demo {day}")) or 0
     # a call sets the most it can cost aside first, so the last cent cannot be used
-    return max(0, of(store).demo_calls - next(iter(used.values()), 0)), of(store).demo_day - spent / BILLION - 0.01
+    return max(0, (of(store).crew_calls if crew else of(store).demo_calls) - next(iter(used.values()), 0)), of(store).demo_day - spent / BILLION - 0.01
 
 
 def on(store, c, viewer: Viewer) -> bool:

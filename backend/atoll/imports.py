@@ -643,10 +643,12 @@ def resume(store: Store) -> None:
 
 def _drop_flows(store: Store, active: set[str]) -> None:
     """Checkpoints of imports that ended while the server was stopping."""
+    from . import crew
     with store.engine.connect() as c:
         if not inspect(c).has_table("checkpoints"):
             return
         there = set(c.scalars(sql("SELECT DISTINCT thread_id FROM checkpoints")))
+        there -= crew.saved(c)
         there -= {"ripple-" + x for x in c.scalars(select(db.ripple.c.id))}  # only those of teams that are gone
         there -= active | set(c.scalars(select(db.import_job.c.id).where(db.import_job.c.state == "review")))
     if there:

@@ -131,6 +131,19 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "NULL, fact_id VARCHAR(16) NOT NULL, person_id VARCHAR(16) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (id))",
       "CREATE INDEX ix_kept_reason_team_id ON kept_reason (team_id)"]),
     (13, "Demo copies of a made-up team, which end by themselves", ["ALTER TABLE team ADD COLUMN demo_until BIGINT"]),
+    (14, "The crew of the demo: work files, runs and what each agent did", [
+        "CREATE TABLE workfile (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, agent_id VARCHAR(16) NOT NULL, work_id VARCHAR(16) NOT NULL, name VARCHAR(80) NOT NULL, "
+        "about TEXT NOT NULL, text TEXT NOT NULL, changed_at BIGINT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX ix_workfile_team_id ON workfile (team_id)",
+        "CREATE TABLE crew_run (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, part_id VARCHAR(16) NOT NULL, agent_id VARCHAR(16) NOT NULL, file_id VARCHAR(16), note VARCHAR(8) NOT NULL, "
+        "state VARCHAR(8) NOT NULL, by VARCHAR(8) NOT NULL, server VARCHAR(16) NOT NULL, tries INTEGER NOT NULL, calls INTEGER NOT NULL, old TEXT NOT NULL, draft TEXT NOT NULL, "
+        "reason TEXT NOT NULL, started_at BIGINT NOT NULL, beat_at BIGINT NOT NULL, ended_at BIGINT, PRIMARY KEY (id))",
+        "CREATE INDEX ix_crew_run_team_id ON crew_run (team_id)",
+        "CREATE INDEX ix_crew_run_part_id ON crew_run (part_id)",
+        "CREATE TABLE crew_step (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, run_id VARCHAR(16) NOT NULL, agent_id VARCHAR(16) NOT NULL, n INTEGER NOT NULL, kind VARCHAR(20) NOT NULL, "
+        "why TEXT NOT NULL, said TEXT NOT NULL, ok BOOLEAN NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX ix_crew_step_team_id ON crew_step (team_id)",
+        "CREATE INDEX ix_crew_step_run_id ON crew_step (run_id)"]),
 ]
 
 

@@ -237,12 +237,13 @@ def wipe(store: Store, team_id: str, viewer: Viewer | None = None) -> None:
     """Whoever calls this has checked that it may go: its owner said so, or it is a demo copy that ended."""
     with change(store, team_id, viewer) as w:
         gone = list(w.c.scalars(select(db.import_job.c.id).where(db.import_job.c.team_id == w.team.id).with_for_update()))
+        crews = list(w.c.scalars(select(db.crew_run.c.id).where(db.crew_run.c.team_id == w.team.id)))
         ripples = list(w.c.scalars(select(db.ripple.c.id).where(db.ripple.c.team_id == w.team.id)))
         for table in reversed(db.metadata.sorted_tables):
             w.c.execute(delete(table).where((table.c.id if table is db.team else table.c.team_id) == w.team.id))
     store.live.tell(team_id, [None])
     imports.removed(store, gone)
-    ripple.removed(store, ripples)
+    ripple.removed(store, ["ripple-" + x for x in ripples] + ["crew-" + x for x in crews])
 
 
 def new_owner_key(store: Store, team_id: str) -> str:
