@@ -55,7 +55,8 @@ export default function World({ state, onAct, onReplace, onPlan, onConnect, onLi
   const move = (at: number) => { set(at, playing ? speed : 0); setJump(n => n + 1) }
   const play = () => { if (!film) return; const at = time.now(), from = at >= film.past.to ? film.past.from : at; if (from !== at) setJump(n => n + 1); set(from, playing ? 0 : speed); setPlaying(!playing) }
   const live_ = () => { setFilm(null); setPlaying(false); setJump(n => n + 1) }
-  const second = Math.floor(time.now() / 1000) * 1000
+  // whole seconds, but never before an event that the slider already names
+  const second = Math.max(Math.floor(time.now() / 1000) * 1000, film?.past.events.find(e => e.at <= time.now())?.at ?? 0)
   const live = useMemo(() => ({ ...state, now: Math.max(state.now, second) }), [state, second])
   const then = useMemo(() => (film ? moment(film.past, state, Math.max(film.past.from, second)) : null), [film, state, second])
   const ripples = found?.ripples ?? [], plan = film ? undefined : ripples.find(r => r.state === 'planned' && r.may_run && !r.paused)
@@ -73,8 +74,8 @@ export default function World({ state, onAct, onReplace, onPlan, onConnect, onLi
   }
   return <Safe onList={onList}>
     <Island letters={film || !mail ? 0 : mail.reminders.length + drafts(mail).length} harbour={then?.harbour ?? port ?? undefined} state={then?.state ?? live} ripples={then?.ripples ?? ripples} past={!!film} jump={jump} onAct={act}
-      history={(kind, id) => get<{ events: Happened[] }>(`/api/history/${kind}/${id}`).then(x => film ? x.events.filter(e => e.at <= time.now()) : x.events)} />
-    {film ? <Slider past={film.past} at={Math.round(time.now())} playing={playing} speed={speed} week={film.week} onAt={move} onPlay={play} onSpeed={n => { set(time.now(), playing ? n : 0); setSpeed(n) }} onWeek={() => void open(!film.week)} onLive={live_} />
+      history={(kind, id) => get<{ events: Happened[] }>(`/api/history/${kind}/${id}${film ? `?until=${Math.floor(time.now())}` : ''}`).then(x => film ? x.events.filter(e => e.at >= film.past.from) : x.events)} />
+    {film ? <Slider past={film.past} at={Math.floor(time.now())} problem={wait.startsWith('✕') ? wait : ''} playing={playing} speed={speed} week={film.week} onAt={move} onPlay={play} onSpeed={n => { set(time.now(), playing ? n : 0); setSpeed(n) }} onWeek={() => void open(!film.week)} onLive={live_} />
       : null}
     {!film && <div className="over-note">
       {wait.startsWith('✕') && <p className="problem">{wait}</p>}

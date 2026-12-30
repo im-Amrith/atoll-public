@@ -206,4 +206,4 @@ def test_words_that_changed_later_are_marked(team):
     team.asha.act("edit", card, {"value": "Monday"})
     steps = past(team.ravi)["cards"][card["id"]]
     assert team.ravi.see(card["id"]).json()["card"]["value"] == "Monday"
-    assert steps[0][1]["reworded"] is True and steps[-1][1]["reworded"] is False
+    assert steps[0][1]["reworded"] is True and any(what.get("reworded") is False and what["value"] == "Monday" for _, what in steps[1:]) and "Monday" not in str(steps[0])

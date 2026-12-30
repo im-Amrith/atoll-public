@@ -4,10 +4,12 @@ import type { Agent, Card, Happened, Part, Ripple, State } from '../src/api'
 
 const card = (id: string, subject: string, value: string, status: string, owner: string, reason: string, at: number, more: Partial<Card> = {}): Card => ({
   id, version: '1', type: 'decision', subject, value, text: `${subject}: ${value}.`, proof: '', owner, status, in_force: status !== 'proposed', shared: true, subject_key: subject.toLowerCase(), reason,
-  source: '', mine: owner === 'Asha', agent: null, agreed_by: status === 'proposed' ? null : 'Asha', agreed_at: at, created_at: null, shared_at: at, can_settle: owner === 'Asha', settler: owner,
+  source: '', mine: owner === 'Asha', agent: null, agent_id: null, agreed_by: status === 'proposed' ? null : 'Asha', agreed_at: at, created_at: null, shared_at: at, can_settle: owner === 'Asha', settler: owner,
   objections: [], clashes: [], would_replace: [], relies_on: [], may_rely_on: [], relied_on_by: [], ...more })
 const agent = (id: string, name: string, owner: string, task: string | null, task_state: string | null, at: number): Agent => ({
   id, name, tool: 'claude-code', owner, mine: owner === 'Asha', state: 'active', activity: 'using_tool', last_at: at, connected_at: at - 3 * 3600_000, look: null, task, task_state, activity_at: at, task_at: at, relies_on: [], may_share: null, reconnect: false })
+
+const IDS: Record<string, string> = { Asha: 'p1', Ravi: 'p2', 'Asha’s Claude': 'a1', 'Ravi’s Codex': 'a2', 'Asha’s tester': 'a3', 'Ravi’s writer': 'a4', 'Asha’s helper': 'a5' }
 
 /** Seconds after the change was agreed at which each made-up thing happens. */
 export const STEPS = { agree: 0, tell: 5, seen: [10, 12, 14], confirm: [19, 25, 31], done: 32 }
@@ -16,7 +18,7 @@ export function madeUp(start: number, now: number, changed: number | null): { st
   const ago = (minutes: number) => start - minutes * 60_000
   let n = 0
   const events: Happened[] = []
-  const add = (at: number, kind: string, by: string, more: Partial<Happened> = {}) => at <= now && events.push({ id: `made-up-${n++}`, kind, at, by, by_ai: false, card_id: null, subject: null, other: null, person: null, agent: null, detail: null, private: false, ...more })
+  const add = (at: number, kind: string, by: string, more: Partial<Happened> = {}) => at <= now && events.push({ id: `made-up-${n++}`, kind, at, by, by_ai: false, card_id: null, subject: null, other: null, person: null, agent: null, detail: null, private: false, by_id: IDS[by] ?? '', agent_id: IDS[more.agent ?? ''] ?? null, ...more })
   const ai = (at: number, name: string, kind: string, detail: string) => add(at, kind, name, { by_ai: true, agent: name, detail })
   add(ago(210), 'card_agreed', 'Asha', { card_id: 'db', subject: 'Database' })
   add(ago(180), 'card_agreed', 'Ravi', { card_id: 'sign', subject: 'Sign-in' })
@@ -33,7 +35,7 @@ export function madeUp(start: number, now: number, changed: number | null): { st
   const cards = [is(0) ? next : db,
     card('sign', 'Sign-in', 'Email link', 'agreed', 'Ravi', 'Nobody forgets a password', ago(180)),
     card('host', 'Hosting', 'Render', 'agreed', 'Asha', 'Free, and close enough', ago(170)),
-    card('day', 'Release day', 'Wednesday', 'proposed', 'Ravi', 'Support works on Thursday', ago(95), { agent: 'Ravi’s Codex' }),
+    card('day', 'Release day', 'Wednesday', 'proposed', 'Ravi', 'Support works on Thursday', ago(95), { agent: 'Ravi’s Codex', agent_id: 'a2' }),
     card('app', 'Phone app', 'Flutter', 'disputed', 'Asha', 'One code for both phones', ago(140), { objections: [{ by: 'Ravi', reason: 'We only know React', at: ago(50) }] })]
   const agents = [
     agent('a1', 'Asha’s Claude', 'Asha', 'Building the login page', 'working', ago(22)), agent('a2', 'Ravi’s Codex', 'Ravi', 'Writing the orders API', 'working', ago(6)),
@@ -74,8 +76,8 @@ export const madeUpHarbour = (at: number): Harbour => ({
 /** ?table: two shared decisions disagree, and two AIs have gone to sleep. */
 export function madeUpTable(state: State) {
   const a = state.cards.find(c => c.id === 'host')!
-  a.agent = 'Asha’s Claude'
-  state.cards.push({ ...a, id: 'host2', value: 'Railway', agent: 'Ravi’s Codex', owner: 'Ravi', mine: false, in_force: false, status: 'proposed', shared_at: a.shared_at! + 1000 })
+  a.agent = 'Asha’s Claude'; a.agent_id = 'a1'
+  state.cards.push({ ...a, id: 'host2', value: 'Railway', agent: 'Ravi’s Codex', agent_id: 'a2', owner: 'Ravi', mine: false, in_force: false, status: 'proposed', shared_at: a.shared_at! + 1000 })
   state.clashes = [{ card_id: 'host', other_id: 'host2' }]
   for (const id of ['a4', 'a5']) Object.assign(state.agents.find(x => x.id === id)!, { state: 'asleep' })
 }

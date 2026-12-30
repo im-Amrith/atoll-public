@@ -45,7 +45,8 @@ def check(person, address=ADDRESS):
 
 
 def first(words, shape):
-    return {"breaks": [{"line": "n3", "card": "k1"}, {"line": "n99", "card": "k1"}, {"line": "n3", "card": "k9"}, "no"]}
+    return {"touched": [{"line": "n3", "card": "k1", "does": "against"}, {"line": "n4", "card": "k1", "does": "follows"}, {"line": "n99", "card": "k1", "does": "against"},
+                        {"line": "n3", "card": "k9", "does": "against"}, "no"]}
 
 
 def test_the_new_lines_and_their_numbers():
@@ -80,7 +81,7 @@ def test_secrets_never_reach_the_model(github):
     decided(github.asha)
     github.files = [{"filename": "a.env", "patch": f"@@ -0,0 +1 @@\n+KEY={FAKE_KEY}"}]
     read = []
-    github.use(lambda words, shape: read.append(words) or {"breaks": []})
+    github.use(lambda words, shape: read.append(words) or {"touched": []})
     check(github.asha)
     assert read and FAKE_KEY[8:] not in read[0]
 
@@ -89,7 +90,7 @@ def test_private_code_goes_to_the_model_only_if_its_reader_allows_it(github):
     decided(github.asha)
     github.pull["base"]["repo"]["private"] = True
     read = []
-    github.use(lambda words, shape: read.append(words) or {"breaks": []})
+    github.use(lambda words, shape: read.append(words) or {"touched": []})
     check(github.asha)
     assert read == []
     github.asha.ok("/api/helper/private", {"allowed": True})

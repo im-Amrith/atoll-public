@@ -6,7 +6,7 @@ import os
 from typing import Annotated, Literal
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Header, Path, Request, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -222,8 +222,8 @@ def card(card_id: str, person: PersonIn, store: StoreIn) -> dict:
 
 
 @router.get("/history/{kind}/{item_id}")
-def history(kind: Literal["card", "agent", "person"], item_id: str, person: PersonIn, store: StoreIn) -> dict:
-    return {"events": views.history(store, person.viewer, kind, item_id)}
+def history(kind: Literal["card", "agent", "person"], item_id: str, person: PersonIn, store: StoreIn, until: Annotated[int | None, Query(ge=0, le=2**53)] = None) -> dict:
+    return {"events": views.history(store, person.viewer, kind, item_id, until)}
 
 
 @router.get("/log/check")

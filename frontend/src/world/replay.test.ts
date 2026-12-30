@@ -6,7 +6,7 @@ import { story } from './story.ts'
 
 const T = 1_798_600_000_000, S = 1000, M = 60 * S
 const card = { id: 'c1', type: 'decision', subject: 'Database', subject_key: 'database', value: 'Postgres', text: 'We use Postgres', owner: 'Asha', agent: 'Claude', objections: [], status: 'proposed', in_force: false, shared: false, shared_at: null, agreed_at: null, created_at: null }
-const event = (at: number, kind: string, more = {}) => ({ id: kind + at, kind, at, by: 'Asha', by_ai: false, card_id: 'c1', subject: 'Database', other: null, person: null, agent: null, detail: null, private: false, ...more })
+const event = (at: number, kind: string, more = {}) => ({ id: kind + at, kind, at, by: 'Asha', by_id: 'p1', agent_id: null, by_ai: false, card_id: 'c1', subject: 'Database', other: null, person: null, agent: null, detail: null, private: false, ...more })
 const past = {
   from: T, to: T + 60 * M,
   cards: { c1: [[T + 10 * M, { ...card, shared: true, shared_at: T + 10 * M }], [T + 20 * M, { status: 'agreed', in_force: true, agreed_at: T + 20 * M }]] },

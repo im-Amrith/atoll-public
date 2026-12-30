@@ -110,7 +110,7 @@ export function story(state: State, ripples: Ripple[], now: number, harbour: Har
   const table = tables(state), gate = giver('gate'), post = giver('post')
   let more = 0
   const beings = agents.flatMap((a): Being[] => {
-    const own = (e: Happened) => e.agent === a.name && e.by_ai || e.by === a.name
+    const own = (e: Happened) => e.by_id === a.id || e.agent_id === a.id && e.by_ai
     const last = newest(events, e => own(e) && e.kind === 'activity')
     const task = newest(events, e => own(e) && e.kind === 'task_changed')
     const home = all.indexOf(a.owner) % WORKSHOPS, wish = agents.filter(x => x.owner === a.owner).indexOf(a)
@@ -136,7 +136,7 @@ export function story(state: State, ripples: Ripple[], now: number, harbour: Har
     const boat = fleet.ships.find(s => s.aboard && s.agent === a.id)
     if (boat) here = { ...here, place: 'boat', slot: `boat-${boat.berth}`, ...(here.pose === 'sleep' || here.pose === 'needs' ? {} : { pose: 'aboard', word: boat.far, since: boat.since, because: `move:${boat.id}` }) }
     // it really wrote to another AI, or its stand-in answered for it. The words are not here, only that it happened
-    const wrote = newest(events, e => own(e) && e.by === a.name && e.kind === 'message_sent' && now - e.at < TALKS)
+    const wrote = newest(events, e => e.by_id === a.id && e.kind === 'message_sent' && now - e.at < TALKS)
     if (wrote && (here.pose === 'work' || here.pose === 'free' || here.pose === 'read' && wrote.at >= (here.since ?? 0))) { // it reads first, then it answers
       const at = post(1)
       if (at) here = { pose: 'talk', place: 'post', slot: at, word: `${wrote.detail === 'reply' ? 'Answered' : 'Asked'} ${wrote.agent ?? 'another AI'}${wrote.detail === 'reply' ? '' : ' something'}`, since: wrote.at, because: wrote.id }
@@ -146,7 +146,7 @@ export function story(state: State, ripples: Ripple[], now: number, harbour: Har
     const ripple = open.find(r => parts(r).some(i => i.status !== 'confirmed')) ?? open.find(r => parts(r).length)
     const part = ripple && (parts(ripple).find(i => i.status === 'told' || i.status === 'seen') ?? parts(ripple).find(i => i.status !== 'confirmed') ?? parts(ripple)[0])
     // two shared decisions disagree: the AIs that proposed them sit at the table until a person settles it
-    const seat = table?.cards.findIndex(c => c.agent === a.name) ?? -1
+    const seat = table?.cards.findIndex(c => c.agent_id === a.id) ?? -1
     if (seat >= 0 && (here.pose === 'work' || here.pose === 'free') && (!part || part.status === 'confirmed')) {
       const [x, y] = [table!.cards[seat], table!.cards[1 - seat]]
       return [{ ...base, busy: false, ...here, pose: 'debate', place: 'table', slot: `table-${seat}`, word: `Says ${x.subject}: ${x.value || x.text}. ${y.agent ?? y.owner} says ${y.value || y.text}`, since: Math.max(x.shared_at ?? 0, y.shared_at ?? 0) || null, because: `cards:${x.id} ${y.id}` }]
@@ -154,19 +154,19 @@ export function story(state: State, ripples: Ripple[], now: number, harbour: Har
     if (!ripple || !part) return [{ ...base, ...here }]
     const change = { ripple: ripple.id, order: part.place, status: part.status }, stone = ripple.card?.id
     if (part.status !== 'told') return [{ ...base, ...here, change, stone }]
-    const told = newest(events, e => e.kind === 'change_told' && e.agent === a.name)
+    const told = newest(events, e => e.kind === 'change_told' && e.agent_id === a.id)
     return [{ ...base, ...here, pose: 'told', word: `Was told that ${ripple.card?.subject ?? 'a decision'} changed`, since: part.told_at ?? ripple.opened_at, because: told?.id ?? `ripple:${ripple.id}`, change, stone }]
   })
 
   for (const e of events) {
-    const a = e.kind === 'standin_answered' && now - e.at < TALKS ? agents.find(x => x.name === e.agent) : undefined, id = a && `${a.id}:stand-in`
+    const a = e.kind === 'standin_answered' && now - e.at < TALKS ? agents.find(x => x.id === e.agent_id) : undefined, id = a && `${a.id}:stand-in`
     if (!a || !id || beings.some(b => b.id === id)) continue
     const at = post(0)
     if (at) beings.push({ id, standsFor: a.id, kind: 'ai', name: `${a.name}’s stand-in`, owner: a.owner, mine: a.mine, model: `cube-pets/animal-${looks.get(a.id)}`, pose: 'talk', place: 'post', slot: at,
       word: e.detail === 'found' ? `Answered from what ${a.name} shared` : `Found nothing that ${a.name} shared about it`, since: e.at, because: e.id })
   }
   for (const p of state.people) {
-    const did = newest(events, e => e.by === p.name && !e.by_ai && e.kind in SETTLES && now - e.at < STAYS + LEAVES)
+    const did = newest(events, e => e.by_id === p.id && e.kind in SETTLES && now - e.at < STAYS + LEAVES && standing.some(s => s.id === e.card_id))
     const stone = did && standing.find(s => s.id === did.card_id)
     if (!did || !stone) continue
     const over = now - did.at >= STAYS, at = over ? gate(0) : plaza(stone.at)

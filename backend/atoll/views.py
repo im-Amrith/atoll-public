@@ -63,8 +63,8 @@ def events(c: Connection, viewer: Viewer) -> list[dict]:
     return _told(c, viewer, rows)
 
 
-def history(store: Store, viewer: Viewer, kind: str, item_id: str) -> list[dict]:
-    """The newest events of one card, AI or person. The same rule for who may see them as everywhere."""
+def history(store: Store, viewer: Viewer, kind: str, item_id: str, until: int | None = None) -> list[dict]:
+    """The newest events of one card, AI or person, or the newest at an earlier time. The same rule for who may see them as everywhere."""
     e = db.event.c
     with db.reading(store.engine) as c:
         if kind == "card":
@@ -75,7 +75,7 @@ def history(store: Store, viewer: Viewer, kind: str, item_id: str) -> list[dict]
             about = or_(e.actor_id == item.id, e.agent_id == item.id)
         else:
             about = e.actor_id == access.person_in(c, viewer, item_id).id
-        rows = c.execute(select(db.event).where(access.visible_events(viewer), about).order_by(e.seq.desc()).limit(HISTORY)).all()
+        rows = c.execute(select(db.event).where(access.visible_events(viewer), about, *([e.at <= until] if until is not None else [])).order_by(e.seq.desc()).limit(HISTORY)).all()
         return _told(c, viewer, rows)
 
 
@@ -85,7 +85,7 @@ def _told(c: Connection, viewer: Viewer, rows) -> list[dict]:
     people = dict(c.execute(select(db.person.c.id, db.person.c.name).where(db.person.c.team_id == viewer.team_id)).all())
     ais = dict(c.execute(select(db.agent.c.id, db.agent.c.name).where(db.agent.c.team_id == viewer.team_id)).all())
     return [{"id": r.id, "kind": r.kind, "at": r.at, "by_ai": r.actor_kind == "agent",
-             "by": ais.get(r.actor_id) or people.get(r.actor_id) or "The server",
+             "by_id": r.actor_id, "agent_id": r.agent_id, "by": ais.get(r.actor_id) or people.get(r.actor_id) or "The server",
              "card_id": r.card_id, "subject": subjects.get(r.card_id), "other": subjects.get(r.other_id),
              "person": people.get(r.person_id), "agent": ais.get(r.agent_id), "detail": r.detail,
              "private": r.only_for is not None} for r in rows]

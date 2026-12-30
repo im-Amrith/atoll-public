@@ -7,8 +7,8 @@ const SPEEDS = [1, 4, 10]
 const stamp = (at: number, days: boolean) => new Date(at).toLocaleString(undefined, { ...(days ? { weekday: 'short', day: 'numeric', month: 'short' } : {}), hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 /** The slider is the island's clock. */
-export function Slider({ past, at, playing, speed, week, onAt, onPlay, onSpeed, onWeek, onLive }: {
-  past: Past; at: number; playing: boolean; speed: number; week: boolean
+export function Slider({ past, at, playing, speed, week, problem, onAt, onPlay, onSpeed, onWeek, onLive }: {
+  past: Past; at: number; playing: boolean; speed: number; week: boolean; problem: string
   onAt: (at: number) => void; onPlay: () => void; onSpeed: (n: number) => void; onWeek: () => void; onLive: () => void
 }) {
   const [log, setLog] = useState('')
@@ -20,7 +20,7 @@ export function Slider({ past, at, playing, speed, week, onAt, onPlay, onSpeed, 
     <p className="what"><b>{stamp(at, days)}</b> <span>{last ? sentence(last) : 'Nothing happened yet.'}</span></p>
     <div className="track">
       <div className="ticks" aria-hidden>{acts.slice(0, 400).map(e => <i key={e.id} style={{ left: `${((e.at - past.from) / long) * 100}%` }} />)}</div>
-      <input type="range" min={past.from} max={past.to} step={1000} value={at} aria-label="Time" aria-valuetext={`${stamp(at, true)}. ${last ? sentence(last) : ''}`} onChange={e => onAt(Number(e.target.value))} />
+      <input type="range" min={past.from} max={past.to} step={1000} value={at} aria-label="Time" aria-valuetext={`${stamp(at, true)}. ${last ? sentence(last) : ''}`} onChange={e => { const to = Number(e.target.value); onAt(to + 1000 > past.to ? past.to : to) }} />
     </div>
     <div className="keys">
       <button onClick={onPlay}>{playing ? '‖ Pause' : at >= past.to ? '↺ Play again' : '▶ Play'}</button>
@@ -28,7 +28,7 @@ export function Slider({ past, at, playing, speed, week, onAt, onPlay, onSpeed, 
       <label><span>Speed</span> <select value={speed} onChange={e => onSpeed(Number(e.target.value))}>{SPEEDS.map(s => <option key={s} value={s}>{s}×</option>)}</select></label>
       <label><span>Show</span> <select value={week ? 'week' : 'day'} onChange={onWeek}><option value="day">Last 24 hours</option><option value="week">Last 7 days</option></select></label>
       <button className="second" onClick={onLive}>Back to now</button>
-      <small role="status">{log}</small>
+      <small role="status">{problem || log}</small>
     </div>
   </section>
 }

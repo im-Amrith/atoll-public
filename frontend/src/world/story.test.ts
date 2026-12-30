@@ -101,8 +101,8 @@ test('an AI that is told later gets its light later', () => {
 })
 
 const clash = (more = {}) => {
-  const { state } = madeUp(T, T, null), [a, b] = [state.cards[0], { ...state.cards[2], id: 'x2', subject: 'Database', value: 'Firebase', agent: 'Ravi’s Codex', shared_at: T, ...more }]
-  a.agent = 'Asha’s Claude'
+  const { state } = madeUp(T, T, null), [a, b] = [state.cards[0], { ...state.cards[2], id: 'x2', subject: 'Database', value: 'Firebase', agent: 'Ravi’s Codex', agent_id: 'a2', shared_at: T, ...more }]
+  a.agent = 'Asha’s Claude'; a.agent_id = 'a1'
   state.cards.push(b); state.clashes = [{ card_id: a.id, other_id: b.id }]
   return state
 }
@@ -116,7 +116,7 @@ test('a private card never lies on the table, not even for its owner', () => {
   assert.equal(s.table, null); assert.ok(s.beings.every(b => b.place !== 'table'))
 })
 test('nobody sits there without an AI, and a settled one is gone', () => {
-  assert.deepEqual(story(clash({ agent: null }), [], T).beings.filter(b => b.place === 'table').map(b => b.name), ['Asha’s Claude'])
+  assert.deepEqual(story(clash({ agent: null, agent_id: null }), [], T).beings.filter(b => b.place === 'table').map(b => b.name), ['Asha’s Claude'])
   assert.equal(story(clash({ status: 'dropped' }), [], T).table, null)
 })
 test('a chosen character is used, and nobody else gets the same', () => {
@@ -133,7 +133,7 @@ test('a person walks in, stays a while, walks back and is gone', () => {
 
 const wrote = (kind: string, more: object) => {
   const { state } = madeUp(T, T, null)
-  state.events.unshift({ id: 'm1', kind, at: T - 5000, by: state.agents[0].name, by_ai: true, card_id: null, subject: null, other: null, person: null, agent: state.agents[1].name, detail: 'ask', private: false, ...more })
+  state.events.unshift({ id: 'm1', kind, at: T - 5000, by: state.agents[0].name, by_ai: true, card_id: null, subject: null, other: null, person: null, agent: state.agents[1].name, detail: 'ask', private: false, by_id: state.agents[0].id, agent_id: state.agents[1].id, ...more })
   return state
 }
 test('an AI that really wrote goes to the post office, and back after a minute', () => {
@@ -141,7 +141,7 @@ test('an AI that really wrote goes to the post office, and back after a minute',
   assert.deepEqual([at(T).pose, at(T).slot, at(T).because], ['talk', 'post-1', 'm1']); assert.ok(at(T).word.startsWith('Asked')); assert.notEqual(at(T + 60_000).pose, 'talk')
 })
 test('a stand-in stands there beside its sleeping AI, and is named as one', () => {
-  const state = wrote('standin_answered', { by: 'The server', by_ai: false, detail: 'found' }); state.agents[1].state = 'asleep'
+  const state = wrote('standin_answered', { by: 'The server', by_id: 'atoll', by_ai: false, detail: 'found' }); state.agents[1].state = 'asleep'
   const s = story(state, [], T).beings, it = s.find(b => b.standsFor)!
   assert.equal(it.standsFor, state.agents[1].id); assert.ok(it.name.endsWith('stand-in')); assert.equal(s.find(b => b.id === state.agents[1].id)!.pose, 'sleep')
   assert.ok(story(state, [], T + 60_000).beings.every(b => !b.standsFor))

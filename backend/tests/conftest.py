@@ -50,7 +50,7 @@ def postgres():
 @pytest.fixture(autouse=True)
 def quick_pins(request, monkeypatch):
     """The PIN hash is slow on purpose. Files that are not about PINs use a quick one. The rest use the real one."""
-    if request.module.__name__ in ("test_cards", "test_privacy", "test_agents", "test_log", "test_attack", "test_joins", "test_ask", "test_imports", "test_models", "test_attack_2", "test_ripple", "test_clash", "test_attack_3", "test_handoff", "test_talk", "test_guard", "test_critic", "test_replay"):
+    if request.module.__name__ in ("test_cards", "test_privacy", "test_agents", "test_log", "test_attack", "test_joins", "test_ask", "test_imports", "test_models", "test_attack_2", "test_ripple", "test_clash", "test_attack_3", "test_handoff", "test_talk", "test_guard", "test_critic", "test_attack_4", "test_replay"):
         monkeypatch.setattr("atoll.keys.PIN_COST", 2)
 
 

@@ -247,6 +247,8 @@ def turned_back(w, viewer: Viewer, card_id: str) -> bool:
     for x in old:
         w.card(x.id, status="agreed", in_force=True)
         w.event("card_restored", viewer.actor, card_id=x.id, other_id=card_id)
+    for x in old:  # a card that came while it was replaced may disagree with it
+        record._announce_clashes(w, viewer, w.c.execute(select(db.card).where(k.id == x.id)).one())
     for before in _rows(w.c, r.team_id == w.team.id, r.card_id.in_([x.id for x in old]), r.state == "taken", r.told_at.is_(None), r.kind == "replaced"):
         # Nobody was told of that change, because this one took over from it. It counts again, so its plan opens again.
         w.c.execute(update(db.ripple).where(r.id == before.id).values(state="planned", done_at=None, opened_at=w.now))
@@ -705,7 +707,7 @@ def listed(c: Connection, viewer: Viewer, most: int = 12, taken: bool = False) -
             items, untouched = [], row.untouched or 0
         names = _describe(c, viewer, {i for p in parts for i in (p.item_id, p.via, *json.loads(p.after)) if i})
         for p in parts:
-            agent, person = _keeper(c, p)
+            agent, person = (p.agent_id, p.person_id) if taken else _keeper(c, p)  # the past keeps who was told then
             items.append(names.get(p.item_id, {"name": "A deleted card", "type": "card"}) | {
                 "id": p.item_id, "part": p.id, "group": "must" if p.place or p.note else p.grp, "why": _reason(p.why, names.get(p.via, {}).get("name")),
                 "because": p.why, "place": p.place, "after": [names[i]["name"] for i in json.loads(p.after) if i in names], "circle": bool(p.circle),

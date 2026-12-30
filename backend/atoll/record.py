@@ -331,7 +331,7 @@ def show(c: Connection, viewer: Viewer, rows) -> list[dict]:
         shown.append(brief(r) | {
             "subject_key": r.subject_key, "also": sorted({x.subject for x in others if x.subject_key != r.subject_key}),
             "reason": r.reason, "source": r.source, "mine": mine,
-            "agent": agents.get(r.agent_id), "agreed_by": names.get(r.agreed_by), "agreed_at": r.agreed_at,
+            "agent": agents.get(r.agent_id), "agent_id": r.agent_id, "agreed_by": names.get(r.agreed_by), "agreed_at": r.agreed_at,
             # Others see only when it was shared. Its owner also sees when it was made.
             "created_at": r.created_at if mine else None, "shared_at": r.shared_at,
             "can_settle": settler == viewer.person_id, "settler": names[settler],
@@ -356,27 +356,33 @@ def _about(row) -> str | None:
     return None if row.shared_at else row.owner_id
 
 
-def _announce_clashes(w: Change, viewer: Viewer, row) -> None:
-    """One event for each clash, visible to exactly the people who can see both cards."""
-    if row.status not in LIVE or not row.value_key or row.type not in ("decision", "fact", "limit"):
-        return
-    l, joined, said = db.link.c, Joined(w.c, w.team.id), clash.answers(w.c, w.team.id)
+def _clashes_of(w: Change, row) -> dict[str, str | None]:
+    """What this card disagrees with now, and who may hear of each: one person, or None for the whole team."""
+    if row.status not in LIVE:
+        return {}
+    l, k, joined, said, out = db.link.c, db.card.c, Joined(w.c, w.team.id), clash.answers(w.c, w.team.id), {}
     replaced = set(w.c.scalars(select(l.to_card).where(l.from_id == row.id, l.kind == "replaces"))) | \
         set(w.c.scalars(select(l.from_id).where(l.to_card == row.id, l.kind == "replaces")))
-    same = w.c.execute(select(db.card).where(db.card.c.team_id == w.team.id,
-                                             db.card.c.subject_key.in_(joined.group(ANYONE, row.subject_key)),
-                                             *_can_clash())).all()
-    for other in same:
-        if other.id in replaced or not _clashing(row, other, said):
-            continue
-        # The person who will hear of it must be able to see the join, too.
-        hears = None if row.shared_at and other.shared_at else other.owner_id if row.shared_at else row.owner_id
-        if other.subject_key not in joined.group(hears, row.subject_key):
+    named = {i for pair, answer in said.items() if answer.disagree and row.id in pair for i in pair - {row.id}}  # a person said so, whatever they are called
+    pointed = w.c.execute(select(db.card).where(k.team_id == w.team.id, k.id.in_(named), *_can_clash()[::2])).all() if named else []
+    same = w.c.execute(select(db.card).where(k.team_id == w.team.id, k.subject_key.in_(joined.group(ANYONE, row.subject_key)),
+                                             *_can_clash())).all() if row.value_key and row.type in ("decision", "fact", "limit") else []
+    for other in [*pointed, *same]:
+        if other.id in replaced or other.id in out or other.id not in named and not _clashing(row, other, said):
             continue
         if not row.shared_at and not other.shared_at and row.owner_id != other.owner_id:
             continue  # two people's private cards: tell nobody
         only_for = None if row.shared_at and other.shared_at else other.owner_id if row.shared_at else row.owner_id
-        w.event("clash", viewer.actor, only_for, card_id=row.id, other_id=other.id)
+        # The person who will hear of it must be able to see the join, too.
+        if other.id in named or other.subject_key in joined.group(only_for, row.subject_key):
+            out[other.id] = only_for
+    return out
+
+
+def _announce_clashes(w: Change, viewer: Viewer, row) -> None:
+    """One event for each clash, visible to exactly the people who can see both cards."""
+    for other_id, only_for in _clashes_of(w, row).items():
+        w.event("clash", viewer.actor, only_for, card_id=row.id, other_id=other_id)
 
 
 def _both_hold(said: dict, a, b) -> bool:
@@ -602,13 +608,11 @@ def share(store, viewer, card_id, version, key) -> dict:
                 if card_id in (a.id, b.id) and a.shared_at and b.shared_at:
                     w.event("subjects_joined" if match.same else "subjects_kept_apart", viewer.actor, card_id=a.id,
                             other_id=b.id, person_id=match.person_id)
-            for pair, answer in clash.answers(w.c, w.team.id).items():
-                if card_id in pair:
-                    a, b = (w.c.execute(select(db.card).where(db.card.c.id == i)).one() for i in (answer.card_a, answer.card_b))
-                    if a.shared_at and b.shared_at and "deleted" not in (a.status, b.status):
-                        w.event("clash_confirmed" if answer.disagree else "clash_denied", viewer.actor, card_id=a.id, other_id=b.id,
-                                person_id=answer.person_id)
-            _announce_clashes(w, viewer, row)
+            _announce_clashes(w, viewer, row)  # also a pair that somebody answered before. Nothing says that it was answered then
+            l, k, a = db.link.c, db.work.c, db.agent.c
+            for x in w.c.execute(select(l.from_id, k.agent_id).join(db.work, k.id == l.from_id).join(db.agent, a.id == k.agent_id).where(
+                    l.to_card == card_id, l.from_kind == "work", l.kind == "relies_on", l.confirmed.is_(True), a.stopped_at.is_(None))).all():
+                w.event("link_added", viewer.actor, work_id=x.from_id, other_id=card_id, agent_id=x.agent_id)  # the team sees this link from now on, so it is told now
         return show_one(w.c, viewer, card_id)
 
 
@@ -626,9 +630,11 @@ def edit(store, viewer, card_id, version, key, given: dict) -> dict:
             whole = {name: getattr(row, name) for name in ("subject", "value", "text", "reason", "proof", "source")}
             if fields.get("proof", row.proof) != row.proof and not row.source.startswith("http"):
                 whole["source"] = ""  # it says who said these exact words, in an import. Other words need another source
+            before = _clashes_of(w, row)
             w.card(card_id, **_finish(whole | fields))
             new = access.find_card(w.c, viewer, card_id)
-            w.event("card_edited", viewer.actor, _about(new), card_id=card_id)
+            w.event("card_edited", viewer.actor, _about(new), card_id=card_id,
+                    detail=None if any(getattr(new, f) != getattr(row, f) for f in ("subject", "value", "text")) else "only why")
             if new.subject_key != row.subject_key:  # the person joined the old words, not the new ones
                 for match, a, b in Joined(w.c, w.team.id).rows:
                     if card_id in (a.id, b.id):
@@ -641,6 +647,13 @@ def edit(store, viewer, card_id, version, key, given: dict) -> dict:
                         _pair_event(w, viewer, "clash_reopened", a, b)
             if (new.subject_key, new.value_key) != (row.subject_key, row.value_key):
                 _announce_clashes(w, viewer, new)
+            now = _clashes_of(w, new)
+            for other_id, only_for in now.items():
+                if other_id not in before and (new.subject_key, new.value_key) == (row.subject_key, row.value_key):
+                    w.event("clash", viewer.actor, only_for, card_id=card_id, other_id=other_id)
+            for other_id, only_for in before.items():
+                if other_id not in now:
+                    w.event("clash_over", viewer.actor, only_for, card_id=card_id, other_id=other_id)
         return show_one(w.c, viewer, card_id)
 
 

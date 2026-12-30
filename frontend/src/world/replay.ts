@@ -39,7 +39,7 @@ export function moment(past: Past, live: State, at: number): Moment {
 
 const NEAR = 3_000
 /** When something happened, in order. Playing skips the quiet time between two of them. */
-export const beats = (past: Past) => [...new Set(past.events.map(e => e.at))].sort((a, b) => a - b)
+export const beats = (past: Past) => [...new Set([...past.events.map(e => e.at), ...Object.values(past.agents).flatMap(steps => steps.map(([at]) => at))])].filter(at => at > past.from).sort((a, b) => a - b)
 /** Where the clock goes after a little time of playing. After each event everybody gets time to walk before a quiet stretch is skipped. */
 export function onward(beats: number[], at: number, by: number, end: number, rest = 40_000) {
   const next = at + by, last = beats.findLast(b => b <= at) ?? -Infinity, coming = beats.find(b => b > at)

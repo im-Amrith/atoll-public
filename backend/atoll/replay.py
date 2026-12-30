@@ -50,8 +50,16 @@ def past(store: Store, viewer: Viewer, hours: int) -> dict:
     with db.reading(store.engine) as c:
         rows = c.execute(select(db.event).where(access.visible_events(viewer), e.kind != "activity").order_by(e.seq.desc()).limit(MOST)).all()[::-1]
         # nobody sees what happened before they came, or while they were away
-        came = max((r.at for r in rows if r.person_id == viewer.person_id and r.kind in ("team_created", "person_joined", "person_returned")), default=rows[0].at if rows else now)
+        came, away = rows[0].at if rows else now, False
+        for r in rows:
+            if r.person_id == viewer.person_id:
+                away = away or r.kind == "person_left"
+                if r.kind in ("team_created", "person_joined") or r.kind == "person_returned" and away:  # a new key alone is no absence
+                    came, away = r.at, False
         start = max(now - hours * HOUR, came, rows[0].at if len(rows) == MOST else 0)
+        shown = [r for r in rows if r.at >= start][-SHOWN:]
+        if len(shown) == SHOWN:
+            start = max(start, shown[0].at)  # nothing is left out in silence. With so many events it begins later
         newest = select(func.max(e.seq)).where(access.visible_events(viewer), e.kind == "activity", e.at <= start).group_by(e.actor_id)
         doing = c.execute(select(db.event).where(access.visible_events(viewer), e.kind == "activity", or_(e.at > start, e.seq.in_(newest)))
                           .order_by(e.seq.desc()).limit(MOST)).all()
@@ -60,7 +68,6 @@ def past(store: Store, viewer: Viewer, hours: int) -> dict:
         team = c.execute(select(db.team).where(db.team.c.id == viewer.team_id)).one()
         links = _links(c, viewer, rows, seen_from)
         changes, parts = _changes(c, viewer, rows)
-        shown = [r for r in rows if r.at >= start][-SHOWN:]
         out = {"cards": cards, "agents": _agents(c, viewer, every, now), "people": _people(c, viewer, rows, team.owner_id), "links": links,
                "clashes": _clashes(c, viewer, rows), "ripples": changes, "parts": parts, "imports": _imports(c, viewer, rows), "moves": _moves(c, viewer, rows)}
         return {"from": start, "to": now, "events": views._told(c, viewer, shown[::-1])} | {k: x.since(start) for k, x in out.items()}
@@ -83,16 +90,21 @@ def _cards(c, viewer: Viewer, rows) -> tuple[Steps, dict[str, int]]:
         i, row = card["id"], found[card["id"]]
         mine, events = row.owner_id == viewer.person_id, about.get(row.id, [])
         seen_from[i] = begin = row.created_at if mine else row.shared_at
-        first = {f: card[f] for f in ("id", "type", "subject", "value", "text", "proof", "owner", "subject_key", "reason", "source", "mine", "agent", "created_at", "settler")}
+        first = {f: card[f] for f in ("id", "type", "subject", "value", "text", "proof", "owner", "subject_key", "reason", "source", "mine", "agent", "created_at", "settler", "agent_id")}
         turns = [r for r in events if r.kind in ("card_agreed", "card_replaced", "card_objected", "card_kept", "card_dropped", "card_restored")]
         status, force = ("proposed", False) if turns else (row.status, row.in_force)
-        edits = [r.at for r in events if r.kind == "card_edited"]
+        edits, reasons = [r.at for r in events if r.kind == "card_edited" and r.detail is None], [r.at for r in events if r.kind == "card_edited"]
         out.add(i, begin, **first, version="", status=status, in_force=force, shared=False, shared_at=None, agreed_by=None, agreed_at=None, can_settle=False,
                 objections=[], clashes=[], would_replace=[], may_rely_on=[], reworded=bool(edits))
         if row.shared_at:
             out.add(i, row.shared_at, shared=True, shared_at=row.shared_at)
         if edits:
-            out.add(i, max(edits), reworded=False)  # the words of before are not kept anywhere
+            # the words of before are not kept anywhere, and the later ones were not true then
+            out.add(i, begin, value="", text="(its words were changed later)")
+            out.add(i, max(edits), reworded=False, value=first["value"], text=first["text"])
+        if reasons:
+            out.add(i, begin, reason="", proof="", source="")
+            out.add(i, max(reasons), reason=first["reason"], proof=first["proof"], source=first["source"])
         for r in turns:
             if r.kind == "card_agreed":
                 status, force = "agreed", True
@@ -130,11 +142,11 @@ def _agents(c, viewer: Viewer, rows, now: int) -> Steps:
     out, w = Steps(), db.work.c
     base = {a["id"]: a for a in views.agents(c, viewer, now)}
     words = dict(c.execute(select(w.id, w.text).where(w.team_id == viewer.team_id)).all())
-    for r in rows:
-        if r.kind == "agent_added" and r.agent_id in base:
-            a = base[r.agent_id]
-            out.add(r.agent_id, r.at, **{k: a[k] for k in ("id", "name", "tool", "owner", "mine")}, state="never", stopped=False, activity=None, activity_at=None,
+    for i, made in c.execute(select(db.agent.c.id, db.agent.c.created_at).where(db.agent.c.team_id == viewer.team_id)).all():
+        if a := base.get(i):
+            out.add(i, made, **{k: a[k] for k in ("id", "name", "tool", "owner", "mine")}, state="never", stopped=False, activity=None, activity_at=None,
                     last_at=None, connected_at=None, task=None, task_state=None, task_at=None, work=None, look=None, may_share=None, reconnect=False)
+    for r in rows:
         if r.actor_kind == "agent" and r.actor_id in out.of:
             what = {"last_at": r.at}
             if r.kind == "activity":
@@ -165,23 +177,18 @@ def _people(c, viewer: Viewer, rows, owner: str) -> Steps:
 
 def _clashes(c, viewer: Viewer, rows) -> Steps:
     k, out, on = db.card.c, Steps(), {}
-    kinds = ("clash", "clash_confirmed", "clash_denied", "clash_reopened", "subjects_kept_apart", "join_undone")
-    about = [r for r in rows if r.card_id and (r.kind in kinds or r.kind == "card_edited")]
-    keys = {r.id: r for r in c.execute(select(k.id, k.subject_key, k.value_key).where(access.visible_cards(viewer), k.id.in_({i for r in about if r.kind in kinds for i in (r.card_id, r.other_id)})))}
+    kinds = ("clash", "clash_confirmed", "clash_denied", "subjects_kept_apart", "join_undone", "clash_over")
+    about = [r for r in rows if r.card_id and r.kind in kinds]
+    keys = set(c.scalars(select(k.id).where(access.visible_cards(viewer), k.id.in_({i for r in about for i in (r.card_id, r.other_id)}))))
 
     def turn(pair, at: int, yes: bool) -> None:
-        if len(pair) == 2 and pair <= keys.keys() and on.get(pair, False) != yes:
+        if len(pair) == 2 and pair <= keys and on.get(pair, False) != yes:
             on[pair] = yes
             a, b = sorted(pair)
             out.add(a + b, at, card_id=a, other_id=b, gone=not yes)
 
     for r in about:
-        if r.kind == "card_edited":  # other words can end a clash. The same change says so if there is a new one
-            for pair in [p for p, yes in on.items() if yes and r.card_id in p]:
-                a, b = (keys[i] for i in pair)
-                turn(pair, r.at, a.subject_key == b.subject_key and a.value_key != b.value_key)
-        else:
-            turn(frozenset((r.card_id, r.other_id)), r.at, r.kind in ("clash", "clash_confirmed", "clash_reopened"))
+        turn(frozenset((r.card_id, r.other_id)), r.at, r.kind in ("clash", "clash_confirmed"))
     return out
 
 
@@ -195,7 +202,16 @@ def _changes(c, viewer: Viewer, rows) -> tuple[Steps, Steps]:
         i, row = x["id"], own[x["id"]]
         by_card.setdefault(row.card_id, []).append(x)
         changes.add(i, x["opened_at"], id=i, kind=x["kind"], state="planned", paused=False, by=x["by"], opened_at=x["opened_at"], done_at=None, card=x["card"], before=x["before"],
-                    untouched=0, seen="", may_run=False)
+                    untouched=0, seen="", may_run=False, gone=False)
+        # another change took over from it, and later its plan opened again. The row knows only the newest opening
+        times = {y.opened_at for y in own.values() if y.card_id == row.card_id}
+        for r in rows:
+            if r.kind == "ripple_opened" and r.card_id == row.card_id and r.at not in times and r.at < x["opened_at"]:
+                changes.add(i, r.at, id=i, kind=x["kind"], state="planned", paused=False, by=x["by"], opened_at=r.at, done_at=None, card=x["card"], before=x["before"], untouched=0, seen="",
+                            may_run=False, gone=False)
+                over = next((y.at for y in rows if y.kind in ("card_replaced", "card_dropped") and y.card_id == row.card_id and y.at > r.at), None)
+                if over and over < x["opened_at"]:
+                    changes.add(i, over, **GONE)
         if row.state == "taken" and row.done_at:
             changes.add(i, row.done_at, **GONE)
         items[i] = {(p["id"], p["only_you"]): p for p in x["items"] if p.get("part") and p["group"] == "must"}

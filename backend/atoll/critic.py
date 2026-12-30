@@ -19,13 +19,15 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
 MOST_LINES, LINE, AT_ONCE, MOST_FILES, MOST_BYTES = 600, 300, 100, 100, 8_000_000
 A_DAY, KEPT, DAY = 30, 50, 86_400_000
 
-BREAKS = hosted._object(breaks={"type": "array", "items": hosted._object(line=hosted.TEXT, card=hosted.TEXT)})
-BREAKS_RULES = (
+TOUCHED = hosted._object(touched={"type": "array", "items": hosted._object(card=hosted.TEXT, line=hosted.TEXT, why=hosted.TEXT, does={"type": "string", "enum": ["follows", "against", "unrelated"]})})
+TOUCHED_RULES = (
     "You check a change to a project against what its team decided. You get cards, and new lines of files with an id each. "
-    "Name each line that goes against a card: it uses, sets, allows or says something else than the card decided, or goes over its limit. "
-    "Compare meanings, not words: a product name can stand for a kind of thing, and amounts, sizes and times may have to be worked out. "
-    "Name only the line that states it, not the lines around it. A line that follows a card, only checks a limit, or is about another matter goes against nothing. "
-    "Most lines go against nothing, and often the list is empty. Never guess.")
+    "Go through the cards one after the other. For each card, look for every line that sets, uses, allows or says something the card decides about, and list it. "
+    "For each such line: first why, in up to 20 words, with the value in the line and the value on the card side by side, worked out in the same unit. "
+    'Then does: "against" if the line leads to something else than the card says or goes over its limit. "follows" if it does what the card says, stays inside the limit or checks it. '
+    '"unrelated" if it only shares a word or topic. '
+    "Compare meanings, not words: a product or a setting can stand for a kind of thing, a date can be a weekend, and seconds, bytes and prices may have to be worked out. "
+    "Name the line that states it, not the lines around it. Leave out cards that no line touches. Never guess.")
 
 
 def address(text: str) -> tuple[str, int]:
@@ -101,14 +103,14 @@ def compare(new: list[tuple[str, int, str]], may: list, ask) -> tuple[list[tuple
         part = {f"n{n}": x for n, x in enumerate(new[start:start + AT_ONCE], 1)}
         shown = "\n".join(hosted._inside({"id": s, "file": p or "about the change", "line": w}) for s, (p, _, w) in part.items())
         try:
-            said = ask(BREAKS_RULES, f"<cards>\n{told}\n</cards>\n<lines>\n{shown}\n</lines>", BREAKS, 600).get("breaks")
+            said = ask(TOUCHED_RULES, f"<cards>\n{told}\n</cards>\n<lines>\n{shown}\n</lines>", TOUCHED, 1200).get("touched")
             if not isinstance(said, list):
                 raise hosted.Failed("another shape")
         except hosted.Failed:
             whole = False
             continue
         helped = hosted.COMPANY
-        found += [(*part[x["line"]][:2], short[x["card"]]) for x in said if isinstance(x, dict) and x.get("line") in part and x.get("card") in short]
+        found += [(*part[x["line"]][:2], short[x["card"]]) for x in said if isinstance(x, dict) and x.get("does") == "against" and x.get("line") in part and x.get("card") in short]
     return list(dict.fromkeys(found)), helped, whole
 
 

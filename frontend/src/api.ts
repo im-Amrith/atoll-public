@@ -3,7 +3,7 @@ export type Brief = {
   owner: string; status: string; in_force: boolean; shared: boolean
 }
 export type Card = Brief & {
-  subject_key: string; reason: string; source: string; mine: boolean; agent: string | null
+  subject_key: string; reason: string; source: string; mine: boolean; agent: string | null; agent_id: string | null
   agreed_by: string | null; agreed_at: number | null; created_at: number | null; shared_at: number | null
   can_settle: boolean; settler: string
   /** Only in replay: its words were changed after this moment. */
@@ -25,6 +25,8 @@ export type Agent = {
 export type Happened = {
   id: string; kind: string; at: number; by: string; by_ai: boolean; card_id: string | null; subject: string | null
   other: string | null; person: string | null; agent: string | null; detail: string | null; private: boolean
+  /** Who did it and which AI it is about. Two of them can have the same name. */
+  by_id: string; agent_id: string | null
 }
 export type State = {
   now: number; team: { id: string; name: string }

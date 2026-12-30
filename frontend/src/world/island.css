@@ -42,7 +42,7 @@
 .island.past { background: #fffdf7; }
 .island.past .view { bottom: 8rem; }
 .island.past .panel { bottom: 8.8rem; }
-.replay { position: absolute; left: 0; right: 0; bottom: 0; height: 8rem; box-sizing: border-box; margin: 0; padding: 0.5rem 1rem; background: #fffdf7; color: #0b3954; z-index: 2; display: grid; gap: 0; align-content: space-between; }
+.replay { position: absolute; left: 0; right: 0; bottom: 0; height: 8rem; box-sizing: border-box; margin: 0; padding: 0.5rem 1rem; background: #fffdf7; color: #0b3954; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: space-between; }
 .replay .what { margin: 0; display: flex; gap: 0.7rem; }
 .replay .what b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .replay .what span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
