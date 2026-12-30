@@ -143,18 +143,19 @@ def opened(w, viewer: Viewer, card_id: str, kind: str) -> None:
                                          state="planned", opened_at=w.now))
     row = _rows(w.c, r.id == ripple_id)[0]
     changed = _changed(w.c, row)
-    carried = False
+    carried = {}  # one part for each item, even if two changes became one
     for before in _rows(w.c, r.team_id == w.team.id, r.state.in_(OPEN), r.id != ripple_id, r.card_id.in_([*changed, card_id])):
         w.c.execute(update(db.ripple).where(r.id == before.id).values(state="taken", done_at=w.now))
         for p in _parts(w.c, before.id):
-            if p.note and not p.confirmed_at and not p.ended:  # it acts on news that is old now
+            if p.note and not p.confirmed_at and not p.ended and (p.item_id, p.only_for) not in carried:  # it acts on news that is old now
                 values = {k: getattr(p, k) for k in ("item_kind", "item_id", "agent_id", "person_id", "only_for", "told_at")}
                 w.c.execute(insert(db.ripple_part).values(team_id=w.team.id, id=record.new_id(), ripple_id=ripple_id, grp="must",
                                                           why="told", place=0, after="[]", note="", ended="", **values))
-                carried = True
+                carried[p.item_id, p.only_for] = True
     found = work_out(w.c, w.team.id, changed, card_id if kind == "replaced" else None)
     nothing = not carried and not any(x.group == "must" or x.group == "check" and x.why != "unknown" for x in found.plan.items.values())
     w.event("ripple_opened", viewer.actor, card_id=card_id)
+    _one_note(w, ripple_id)
     for p in _parts(w.c, ripple_id):
         _note(w, row, p, "stop")
     if nothing:  # decided from shared cards alone, or a plan that waits for no visible reason would give a private one away
@@ -171,6 +172,21 @@ def _add_private(w, row, found: Found, changed: list[str]) -> None:
         for x in _extra(found, own, person):
             if x.id not in team_parts:
                 _part(w, row, own, x, person, x.place or len(own.plan.order) + 1)
+    _one_note(w, row.id)
+
+
+def _one_note(w, ripple_id: str) -> None:
+    """A private part ends when the team's own plan has the same item, so its AI hears of it once. Only its owner sees that it ended."""
+    q, parts = db.ripple_part.c, _parts(w.c, ripple_id)
+    open_ = {p.item_id for p in parts if p.only_for is None and (p.place or p.note)}
+    w.c.execute(update(db.ripple_part).where(q.id.in_([p.id for p in parts if p.only_for and p.item_id in open_])).values(ended="gone"))
+
+
+def went(w, card_id: str) -> None:
+    """A card was dropped or deleted. Whoever waited for it can go on."""
+    q, r = db.ripple_part.c, db.ripple.c
+    w.follow += w.c.scalars(select(r.id).join(db.ripple_part, q.ripple_id == r.id).where(
+        q.item_id == card_id, r.team_id == w.team.id, r.state.in_(("running", "back", "done")), r.paused_at.is_(None)).distinct()).all()
 
 
 def _with_private(c: Connection, team_id: str) -> list[str]:
@@ -220,12 +236,23 @@ def turned_back(w, viewer: Viewer, card_id: str) -> bool:
                                             k.status == "replaced")).all()
     others = set(w.c.scalars(select(l.to_card).join(db.card, k.id == l.from_id).where(
         l.to_card.in_([x.id for x in old]), l.kind == "replaces", l.from_id != card_id, k.in_force.is_(True)))) if old else set()
-    old = [x for x in old if x.id not in others]
+    joined, said = Joined(w.c, w.team.id), record.clash.answers(w.c, w.team.id)
+    force = w.c.execute(select(k.id, k.subject_key, k.shared_at).where(k.team_id == w.team.id, k.in_force.is_(True), k.type == "decision",
+                                                                       k.id != card_id)).all()
+    # A newer decision on the same subject stays. Two opposite ones must never be in force.
+    old = [x for x in old if x.id not in others and not any(
+        f.subject_key in joined.group(None, x.subject_key) and not record._both_hold(said, x, f) for f in force)]
     if not old:
         return False
     for x in old:
         w.card(x.id, status="agreed", in_force=True)
         w.event("card_restored", viewer.actor, card_id=x.id, other_id=card_id)
+    for before in _rows(w.c, r.team_id == w.team.id, r.card_id.in_([x.id for x in old]), r.state == "taken", r.told_at.is_(None), r.kind == "replaced"):
+        # Nobody was told of that change, because this one took over from it. It counts again, so its plan opens again.
+        w.c.execute(update(db.ripple).where(r.id == before.id).values(state="planned", done_at=None, opened_at=w.now))
+        w.c.execute(update(db.ripple_part).where(db.ripple_part.c.ripple_id == before.id).values(
+            note="", note_at=None, told_at=None, seen_at=None, confirmed_at=None, place=0, ended=""))
+        w.event("ripple_opened", viewer.actor, card_id=before.card_id)
     row = _newest(w, card_id)
     if row is None:  # it changed before Atoll had ripples
         w.c.execute(insert(db.ripple).values(team_id=w.team.id, id=record.new_id(), card_id=card_id, kind="replaced",
@@ -242,7 +269,7 @@ def turned_back(w, viewer: Viewer, card_id: str) -> bool:
         else:
             w.c.execute(update(db.ripple_part).where(q.id == p.id).values(place=0, ended="" if p.ended != "gone" else "gone"))
     # Work that began on the new choice since then was never a part of this. It must hear of it, too.
-    have = {p.item_id for p in parts if p.told_at}
+    have = {(p.item_id, p.only_for) for p in parts if p.told_at}
     found = work_out(w.c, w.team.id, [card_id], None)
     fresh = [(x, None) for x in found.plan.items.values()]
     for person in _with_private(w.c, w.team.id):
@@ -250,9 +277,10 @@ def turned_back(w, viewer: Viewer, card_id: str) -> bool:
         fresh += [(x, person) for x in _extra(found, own, person)]
         found.rows.update(own.rows)
     for x, only_for in fresh:
-        if x.group == "must" and x.id not in have and not any(x.id == o.id for o in old):
+        if x.group == "must" and not {(x.id, None), (x.id, only_for)} & have and not any(x.id == o.id for o in old):
             _note(w, row, _part(w, row, found, x, only_for, x.place), "back")
-            have.add(x.id)
+            have.add((x.id, only_for))
+    _one_note(w, row.id)
     _advance(w, _rows(w.c, r.id == row.id)[0])
     return True
 
@@ -278,7 +306,7 @@ def _part(w, row, found: Found, x: planner.Placed, only_for: str | None, place: 
 
 def _store_plan(w, row, found: Found, include: set[str]) -> None:
     """Keeps the plan that the person saw. Place 0 means that nobody is told about it."""
-    last = len(found.plan.order)
+    last, have, new = len(found.plan.order), {p.item_id for p in _parts(w.c, row.id) if p.only_for is None}, []
     for x in found.plan.items.values():
         if x.group == "must":
             _part(w, row, found, x, None, x.place)
@@ -286,8 +314,16 @@ def _store_plan(w, row, found: Found, include: set[str]) -> None:
             last += 1
             via = [x.via] if x.via in found.plan.order else []
             _part(w, row, found, x, None, last, "must", via)
-        elif x.group == "check":
+        elif x.group == "check" and x.id in have:
             _part(w, row, found, x, None, 0)
+        elif x.group == "check":
+            agent_id, person_id = _who(found, x.id)
+            new.append({"team_id": w.team.id, "id": record.new_id(), "ripple_id": row.id, "agent_id": agent_id, "person_id": person_id,
+                        "item_kind": "work" if hasattr(found.rows[x.id], "text") else "card", "item_id": x.id, "only_for": None, "grp": x.group,
+                        "why": x.why, "via": x.via if x.via != "X" else None, "place": 0, "after": json.dumps(list(x.after)), "circle": x.circle,
+                        "note": "", "ended": ""})
+    if new:  # hundreds of them in a large team
+        w.c.execute(insert(db.ripple_part), new)
     untouched = sum(x.group == "none" for x in found.plan.items.values())
     w.c.execute(update(db.ripple).where(db.ripple.c.id == row.id).values(untouched=untouched))
 
@@ -453,6 +489,8 @@ def _now_relies(w, p, card_id: str) -> None:
     l = db.link.c
     if p.item_id == card_id:
         return
+    if p.only_for and (p.item_kind == "work" or w.c.scalar(select(db.card.c.shared_at).where(db.card.c.id == p.item_id))):
+        return  # everyone would see this link, and it comes from a private card. The way through that card stays
     there = w.c.scalar(select(l.id).where(l.from_id == p.item_id, l.to_card == card_id, l.kind == "relies_on"))
     if there:
         w.c.execute(update(db.link).where(l.id == there).values(confirmed=True))
@@ -650,6 +688,7 @@ def listed(c: Connection, viewer: Viewer, most: int = 12) -> list[dict]:
         changed, seen = _changed(c, row), ""
         cards = {x.id: x for x in c.execute(access.cards(viewer, k.id.in_([row.card_id, *changed])))}
         parts = [p for p in _parts(c, row.id) if p.only_for in (None, viewer.person_id)]
+        parts = [p for p in parts if not (p.only_for and p.ended == "gone")]
         own = {p.item_id for p in parts if p.only_for}
         parts = [p for p in parts if p.only_for or p.item_id not in own]
         if row.state == "planned":

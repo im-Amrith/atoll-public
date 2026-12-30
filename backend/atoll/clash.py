@@ -56,6 +56,12 @@ NUMBER = re.compile(r"(?i)(₹|\$|€|£|\b(?:rs\.?|inr|aed|usd))?\s?((?<![\w.,]
 NO = re.compile(r"(?i)(?<!\w)(?:no|not|never|none|nothing|nobody|without|off|don['’]?t|cannot|can['’]?t|isn['’]?t|won['’]?t|stop(?:ped)?|closed|"
                 r"until after|waits?|free|refused?|banned|illa|venda|nahi|nahin|नहीं|मना|ഇല്ല|വേണ്ട|സൗജന്യ\w*)(?!\w)")
 YES = re.compile(r"(?i)(?<!\w)(?:yes|always|allowed|allow|may|can|on|offered|needed|required|must|ship|goes out|open|post|accept(?:ed)?|show|see|pays?|हाँ|हां|വേണം)(?!\w)")
+LEADS_NO = re.compile(r"(?i)^\W*(?:no|not|never|none|nothing|without|कोई|नहीं)(?!\w)")
+INSTEAD = re.compile(r"(?i)(?<!\w)(?:instead of|over|rather than|not|from|replaces|than)(?!\w)")
+OPPOSITE = [("in", "out"), ("on", "off"), ("open", "closed"), ("before", "after"), ("with", "without"), ("public", "private"), ("manual", "automatic")]
+RATE = re.compile(r"(?i)(?:\ba|\bper|\ban|\beach|\bevery|/)\s?(hour|day|week|month|quarter|year)\b|\b(hourly|daily|weekly|monthly|quarterly|yearly|annually)\b")
+OFTEN = {"hourly": "hour", "daily": "day", "weekly": "week", "monthly": "month", "quarterly": "quarter", "yearly": "year", "annually": "year"}
+VERSION = re.compile(r"\b\d+(?:\.\d+){2,}\b")
 ONLY = re.compile(r"(?i)(?<!\w)(?:only|alone|sirf|just|mathram|nothing else|not anywhere else|every(?:thing|one)?|all|always|directly|सिर्फ|मात्र|मुझे)(?!\w)")
 TOO = re.compile(r"(?i)(?<!\w)(?:too|also|as well|another|bhi|भी|once a week|sometimes)(?!\w)")
 MANY = re.compile(r"(?i)\b(?:options|languages|channels|sponsors?|partners|methods|places|where we (?:sell|post|advertise))\b")
@@ -169,14 +175,38 @@ def _limit_broken(limit, other) -> bool | None:
     return None
 
 
+def _short_for(few: str, many: str) -> bool:
+    """AWS is Amazon Web Services."""
+    letters = "".join(w[0] for w in _words(many))
+    return len(letters) > 2 and "".join(_words(few)) == letters
+
+
+def _rates(text: str) -> set[str]:
+    return {m[1].lower() if m[1] else OFTEN[m[2].lower()] for m in RATE.finditer(text)}
+
+
 def _same_choice(a, b) -> bool | None:
     """True for the same choice in other words, False for another one, None if the words do not say."""
-    if value_key(a.value) == value_key(b.value):
+    if value_key(a.value) == value_key(b.value) or _short_for(a.value, b.value) or _short_for(b.value, a.value):
         return True
+    rates = _rates(a.value), _rates(b.value)
+    if rates[0] and rates[1]:
+        if rates[0] != rates[1]:
+            return False
+        if not content(RATE.sub(" ", a.value)) | content(RATE.sub(" ", b.value)) and not amounts(a.value) | amounts(b.value):
+            return True
+    versions = set(VERSION.findall(a.value)), set(VERSION.findall(b.value))
+    if versions[0] and versions[1] and versions[0] != versions[1]:
+        return False
+    tokens = set(_words(a.value)), set(_words(b.value))
+    for one, two in OPPOSITE:
+        if any(one in p and two in q and two not in p and one not in q and (p - {one}) == (q - {two}) for p, q in (tokens, tokens[::-1])):
+            return False
     x, y = amounts(a.value), amounts(b.value)
     no = [bool(NO.search(v.value)) for v in (a, b)]
     if no[0] != no[1] and (x == y or not x or not y) and (x or y):  # "with version 1" and "not in version 1", "free" and "₹40"
-        return None if x != y and not {k for k, _ in x | y} & {"inr", "usd", "eur", "gbp", "aed"} else False
+        money = {k for k, _ in x | y} & {"inr", "usd", "eur", "gbp", "aed"}
+        return False if x == y or money or LEADS_NO.search((a if no[0] else b).value) else None
     kinds_x, kinds_y = {k for k, _ in x}, {k for k, _ in y}
     words_x, words_y = content(a.value), content(b.value)
     if x and y:
@@ -194,6 +224,8 @@ def _same_choice(a, b) -> bool | None:
     if no[0] != no[1]:
         said = b if no[0] else a
         denies = a if no[0] else b
+        if LEADS_NO.search(denies.value) and content(said.value) and content(said.value) == content(denies.value) - {"not", "no"}:
+            return False  # "MySQL" and "not MySQL"
         if NO.search(said.text) and not YES.search(said.value):
             return True  # both say no, one of them only in its sentence
         if not content(said.value) <= content(denies.value) or YES.search(said.value) or YES.search(said.text):
@@ -204,16 +236,27 @@ def _same_choice(a, b) -> bool | None:
             fewer = 0 if len(words_x) < len(words_y) else 1
             return not (only[fewer] and len(words_x) != len(words_y) and re.search(r"(?i)\band\b|,", (b if fewer == 0 else a).value))
         text_x, text_y = content(a.text) | words_x, content(b.text) | words_y
-        if _inside(words_x, text_y) and _inside(words_y, text_x):
+        if _inside(words_x, text_y) and _inside(words_y, text_x) and not INSTEAD.search(a.text) and not INSTEAD.search(b.text):
             return True
     return False
+
+
+def _another_name(a, b) -> bool:
+    """React and React Native: one more name after the same word can be a detail or another thing. Only a person knows."""
+    few, many = sorted((a.value.split(), b.value.split()), key=len)
+    return len(few) == 1 and len(many) == 2 and many[0].casefold() == few[0].casefold() and many[1][:1].isupper() and many[1].isalpha()
+
+
+def _too(x) -> bool:
+    """It says that this choice comes on top of others. "We also use it for receipts" does not."""
+    return bool(TOO.search(x.value) or TOO.search(x.text) and content(x.value) & content(x.text))
 
 
 def _several(a, b) -> bool:
     """Both can be true at once: "Hindi too", or two facts that each name one of many."""
     if MANY.search(a.subject) and MANY.search(b.subject) and not ONLY.search(f"{a.text} {b.text}"):
         return True
-    if TOO.search(a.value + " " + a.text) or TOO.search(b.value + " " + b.text):
+    if _too(a) or _too(b):
         return True
     return a.type == b.type == "fact" and not (amounts(a.value) and amounts(b.value))
 
@@ -235,10 +278,12 @@ def _judge(a, b, same: bool) -> str:
         whole = [bool(NO.search(f"{x.value} {x.text}")) for x in (a, b)]
         return "ask" if whole[0] != whole[1] else ""
     alike_ = _same_choice(a, b)
+    if alike_ and same and _another_name(a, b):
+        return "ask"
     if alike_ is not False:
         return ""
     if _several(a, b):
-        return "ask" if same and not (TOO.search(a.value + " " + a.text) or TOO.search(b.value + " " + b.text)) else ""
+        return "ask" if same and not (_too(a) or _too(b)) else ""
     return "disagree" if same else "ask"
 
 

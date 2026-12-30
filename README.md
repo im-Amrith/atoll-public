@@ -2,7 +2,7 @@
 
 Atoll remembers what a small remote team decided, and keeps every person's AI working from it.
 
-**Where it stands:** step 2 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, and import old chats. The ripple is being built. The 3D island is not built yet. See `docs/PLAN.md`.
+**Where it stands:** step 3 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, import old chats, and see which AIs a changed decision reaches, in which order. The 3D island is not built yet. See `docs/PLAN.md`.
 
 ## Try it on Windows
 
@@ -12,7 +12,8 @@ You need Python 3.12 and Node 22 or newer. Double-click `start.bat`. It installs
 2. Choose **Write a card**, share it, then **Agree to** it.
 3. Choose **Connect an AI**, copy one line and paste it into PowerShell. It asks for your project folder, sets everything up and says "Connected". Atoll works only in that folder.
 4. Type a question under **Ask**, or choose **Import** to read an old chat, a Slack export, notes or a GitHub repository. You review every proposal.
-5. Choose **Invite a person** and open the link in a private window to see a teammate's side.
+5. Choose **Change this decision** on an agreed one. Before you agree the new one, you see what it touches. Then **Tell the AIs** and watch each go from told to seen to confirmed.
+6. Choose **Invite a person** and open the link in a private window to see a teammate's side.
 
 ## The hosted site
 
@@ -59,6 +60,7 @@ The team owner makes a new invite for them. That ends the old key, PIN and sign-
 - Software that controls your browser could still act as you while your PIN is fresh.
 - The team owner can cancel a person's key and make a new invite for them. Whoever opens that invite becomes that person and can read their private cards. The whole team sees that it happened.
 - Whoever runs the server can read the database, private cards included.
+- An AI hears of a change only the next time its person uses it.
 - Secret removal misses some secrets. See the results below. Do not put passwords in cards.
 - Deleted text is blanked in the database. On Postgres, old copies can stay on disk until the database cleans up, and in any backup.
 
@@ -95,10 +97,31 @@ Measured on 30 December 2026 on one Windows 11 laptop. Full numbers are in `eval
 
 Models that were tried on practice data and not used: Laya (one more right answer of 30, no more decisions, 2 GB of memory) and two small word-meaning models (more wrong pairs than right ones). Jev and Adaption were never called.
 
+**The ripple.** When a decision changes, code finds what relies on it and the best order. A tester wrote a separate solver from the description alone: on 1,500 random made-up teams, both gave the same groups and the same lowest amount of repeated work.
+
+**Simulation, not real teams:** 100 made-up teams with 1,529 pieces of affected work.
+
+| Order | Work done twice |
+| --- | --- |
+| Atoll | **27** (only where things rely on each other in a circle) |
+| Oldest first | 459 |
+| No order | 807 |
+
+**What Atoll cannot promise.** It misses nothing among recorded links. When 20% of the links were removed at random, 1,094 of the 1,529 were still "must change", 159 were shown as "should check", and **276 were missed without a sign**. It happens to work whose other links are recorded but whose important one is not. So confirm the links that Atoll suggests. In the same test, 565 of 1,105 unaffected items were shown as "should check" without need.
+
+**Two cards that disagree**, on 100 unseen pairs, measured once:
+
+| | Of 50 that disagree: found | Of 50 that do not: false warnings | Needless questions |
+| --- | --- | --- | --- |
+| Atoll | **28** (11 as a warning, 17 as a question) | **8** | 15 |
+| Same subject, other value | 12 | 10 | 0 |
+
+The plan's targets were 90% found and under 5% false alarms, so this is far below them. A person answers each question once. After this measurement a tester found nine kinds of missed contradictions, such as "MySQL" and "Not MySQL", and they were fixed. The unseen pairs were not measured again.
+
 | Typical time for one request | 100 cards | 1,000 cards | 10,000 cards |
 | --- | --- | --- | --- |
-| `get_brief`, SQLite / Postgres | 11 / 22 ms | 13 / 25 ms | 27 / 36 ms |
-| `find_decision`, SQLite / Postgres | 6 / 10 ms | 9 / 17 ms | 26 / 30 ms |
+| `get_brief`, SQLite / Postgres | 13 / 28 ms | 15 / 31 ms | 34 / 40 ms |
+| `find_decision`, SQLite / Postgres | 8 / 14 ms | 26 / 32 ms | 173 / 166 ms |
 
 **On a small server.** This laptop, held to 0.1 CPU and 512 MB like the free host, with Postgres beside it. The real host is not measured yet.
 
@@ -110,7 +133,7 @@ Models that were tried on practice data and not used: Laya (one more right answe
 | PIN check | 574 to 1172 ms | 1193 ms |
 | Someone else's request, quiet | 15 to 32 ms | 561 ms |
 | Someone else's request, during nonstop PIN checks | 20 to 611 ms | 1186 ms |
-| Most memory used | 113 MB of 512 | |
+| Most memory used | 114 MB of 512 | |
 
 The second run was about twice as fast, probably because the laptop was on mains power, and on battery the first time. Expect the slower numbers. The PIN check is slow on purpose, runs apart from everything else, and at most 20 requests may wait for it, so it cannot take every place on the server.
 
@@ -120,7 +143,7 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 
 | | |
 | --- | --- |
-| Claude Code | One short real session (version 2.1.358) read a decision and added a card, and nothing of its prompt was stored. All five hook events arrived, the session start one in a separate run |
+| Claude Code | One short real session (version 2.1.358) read a decision and added a card, and nothing of its prompt was stored. All five hook events arrived, the session start one in a separate run. In one full ripple it heard that a decision had changed, edited the file and confirmed |
 | Connecting | One pasted line connected the real Claude Code in a temporary folder in 5 seconds. Existing settings stayed |
 | Codex and Antigravity | **Not tested.** Their setup was tried against stand-ins, and follows their documentation |
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |

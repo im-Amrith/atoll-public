@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from sqlalchemy import Connection, Engine, and_, func, insert, or_, select, update
+from sqlalchemy import delete as delete_rows
 
 from . import access, db
 from .access import Refused, Viewer
@@ -595,6 +596,12 @@ def share(store, viewer, card_id, version, key) -> dict:
                 if card_id in (a.id, b.id) and a.shared_at and b.shared_at:
                     w.event("subjects_joined" if match.same else "subjects_kept_apart", viewer.actor, card_id=a.id,
                             other_id=b.id, person_id=match.person_id)
+            for pair, answer in clash.answers(w.c, w.team.id).items():
+                if card_id in pair:
+                    a, b = (w.c.execute(select(db.card).where(db.card.c.id == i)).one() for i in (answer.card_a, answer.card_b))
+                    if a.shared_at and b.shared_at and "deleted" not in (a.status, b.status):
+                        w.event("clash_confirmed" if answer.disagree else "clash_denied", viewer.actor, card_id=a.id, other_id=b.id,
+                                person_id=answer.person_id)
             _announce_clashes(w, viewer, row)
         return show_one(w.c, viewer, card_id)
 
@@ -620,6 +627,12 @@ def edit(store, viewer, card_id, version, key, given: dict) -> dict:
                 for match, a, b in Joined(w.c, w.team.id).rows:
                     if card_id in (a.id, b.id):
                         _undo(w, viewer, match, a, b)
+            if any(getattr(new, f) != getattr(row, f) for f in ("subject", "value", "text")):  # so was an answer about them
+                for pair, answer in clash.answers(w.c, w.team.id).items():
+                    if card_id in pair:
+                        w.c.execute(delete_rows(db.clash_answer).where(db.clash_answer.c.id == answer.id))
+                        a, b = (w.c.execute(select(db.card).where(db.card.c.id == i)).one() for i in (card_id, *(pair - {card_id})))
+                        _pair_event(w, viewer, "clash_reopened", a, b)
             if (new.subject_key, new.value_key) != (row.subject_key, row.value_key):
                 _announce_clashes(w, viewer, new)
         return show_one(w.c, viewer, card_id)
@@ -710,8 +723,10 @@ def drop(store, viewer, card_id, version, key) -> dict:
             _close_objections(w, card_id)
             w.card(card_id, status="dropped", in_force=False)
             w.event("card_dropped", viewer.actor, _about(row), card_id=card_id)
-            if row.in_force:
+            # Dropping a disputed decision settles the objection, so the earlier one counts again.
+            if row.in_force and not (row.status == "disputed" and ripple.turned_back(w, viewer, card_id)):
                 ripple.opened(w, viewer, card_id, "dropped")
+            ripple.went(w, card_id)
         return show_one(w.c, viewer, card_id)
 
 
@@ -729,6 +744,7 @@ def delete(store, viewer, card_id, version, key) -> dict:
             w.c.execute(update(db.objection).where(db.objection.c.card_id == card_id)
                         .values(reason="", settled_at=func.coalesce(db.objection.c.settled_at, w.now)))
             w.event("card_deleted", viewer.actor, _about(row), card_id=card_id)
+            ripple.went(w, card_id)
         return show_one(w.c, viewer, card_id)
 
 

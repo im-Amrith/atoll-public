@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State } from './api'
 import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
@@ -59,13 +59,14 @@ function sentence(e: Happened): string {
     case 'import_finished': return `${e.by} finished an import`
     case 'link_refused': return `${e.by} said that ${about || 'a task'} does not rely on “${e.other}”`
     case 'clash_confirmed': return `${e.by} said that ${about} and “${e.other}” disagree`
+    case 'clash_reopened': return `${about} was edited, so what was said about it and “${e.other}” no longer counts`
     case 'clash_denied': return `${e.by} said that ${about} and “${e.other}” can both be true`
     case 'ripple_opened': return `The change to ${about} needs a plan`
     case 'ripple_told': return `${e.by} told the AIs about the change to ${about}`
     case 'ripple_paused': return `The change to ${about} is on hold`
     case 'ripple_resumed': return `The change to ${about} goes on`
     case 'ripple_turned_back': return `The change to ${about} was turned back`
-    case 'ripple_done': return `Everyone caught up with the change to ${about}`
+    case 'ripple_done': return `The change to ${about} is finished`
     case 'change_told': return `${e.agent ?? e.person ?? 'Someone'} was told about a change`
     case 'change_seen': return `${e.agent ?? e.person ?? e.by} has seen a change`
     case 'change_confirmed': return `${e.agent ?? e.person ?? e.by} caught up with a change`
@@ -91,6 +92,10 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
   const pinAnswer = useRef<(ok: boolean) => void>(() => {})
   const [log, setLog] = useState<'' | 'checking' | 'intact' | 'broken' | 'failed'>('')
   const [note, setNote] = useState('')
+  const noteAt = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { // the button that was pressed is gone, so keyboard and screen reader continue at what happened
+    if (note && (!document.activeElement || document.activeElement === document.body)) noteAt.current?.focus({ preventScroll: true })
+  }, [note, view, open])
 
   /**
    * Sends one action. Asks for the PIN when the server wants it, then sends the same request again.
@@ -157,7 +162,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
         </div>
       </header>
       {offline && <p className="problem wide" role="alert">✕ {offline} What you see may be old.</p>}
-      <p className="note" role="status">{note}</p>
+      <p className="note" role="status" tabIndex={-1} ref={noteAt}>{note}</p>
       {cutOff.length > 0 && <section className="reconnect" aria-labelledby="h-again">
         <h2 id="h-again">Connect your AIs again</h2>
         <p>Your key was replaced, so {cutOff.length === 1 ? 'this AI was' : 'these AIs were'} disconnected in case someone else had

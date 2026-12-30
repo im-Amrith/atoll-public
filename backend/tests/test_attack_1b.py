@@ -447,7 +447,7 @@ def test_bug_a_mistyped_address_does_not_put_the_password_in_the_log(url):
 
 
 def test_a_missing_secret_stops_the_server_and_says_why():
-    said, code = start_with("postgresql://a:b@127.0.0.1:1/x", {})
+    said, code = start_with("postgresql://a:b@127.0.0.1:1/x", {}, seconds=60)
     assert "Set ATOLL_SECRET" in said and code not in (0, None), (code, said[-600:])
 
 

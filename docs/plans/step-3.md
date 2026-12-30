@@ -1,6 +1,6 @@
 # Step 3 plan: the ripple, and disagreements
 
-Status: **approved in advance** by the user on 30 December 2026, because it follows docs/PLAN.md. The choices at the end are my own suggested answers. Written before any step 3 code.
+Status: **approved in advance** by the user on 30 December 2026, because it follows docs/PLAN.md. The choices at the end are my own suggested answers. Written before any step 3 code. **Built** on 30 December 2026. Results are in the README. Not built: a model for unclear disagreements, because Laya did not help in step 2 and the others can cost credits.
 
 ## What you will be able to do
 
