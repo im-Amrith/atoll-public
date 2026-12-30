@@ -65,7 +65,7 @@ def _between(at: int | None, span) -> bool:
 WANTS = (
     ("money", re.compile(r"(?i)\bhow much\b.*\b(?:pay|paid|cost|costs|charge|spend|price|worth)\b|\bwhat (?:do|did|does) .*\b(?:pay|charge|cost)\b"
                          r"|\bkitne? (?:paise|paisa|rupaye|ka)\b|\bethra roopa\b|कितने (?:पैसे|रुपये)|എത്ര രൂപ")),
-    ("who", re.compile(r"(?i)\bwho\b|\bwhose\b|\bkaun\b(?! s[aei]\b)|\baaru\b|कौन(?! ?स[ाीे])|किसने|ആര്|ആരാണ്")),
+    ("who", re.compile(r"(?i)\bwho\b|\bwhose\b|\bkaun\b(?! s[aei]\b)|\baaru\b|कौन(?![ -]?स[ाीे])|किसने|ആര്|ആരാണ്")),
     ("when", re.compile(r"(?i)\bwhen\b|\bwhn\b|\b(?:which|what) (?:date|day|time)\b|\bkab\b|\beppol\b|\bennanu\b|कब|എപ്പോൾ|എന്നാണ്|എത്ര മണി")),
     ("number", re.compile(r"(?i)\bhow (?:many|long)\b|\bkitn[eai]\b|\bethra\b|कितन|എത്ര")),
 )
