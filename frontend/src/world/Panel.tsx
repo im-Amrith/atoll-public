@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { Card, Happened, Ripple, State } from '../api'
 import { sentence, when } from '../Board'
 import { Words } from '../Cards'
+import type { Ship } from './ships.ts'
 import type { Being, Stone } from './story.ts'
 
-export type Chosen = { kind: 'being' | 'stone' | 'place'; id: string }
+export type Chosen = { kind: 'being' | 'stone' | 'place' | 'ship'; id: string }
 export type History = (kind: 'card' | 'agent' | 'person', id: string) => Promise<Happened[]>
 const STATUS: Record<string, string> = {
   planned: '○ Will be told soon', not_told: '○ Waits for its turn', told: '✉ Told, has not looked yet', seen: '◉ Has seen it, not confirmed yet', confirmed: '✓ Confirmed: works with the new decision', on_hold: '‖ On hold',
@@ -28,7 +29,7 @@ function Day({ events, now, onOpen, cards }: { events: Happened[]; now: number; 
 }
 
 /** Everything about one AI, person, decision or building, in ordinary text. It shows only what the server gave this viewer. */
-export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings, name, onOpen, onClose, onAct, history }: { name: string;
+export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings, name, ship, ships, moreShips, onOpen, onClose, onAct, history }: { name: string; ship?: Ship; ships: Ship[]; moreShips: number;
   chosen: Chosen; being?: Being; stone?: Stone; state: State; ripples: Ripple[]; on_the_way: boolean; beings: Being[]
   onOpen: (c: Chosen) => void; onClose: () => void; onAct: (what: string, id: string) => void; history?: History
 }) {
@@ -51,7 +52,7 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
   const relies = agent?.relies_on ?? [], must = ripple?.items.filter(i => i.group === 'must').length
   const order = ['disputed', 'proposed', 'agreed'], decisions = state.cards.filter(c => c.type === 'decision' && c.shared && order.includes(c.status)).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
   const plan = card && ripples.find(r => r.state === 'planned' && !r.paused && r.card?.id === card.id)
-  const title = being?.name ?? card?.subject ?? name
+  const title = ship?.title ?? being?.name ?? card?.subject ?? name, harbour = chosen.id === 'harbour'
   const here = being || card ? [] : beings.filter(b => b.slot.startsWith(chosen.id))
   return (
     <aside className="panel" aria-label={title}>
@@ -83,7 +84,20 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
           {card.in_force && <button className="second" onClick={() => onAct('replace', card.id)}>Change this decision</button>}</div>}
         <section><h3>What happened</h3><Day events={about} now={now} cards={state.cards} onOpen={onOpen} /></section>
       </>}
-      {!being && !card && <section><h3>{chosen.id === 'plaza' ? 'Decisions' : 'Who is here'}</h3>
+      {ship && <>
+        <p className="who">{ship.what}. Only you can see it</p>
+        <p className="now"><b>{ship.far}</b><small>Started by you at {clock(ship.since)} ({when(ship.since, now)})</small></p>
+        {ship.crates.length > 0 && <section><h3>Unloaded for your review</h3><ul>{ship.crates.map(c => <li key={c.group}>{c.name}: <b>{c.many}</b></li>)}</ul></section>}
+        {ship.kind === 'import' && ship.berth > 0 && ship.left === null && <p>It lies at anchor until the dock is free. You can already open it.</p>}
+        {ship.kind !== 'import' && ship.left === null && <p>{ship.agent ? <>On its way to <button className="link" onClick={() => onOpen({ kind: 'being', id: ship.agent! })}>{beings.find(b => b.id === ship.agent)?.name ?? 'your AI'}</button>. {ship.aboard ? 'It stays on the boat until it passes the quiz.' : ''}</> : 'No AI has started with it yet.'}</p>}
+        {ship.left === null && <div className="act"><button onClick={() => onAct(ship.kind === 'import' ? 'import' : 'move', ship.id)}>{ship.next}</button></div>}
+      </>}
+      {harbour && <section><h3>What is coming in</h3>
+        {ships.length ? <ul>{ships.map(s => <li key={s.id}><button className="link" onClick={() => onOpen({ kind: 'ship', id: s.id })}>{s.title}</button>: {s.far}</li>)}</ul> : <p className="empty">Nothing right now.</p>}
+        {moreShips > 0 && <p>{moreShips} more {moreShips === 1 ? 'is' : 'are'} on the Import and Move pages.</p>}
+        <p>A ship brings an import. A rowing boat brings a chat to a new AI, and two boats bring two merged chats. Only you see yours. The empty ones are scenery.</p>
+        <div className="act"><button onClick={() => onAct('import', '')}>Import decisions</button><button className="second" onClick={() => onAct('move', '')}>Move a chat</button></div></section>}
+      {!ship && !harbour && !being && !card && <section><h3>{chosen.id === 'plaza' ? 'Decisions' : 'Who is here'}</h3>
         {chosen.id === 'plaza' ? <><p>The signs show the 8 that matter most now: disputed, changing, waiting, then the newest.</p>
           <ul className="all">{decisions.map(c => <CardLine key={c.id} card={c} mark={MARK[c.status]} onOpen={onOpen} />)}</ul>
           {decisions.length === 0 && <p className="empty">No decision is shared yet.</p>}

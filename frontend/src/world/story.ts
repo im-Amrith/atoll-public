@@ -1,9 +1,10 @@
 // The honest part: the team's real state, events and the time go in. Who is where, doing what, since when and because of what comes out.
 // No 3D and no chance: the same input always gives the same answer. The scene draws it and adds nothing.
 import type { Agent, Card, Happened, Part, Ripple, State } from '../api'
+import { NOTHING, ships, type Harbour, type Ship } from './ships.ts'
 import { BUILDINGS, SLOTS, STONES, type Place } from './map.ts'
 
-export type Pose = 'work' | 'read' | 'free' | 'sleep' | 'needs' | 'told' | 'settle'
+export type Pose = 'work' | 'read' | 'free' | 'sleep' | 'needs' | 'told' | 'settle' | 'aboard'
 export type Being = {
   id: string; kind: 'ai' | 'person'; name: string; owner: string; mine: boolean; model: string
   pose: Pose; place: Place; slot: string
@@ -21,7 +22,7 @@ export type Stone = { id: string; at: number; card: Card; look: 'agreed' | 'wait
 /** Each AI is told in its turn, so the light to each one starts at its own time. */
 export type Wave = { ripple: string; stone: string; to: { id: string; since: number }[]; since: number }
 /** more: how many there was no place for. They are in the list view. */
-export type Story = { beings: Being[]; stones: Stone[]; waves: Wave[]; more: number }
+export type Story = { beings: Being[]; stones: Stone[]; waves: Wave[]; more: number; ships: Ship[]; moreShips: number }
 
 export const PETS = 'fox cat panda penguin bunny koala beaver parrot tiger deer pig lion monkey polar raccoon mouse'.split(' ')
 export const PEOPLE = 'female-a male-a female-b male-b female-c male-c female-d male-d female-e male-e female-f male-f'.split(' ')
@@ -82,7 +83,8 @@ export function stones(cards: Card[], ripples: Ripple[] = []): Stone[] {
   })
 }
 
-export function story(state: State, ripples: Ripple[], now: number, chosen: Record<string, string> = {}): Story {
+export function story(state: State, ripples: Ripple[], now: number, chosen: Record<string, string> = {}, harbour: Harbour = NOTHING): Story {
+  const fleet = ships(harbour, now)
   const events = state.events.filter(e => e.at <= now)
   const agents = state.agents.filter(present).sort(byArrival)
   const all = owners(agents)
@@ -114,7 +116,10 @@ export function story(state: State, ripples: Ripple[], now: number, chosen: Reco
       now_ = { pose: 'free', place: 'free', slot: somewhere(), word: 'Free: connected, with no task', since: a.task_at ?? a.connected_at, because: '' }
     }
     if (!now_.slot) { more++; return [] }
-    const here = { ...now_, slot: now_.slot }
+    let here = { ...now_, slot: now_.slot }
+    // it came with a chat that is being moved: it stays on the boat until it passes the quiz
+    const boat = fleet.ships.find(s => s.aboard && s.agent === a.id)
+    if (boat) here = { ...here, place: 'boat', slot: `boat-${boat.berth}`, ...(here.pose === 'sleep' || here.pose === 'needs' ? {} : { pose: 'aboard', word: boat.far, since: boat.since, because: `move:${boat.id}` }) }
     // one AI can have several parts in a change. The one that is not done yet counts
     const parts = (r: Ripple) => r.items.filter(i => i.agent_id === a.id && i.group === 'must' && i.status !== 'gone' && i.status !== 'skipped')
     const ripple = open.find(r => parts(r).some(i => i.status !== 'confirmed')) ?? open.find(r => parts(r).length)
@@ -140,5 +145,5 @@ export function story(state: State, ripples: Ripple[], now: number, chosen: Reco
     for (const i of r.items) if (i.agent_id && i.told_at && i.told_at <= now && ['told', 'seen', 'confirmed'].includes(i.status)) first.set(i.agent_id, Math.min(first.get(i.agent_id) ?? Infinity, i.told_at))
     return r.card && first.size ? [{ ripple: r.id, stone: r.card.id, since: Math.min(...first.values()), to: [...first].map(([id, since]) => ({ id, since })) }] : []
   })
-  return { beings, stones: standing, waves, more }
+  return { beings, stones: standing, waves, more, ships: fleet.ships, moreShips: fleet.more }
 }

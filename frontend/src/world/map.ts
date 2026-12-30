@@ -3,14 +3,14 @@
 export type Point = { x: number; z: number }
 /** Where one character can be. The way in goes from the path node through `via`, so nobody walks through a desk. */
 export type Slot = Point & { id: string; place: Place; face: number; up: number; node: string; via: Point[]; owner?: number }
-export type Place = 'plaza' | 'library' | 'workshop' | 'free' | 'beach' | 'gate'
+export type Place = 'plaza' | 'library' | 'workshop' | 'free' | 'beach' | 'gate' | 'boat'
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 export const R = 28.5
 /** Where the camera starts, and what it looks at. The tests check from here that nothing hides a desk or a sign. */
-export const HOME = { x: 2.2, y: 17, z: 45, look: { x: 0.2, y: 0.3, z: -4 } }
+export const HOME = { x: 0.4, y: 17, z: 45.5, look: { x: -2.5, y: 0.3, z: -4 } }
 /** How far the beach reaches in this direction. */
 export const shore = (t: number) => R * (1 + 0.09 * Math.sin(2 * t + 0.6) + 0.06 * Math.sin(3 * t + 2.1) + 0.025 * Math.sin(7 * t))
 
@@ -19,6 +19,21 @@ const HILLS = [[-11, -18.5, 5.2, 5.2], [0.5, -21, 7, 5.2], [12.5, -17.5, 4.8, 4.
 const LEVEL = [[0, 3, 10, 1.1], [-14.6, -3.4, 5.6, 1.35], [0, -11, 4.8, 1.35], [13.6, -6.4, 5, 1.35], [19.2, 5, 5, 1.15], [-19.4, 4.2, 1.6, 0.9]]
 /** A small bay on the left, where the ships come in. */
 export const BAY = { x: -27.4, z: 4.4, r: 6.6 }
+
+/** The dock: from the beach into the bay, along x. `up` is how high its boards are. */
+export const DOCK = { from: -19.3, to: -34, z: 4.1, half: 1.4, up: 0.62 }
+const WALK = 4.55 // the middle of the way on it. The crates stand beside it
+/** Where ships lie, which way their front looks, and how they come in: from far out, past `by`. Large ones first: the dock, then at anchor. */
+type Mooring = Point & { face: number; from: Point; by: Point }
+export const ANCHORS: Mooring[] = [
+  { x: -29.3, z: 1, face: Math.PI / 2, from: { x: -92, z: -6 }, by: { x: -48, z: 1 } },
+  { x: -39.5, z: -5.5, face: 1.2, from: { x: -96, z: -30 }, by: { x: -56, z: -12 } },
+  { x: -41, z: -13.5, face: 1.1, from: { x: -92, z: -48 }, by: { x: -58, z: -24 } },
+]
+export const BOATS: Mooring[] = [-23.4, -28, -32.6].map((x, i) => ({ x, z: 7.1, face: Math.PI, from: { x: -74, z: 34 + i * 5 }, by: { x: x - 4.6, z: 15 } }))
+/** Two moored ships that never sail. They are scenery, and say that they are empty. */
+export const EMPTY = { ship: { x: -31.5, z: -16, face: 0.9 }, boat: { x: -23, z: 2.1, face: -Math.PI / 2 } }
+export const HUT = { x: -20.2, z: 0.5, turn: 0.55 }
 
 export function height(x: number, z: number): number {
   const e = Math.hypot(x, z) / shore(Math.atan2(z, x))
@@ -49,6 +64,8 @@ export const place = (b: Building, x: number, z: number): Point => ({ x: b.x + x
 /** What a foot stands on. */
 export function floor(x: number, z: number): number {
   const ground = height(x, z)
+  if (x < DOCK.from && x > DOCK.to && Math.abs(z - DOCK.z) < DOCK.half + 0.1) return Math.max(ground, DOCK.up)
+  if (x < DOCK.from && BOATS.some(b => far(b, { x, z }) < 1.6)) return 0.3
   for (const b of BUILDINGS) {
     const dx = x - b.x, dz = z - b.z, c = Math.cos(b.turn), s = Math.sin(b.turn)
     const u = Math.abs(dx * c - dz * s), v = Math.abs(dx * s + dz * c)
@@ -76,12 +93,14 @@ const front = (i: number) => place(BUILDINGS[i], 0, 4.3)
 export const NODES: Record<string, Point> = {
   ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['ring' + i, ring(i)])), // 0 is towards the sea in front, 2 is right, 6 is left
   library: front(0), 'workshop-0': front(1), 'workshop-1': front(2), 'workshop-2': front(3),
+  ...Object.fromEntries(BOATS.map((b, i) => ['pier' + i, { x: b.x, z: WALK }])),
   dock: { x: -19.2, z: 4.4 }, west: { x: -12.4, z: 10.4 }, south: { x: 0.4, z: 16.4 }, gate: { x: 2.2, z: 23.4 }, east: { x: 9.8, z: 16.2 }, cove: { x: 19, z: 13.8 }, grove: { x: -9.4, z: 18 }, hill: { x: -8.2, z: -9.6 },
 }
 /** Two nodes, and how far the path bends to the side between them. */
 export const PATHS: [string, string, number][] = [
   ...Array.from({ length: 8 }, (_, i) => ['ring' + i, 'ring' + ((i + 1) % 8), -0.67] as [string, string, number]),
   ['ring6', 'library', 0.3], ['ring7', 'west', -0.4], ['ring0', 'south', 0.4], ['ring4', 'workshop-0', 0], ['ring3', 'workshop-1', -0.3], ['ring2', 'workshop-2', 0.5], ['ring5', 'hill', 0.4], ['hill', 'workshop-0', -0.5],
+  ['dock', 'pier0', 0], ['pier0', 'pier1', 0], ['pier1', 'pier2', 0],
   ['library', 'dock', 0.4], ['west', 'dock', 0.8], ['west', 'grove', -0.8], ['grove', 'south', 0.8], ['south', 'gate', -0.6], ['south', 'east', 0.7], ['east', 'cove', 0.9], ['cove', 'workshop-2', 0.4], ['workshop-0', 'workshop-1', -0.9],
 ]
 const STEPS = 10
@@ -121,7 +140,7 @@ export const STONES: (Point & { face: number; low: number })[] = [[-4.2, -4], [0
 /** `low` is how high the lower edge hangs. The rows at the back hang higher, so every sign can be read. */
 export const SIGN = { wide: 3.95, high: 1.8 }
 /** The board that opens the full list. */
-export const BOARD: Point = { x: -7.2, z: 13.6 }
+export const BOARD: Point = { x: -7.2, z: 15 }
 
 export const SLOTS: Slot[] = [
   ...BUILDINGS.flatMap(b => THINGS[b.kind].filter(t => t.kind !== 'shelf').map((t, i): Slot => {
@@ -139,10 +158,11 @@ export const SLOTS: Slot[] = [
     const node = ['south', 'grove', 'west', 'gate', 'east', 'cove'].reduce((a, b) => (far(NODES[a], at) <= far(NODES[b], at) ? a : b))
     return { id: `beach-${i}`, place: 'beach', ...at, face: Math.atan2(at.x, at.z), up: 0, node, via: [] }
   }),
+  ...BOATS.map((b, i): Slot => ({ id: `boat-${i}`, place: 'boat', x: b.x, z: b.z, face: 0.35, up: 0, node: 'pier' + i, via: [] })),
   { id: 'gate', place: 'gate', x: 3, z: 25.2, face: Math.PI, up: 0, node: 'gate', via: [] },
 ]
 // more lookouts beside the paths, wherever there is room
-for (const [a, b] of PATHS) if (!(a.startsWith('ring') && b.startsWith('ring'))) for (const t of [2, 5, 8]) for (const side of [-2.1, 2.1]) {
+for (const [a, b] of PATHS) if (!b.startsWith('pier') && !(a.startsWith('ring') && b.startsWith('ring'))) for (const t of [2, 5, 8]) for (const side of [-2.1, 2.1]) {
   const line = curve(a, b), p = line[t], q = line[t + 1], d = far(p, q), at = { x: p.x - ((q.z - p.z) / d) * side, z: p.z + ((q.x - p.x) / d) * side }
   const clear = far(CENTRE, at) > RING + 1.6 && height(at.x, at.z) > 0.3 && far(BOARD, at) > 2 && BUILDINGS.every(x => far(x, at) > 6) && SLOTS.every(s => far(s, at) > 1.9) && PATHS.every(([c, e]) => curve(c, e).every(x => far(x, at) > 1.7))
   if (clear) SLOTS.push({ id: `free-${SLOTS.filter(s => s.place === 'free').length}`, place: 'free', ...at, face: towards(at, p), up: 0, node: t < 5 ? a : b, via: [] })
@@ -152,6 +172,7 @@ export type Prop = Point & { model: string; turn: number; size: number; reach: n
 export const PROPS: Prop[] = ([
   ['survival-kit/signpost', 4.6, 21.6, -0.5, 3.4, 0.35], ['pirate-kit/barrel', -9.7, -6.9, 0.4, 0.7, 0.5], ['pirate-kit/chest', 24, 1.2, -0.7, 0.75, 0.6],
   ['furniture-kit/bench', -3, 13.6, 2.4, 2.2, 0.8], ['furniture-kit/bench', 7, 13, -2.5, 2.2, 0.8], ['survival-kit/campfire-pit', 14.6, 18.4, 0, 3.6, 0.6], ['survival-kit/tree-log', 16.1, 19, 0.6, 2.2, 0.6],
+  ['pirate-kit/crate', -20.6, -2.1, 0.5, 0.8, 0.55], ['pirate-kit/barrel', -21.7, -1.4, 0, 0.62, 0.45], ['pirate-kit/barrel', -21.6, -2.4, 1, 0.55, 0.42], ['pirate-kit/crate', -20.6, 9.4, 1.2, 0.7, 0.5],
 ] as [string, number, number, number, number, number][]).map(([model, x, z, turn, size, reach]) => ({ model, x, z, turn, size, reach }))
 
 export const slot = (id: string) => SLOTS.find(s => s.id === id)!

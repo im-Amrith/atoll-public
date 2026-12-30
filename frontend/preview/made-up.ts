@@ -1,4 +1,5 @@
 // Made-up data for the checkpoint. It has the same shape as the real answers of the server, and goes through the same story function.
+import type { Harbour } from '../src/world/ships.ts'
 import type { Agent, Card, Happened, Part, Ripple, State } from '../src/api'
 
 const card = (id: string, subject: string, value: string, status: string, owner: string, reason: string, at: number, more: Partial<Card> = {}): Card => ({
@@ -63,3 +64,9 @@ export function madeUp(start: number, now: number, changed: number | null): { st
   return { state: { now, team: { id: 't', name: 'Made-up team' }, me: { id: 'p1', name: 'Asha', owner: true, has_pin: true, pin_fresh: true },
     people: [{ id: 'p1', name: 'Asha', owner: true, left: false }, { id: 'p2', name: 'Ravi', owner: false, left: false }], agents, cards, cards_total: cards.length, clashes: [], events: events.sort((a, b) => b.at - a.at), helper: null }, ripples }
 }
+
+/** ?ships shows an import, a chat being moved and two being merged. With ?ships=sail they are just coming in. */
+export const madeUpHarbour = (at: number): Harbour => ({
+  imports: [{ id: 'i1', kind: 'slack', name: 'Team Slack, November', state: 'review', parts: 4, read: 4, waiting: 9, kept: 2, started_at: at, left_at: null, groups: { likely: 4, open: 2, maybe: 3 } }],
+  moves: [{ id: 'm1', goal: 'Finish the shop page', state: 'running', round: 2, agent: 'Asha’s helper', agent_id: 'a5', made_at: at, questions: 6, score: 4, passed: false, merge: false, done_at: null, left_at: null },
+    { id: 'm2', goal: 'Plan the launch', state: 'open', round: 1, agent: null, agent_id: null, made_at: at + 1, questions: 5, score: 0, passed: false, merge: true, done_at: null, left_at: null }] })

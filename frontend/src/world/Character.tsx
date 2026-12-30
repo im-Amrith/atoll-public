@@ -9,8 +9,8 @@ import { url } from './Plants'
 import type { Being } from './story.ts'
 
 /** Which animation belongs to which pose. The animals have none for typing or reading, so those two use the closest one. */
-const PET: Record<Being['pose'], string> = { work: 'idle', read: 'head-tilt', free: 'look-around', sleep: 'sleep', needs: 'wave', told: 'look-around', settle: 'positive' }
-const PERSON: Record<Being['pose'], string> = { work: 'idle', read: 'idle', free: 'idle', sleep: 'sit', needs: 'idle', told: 'idle', settle: 'interact-right' }
+const PET: Record<Being['pose'], string> = { work: 'idle', read: 'head-tilt', free: 'look-around', sleep: 'sleep', needs: 'wave', told: 'look-around', settle: 'positive', aboard: 'idle' }
+const PERSON: Record<Being['pose'], string> = { work: 'idle', read: 'idle', free: 'idle', sleep: 'sit', needs: 'idle', told: 'idle', settle: 'interact-right', aboard: 'idle' }
 export const TONES = { told: '#f2a93b', seen: '#f2a93b', confirmed: '#3fae6a', needs: '#ef6f53', chosen: '#ffffff' }
 
 export function Character({ being, crowd, still, lit, reached }: { being: Being; crowd: RefObject<Crowd>; still: boolean; lit: boolean; reached: boolean }) {

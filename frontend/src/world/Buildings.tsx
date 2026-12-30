@@ -37,6 +37,7 @@ function stripes(a: string, b: string) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
   return t
 }
+export { board as sign }
 function board(text: string) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 192
   const g = c.getContext('2d')!

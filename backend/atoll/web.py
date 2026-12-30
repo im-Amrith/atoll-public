@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, clash, db, handoff, helper, imports, joins, keys, record, ripple, views
+from . import access, ask, clash, db, handoff, harbour, helper, imports, joins, keys, record, ripple, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -579,6 +579,7 @@ class Move(BaseModel):
     cards: Annotated[list[Id], Field(max_length=200)]
     open: Annotated[list[tuple[Id, Id]], Field(max_length=50)] = []
     summary: Text = ""
+    merged: bool = False
 
 
 class Sides(BaseModel):
@@ -591,6 +592,12 @@ class Answers(BaseModel):
     answers: Annotated[dict[Id, Annotated[str, Field(max_length=2000)]], Field(max_length=20)]
 
 
+@router.get("/harbour")
+def harbour_list(person: PersonIn, store: StoreIn) -> dict:
+    """For the ships on the island. Only the person's own imports and moves."""
+    return harbour.listed(store, person.viewer)
+
+
 @router.get("/handoffs")
 def handoffs(person: PersonIn, store: StoreIn) -> dict:
     return {"handoffs": handoff.listed(store, person.viewer)}
@@ -598,7 +605,7 @@ def handoffs(person: PersonIn, store: StoreIn) -> dict:
 
 @router.post("/handoffs")
 def make_handoff(person: PersonIn, body: Move, store: StoreIn, key: Key) -> dict:
-    return handoff.make(store, person.viewer, body.goal, body.next_step, body.cards, key, body.open, body.summary)
+    return handoff.make(store, person.viewer, body.goal, body.next_step, body.cards, key, body.open, body.summary, body.merged)
 
 
 @router.post("/handoffs/compare")

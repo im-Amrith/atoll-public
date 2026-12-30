@@ -28,7 +28,7 @@ function paint() {
   g.imageSmoothingQuality = 'high'
   g.drawImage(small, 0, 0, LARGE, LARGE)
   g.lineCap = g.lineJoin = 'round'
-  const lines = [...PATHS.map(([a, b]) => along([a, b])), ...BUILDINGS.map(b => [place(b, 0, 4.4), place(b, 0, 2.6)])]
+  const lines = [...PATHS.filter(p => !p[1].startsWith('pier')).map(([a, b]) => along([a, b])), ...BUILDINGS.map(b => [place(b, 0, 4.4), place(b, 0, 2.6)])]
   for (const [width, colour] of [[2.3, '#d3b57e'], [2.0, '#efd6a4'], [1.2, '#f5e0b4']] as const) {
     g.lineWidth = width * k; g.strokeStyle = colour
     for (const line of lines) { g.beginPath(); line.forEach((p, i) => (i ? g.lineTo(at(p.x), at(p.z)) : g.moveTo(at(p.x), at(p.z)))); g.stroke() }

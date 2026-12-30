@@ -17,7 +17,7 @@ USED = {
     "cube-pets": ("cube-pets_3.0", "GLB format", [f"animal-{x}" for x in PETS], "idle walk sleep look-around wave dig head-tilt positive".split()),
     "mini-characters": ("mini-characters", "GLB format", [f"character-{x}" for x in PEOPLE], "idle walk sit interact-right emote-yes emote-no".split()),
     "pirate-kit": ("pirate-kit", "GLB format", "palm-detailed-bend palm-detailed-straight palm-bend palm-straight rocks-a rocks-b rocks-sand-a grass-plant "
-                   "grass-patch grass flag-high-pennant ship-small boat-row-large barrel crate chest structure-platform-dock structure-roof".split(), []),
+                   "grass-patch grass flag-high-pennant ship-large boat-row-large barrel crate chest structure-platform-dock structure-roof".split(), []),
     "survival-kit": ("survival-kit", "GLB format", "tree tree-tall grass-large rock-flat-grass signpost campfire-pit tree-log rock-sand-a bedroll".split(), []),
     "nature-kit": ("nature-kit", "GLTF format", "stone_tallA stone_tallE stone_tallH stone_largeA path_stoneCircle flower_redA flower_yellowB flower_purpleC tree_oak "
                    "tree_default plant_bushDetailed".split(), []),

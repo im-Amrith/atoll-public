@@ -9,9 +9,9 @@ type Way = 'paste' | 'file' | 'github'
 const WAYS: [Way, string][] = [['paste', 'Paste a chat'], ['file', 'Upload a file'], ['github', 'Read from GitHub']]
 const busy = (j: Job) => j.state === 'cleaning' || j.state === 'reading'
 
-export function Imports({ act, tick, now, reload, onMove }: { act: Act; tick: number; now: number; reload: () => Promise<void>; onMove: (m: ToMove) => void }) {
+export function Imports({ act, tick, now, reload, onMove, first }: { first: string; act: Act; tick: number; now: number; reload: () => Promise<void>; onMove: (m: ToMove) => void }) {
   const [move, setMove] = useState<ToMove | null>(null)
-  const [open, setOpen] = useState('')
+  const [open, setOpen] = useState(first)
   const [mine, setMine] = useState(0)
   const [found, problem] = useFresh<{ imports: Job[]; github_token: boolean }>('/api/imports', tick + mine)
   if (open) return <Review id={open} act={act} tick={tick} reload={reload} onBack={m => { setOpen(''); setMine(mine + 1); setMove(m?.cards ? m as ToMove : null) }} />

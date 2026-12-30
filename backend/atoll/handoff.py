@@ -17,7 +17,8 @@ DAY = 86_400_000
 ROUNDS = 3
 
 
-def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list[str], key: str, open_: list[tuple[str, str]] = (), summary: str = "") -> dict:
+def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list[str], key: str, open_: list[tuple[str, str]] = (), summary: str = "",
+         merged: bool = False) -> dict:
     """The code is shown once. Only its hash is saved."""
     from .keys import _new
     goal, next_step, code = tidy("goal", goal, 300), tidy("next step", next_step, 300), _new("m")
@@ -33,8 +34,8 @@ def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list
         made = new_id()
         once(w, viewer.person_id, key, "handoff", made)
         w.c.execute(insert(db.handoff).values(team_id=viewer.team_id, id=made, owner_id=viewer.person_id, code_hash=digest(code), goal=goal,
-                                              next_step=next_step, cards=json.dumps({"cards": ids, "open": [list(x) for x in open_]}), state="open", round=1, questions=0, created_at=w.now, summary=summary))
-        w.event("handoff_made", viewer.actor, only_for=viewer.person_id)
+                                              next_step=next_step, cards=json.dumps({"cards": ids, "open": [list(x) for x in open_], "merged": merged}), state="open", round=1, questions=0, created_at=w.now, summary=summary))
+        w.event("handoff_made", viewer.actor, only_for=viewer.person_id, other_id=made)
     return {"id": made, "code": code}
 
 
@@ -141,7 +142,7 @@ def answer(store: Store, viewer: Viewer, handoff_id: str, number: int, answers: 
             over = len(right) == len(asked) or number == ROUNDS
             w.c.execute(update(db.handoff).where(h.id == row.id).values(round=number + 1, questions=total, state="done" if over else "running"))
             if over:
-                w.event("handoff_done", viewer.actor, only_for=viewer.person_id, detail=f"{len(have) + len(right)} of {total}")
+                w.event("handoff_done", viewer.actor, only_for=viewer.person_id, other_id=row.id, detail=f"{len(have) + len(right)} of {total}")
             row = _mine(w.c, viewer, handoff_id)
         out = _status(w.c, viewer, row, tuple(i for i, x in marks.items() if x != "right"))
     _tell(store, viewer)
@@ -157,7 +158,9 @@ def listed(store: Store, viewer: Viewer) -> list[dict]:
                              .order_by(h.created_at.desc()).limit(10)).all():
             made, right = _pack(c, viewer, row), _right(c, row.id)
             asked = pack.questions(made)
-            out.append({"id": row.id, "goal": row.goal, "state": row.state, "round": row.round, "agent": names.get(row.agent_id), "made_at": row.created_at,
+            out.append({"id": row.id, "goal": row.goal, "state": row.state, "round": row.round, "agent": names.get(row.agent_id), "agent_id": row.agent_id,
+                        "merge": bool(json.loads(row.cards).get("merged")), "score": sum(q.card_id in right for q in asked),
+                        "passed": row.state == "done" and sum(q.card_id in right for q in asked) >= pack.PASS * len(asked), "made_at": row.created_at,
                         "pack": pack.words(made), "private": any(x.shared_at is None for x in made.cards), "questions": len(asked),
                         "scores": [sum(n <= r for n in right.values()) for r in range(1, row.round)],
                         "missing": [{"id": q.card_id, "question": q.words} for q in asked if q.card_id not in right]})
@@ -182,7 +185,7 @@ def end(store: Store, viewer: Viewer, handoff_id: str) -> None:
         row = _mine(w.c, viewer, handoff_id)
         if row.state != "ended":
             w.c.execute(update(db.handoff).where(db.handoff.c.id == row.id).values(state="ended", goal="", next_step="", summary="", cards="{}"))
-            w.event("handoff_ended", viewer.actor, only_for=viewer.person_id)
+            w.event("handoff_ended", viewer.actor, only_for=viewer.person_id, other_id=row.id)
 
 
 def sweep(store: Store) -> None:

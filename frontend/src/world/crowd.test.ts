@@ -15,7 +15,7 @@ const inThing = (x: number, z: number, grow: number) => BUILDINGS.some(b => THIN
 test('every place can be reached from every other, on dry land', () => {
   for (const a of SLOTS) for (const b of SLOTS) {
     const nodes = route(a.node, b.node)
-    for (const p of [...wayOut(a), ...along(nodes), ...wayOut(b)]) assert.ok(height(p.x, p.z) > 0.12, `${a.id} to ${b.id} is wet at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`)
+    for (const p of [...wayOut(a), ...along(nodes), ...wayOut(b)]) assert.ok(floor(p.x, p.z) > 0.12, `${a.id} to ${b.id} is wet at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`)
   }
 })
 

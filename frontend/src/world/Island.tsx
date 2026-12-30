@@ -5,10 +5,12 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Ripple, State } from '../api'
 import { when } from '../Board'
 import { Buildings, nameOf } from './Buildings'
+import { Harbour as Port } from './Harbour'
+import { course, type Harbour } from './ships.ts'
 import { Character } from './Character'
 import { Crowd } from './crowd.ts'
 import { Ground } from './Ground'
-import { BOARD, BUILDINGS, floor, height, HOME as START, SIGN, slot, STONES, type Point } from './map.ts'
+import { BOARD, BUILDINGS, EMPTY, floor, height, HOME as START, HUT, SIGN, slot, STONES, type Point } from './map.ts'
 import { Panel, type Chosen, type History } from './Panel'
 import { covered, Plants } from './Plants'
 import { Light, lightWay, long, PACE, StoneMark } from './Stones'
@@ -21,7 +23,7 @@ const FOV = 41, TO = new THREE.Vector3(START.look.x, START.look.y, START.look.z)
 /** Where the view starts. In a narrower window it stands further back, so that the island still fits. */
 const homeFor = (size: { width: number; height: number }) => {
   const half = Math.tan((FOV * Math.PI) / 360) * (size.width / Math.max(1, size.height))
-  return { at: new THREE.Vector3(START.x, START.y, START.z).sub(TO).multiplyScalar(Math.min(1.6, Math.max(1, 0.68 / half))).add(TO), to: TO.clone() }
+  return { at: new THREE.Vector3(START.x, START.y, START.z).sub(TO).multiplyScalar(Math.min(1.6, Math.max(1, 0.71 / half))).add(TO), to: TO.clone() }
 }
 const SUN = new THREE.Vector3(-20, 34, 20)
 type Spot = { key: string; chosen: Chosen; label: string; at: () => { x: number; y: number; z: number } | null; tall: number; need: boolean; wide?: number }
@@ -175,10 +177,10 @@ function Move({ now, crowd, still, reached }: { now: Story; crowd: RefObject<Cro
 }
 const slotFace = (id: string) => slot(id).face
 
-export function Island({ state, ripples, onAct, history, chosenModels, ready }: { state: State; ripples: Ripple[]; history?: History; onAct: (what: string, id: string) => void; chosenModels?: Record<string, string>; ready?: () => void }) {
+export function Island({ state, ripples, onAct, history, chosenModels, ready, harbour }: { harbour?: Harbour; state: State; ripples: Ripple[]; history?: History; onAct: (what: string, id: string) => void; chosenModels?: Record<string, string>; ready?: () => void }) {
   const { quiet, hidden } = useQuiet(), box = useRef<HTMLDivElement>(null), layer = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<string | null>(null), [chosen, setChosen] = useState<Chosen | null>(null)
-  const now = useMemo(() => story(state, ripples, state.now, chosenModels), [state, ripples, chosenModels])
+  const now = useMemo(() => story(state, ripples, state.now, chosenModels, harbour), [state, ripples, chosenModels, harbour])
   const crowd = useRef(new Crowd())
   // people walk in from the beach in front. Everybody else is already there when the page opens
   const first = useRef(true)
@@ -198,10 +200,12 @@ export function Island({ state, ripples, onAct, history, chosenModels, ready }: 
   const at = useCallback((c: Chosen) => {
     if (c.kind === 'being') { const w = crowd.current.all.get(c.id); return w ? { x: w.x, y: floor(w.x, w.z), z: w.z, face: w.moving && !w.halted ? undefined : slotFace(w.to) } : null }
     if (c.kind === 'stone') { const s = now.stones.find(x => x.id === c.id), p = s && STONES[s.at]; return p ? { x: p.x, z: p.z, y: height(p.x, p.z) + p.low, face: 0, near: 14 } : null }
+    if (c.kind === 'ship') { const s = now.ships.find(x => x.id === c.id), p = s && course(s, time.now(), quiet); return p ? { ...p, y: 0.2, face: 0.3, near: s.kind === 'import' ? 19 : 13 } : null }
+    if (c.id === 'harbour') return { x: HUT.x, z: HUT.z, y: height(HUT.x, HUT.z) + 0.4, face: 0.5, near: 20 }
     if (c.id === 'plaza') return { ...BOARD, y: height(BOARD.x, BOARD.z) + 0.6, face: 0.3, near: 13 }
     const b = BUILDINGS.find(x => x.id === c.id)
     return b ? { x: b.x, y: height(b.x, b.z) + 0.6, z: b.z, face: b.turn, near: 17 } : null
-  }, [now])
+  }, [now, quiet])
   const latest = useRef(at); latest.current = at
   const follow = useMemo(() => (chosen ? () => latest.current(chosen) : null), [chosen])
   useEffect(() => { if (chosen && chosen.kind !== 'place' && !at(chosen)) setChosen(null) }, [chosen, at])
@@ -211,10 +215,14 @@ export function Island({ state, ripples, onAct, history, chosenModels, ready }: 
   const spots = useMemo<Spot[]>(() => [
     ...now.beings.map((b): Spot => ({ key: 'being' + b.id, chosen: { kind: 'being', id: b.id }, label: `${b.name}, ${b.kind === 'ai' ? `${b.owner}’s AI` : 'teammate'}: ${b.word}`, at: () => latest.current({ kind: 'being', id: b.id }), tall: 1.75, need: b.pose === 'needs' })),
     ...now.stones.map((s): Spot => ({ key: 'stone' + s.id, chosen: { kind: 'stone', id: s.id }, label: `Decision, ${s.look}: ${s.card.subject}, ${s.card.value}`, at: () => latest.current({ kind: 'stone', id: s.id }), tall: SIGN.high, wide: SIGN.wide / SIGN.high, need: false })),
+    ...now.ships.map((s): Spot => ({ key: 'ship' + s.id, chosen: { kind: 'ship', id: s.id }, label: `${s.kind === 'import' ? 'Ship' : s.kind === 'merge' ? 'Two rowing boats' : 'Rowing boat'}: ${s.title}. ${s.far}`, at: () => latest.current({ kind: 'ship', id: s.id }), tall: s.kind === 'import' ? 4.6 : 1, wide: s.kind === 'import' ? 0.95 : s.kind === 'merge' ? 4 : 2.2, need: false })),
+    { key: 'placeharbour', chosen: { kind: 'place', id: 'harbour' }, label: 'Harbour', at: () => ({ x: HUT.x, z: HUT.z, y: height(HUT.x, HUT.z) }), tall: 3, wide: 1, need: false },
+    { key: 'emptyship', chosen: { kind: 'place', id: 'harbour' }, label: 'Empty ship', at: () => ({ ...EMPTY.ship, y: 0 }), tall: 4.6, wide: 0.95, need: false },
+    { key: 'emptyboat', chosen: { kind: 'place', id: 'harbour' }, label: 'Empty rowing boat', at: () => ({ ...EMPTY.boat, y: 0 }), tall: 0.8, wide: 2.6, need: false },
     { key: 'placeplaza', chosen: { kind: 'place', id: 'plaza' }, label: 'All decisions', at: () => ({ ...BOARD, y: height(BOARD.x, BOARD.z) }), tall: 1.9, wide: 1.4, need: false },
     ...BUILDINGS.map((b): Spot => { const p = { x: b.x + Math.sin(b.turn) * -0.55, y: height(b.x, b.z) + 3.1, z: b.z - Math.cos(b.turn) * 0.55 }; return { key: 'place' + b.id, chosen: { kind: 'place', id: b.id }, label: nameOf(b, owners), at: () => p, tall: 1, wide: 4.6, need: false } }),
   ], [now, owners])
-  const hovered = spots.find(s => s.key === hover), overStone = now.stones.find(s => s.id === hovered?.chosen.id)
+  const hovered = spots.find(s => s.key === hover), overStone = now.stones.find(s => s.id === hovered?.chosen.id), overShip = hovered?.chosen.kind === 'ship' ? now.ships.find(s => s.id === hovered.chosen.id) : undefined
   const chosenBeing = now.beings.find(b => b.id === chosen?.id), walker = chosenBeing && crowd.current.all.get(chosenBeing.id)
 
   // a drag that starts on a button turns the camera. Only a press without moving opens something
@@ -234,7 +242,7 @@ export function Island({ state, ripples, onAct, history, chosenModels, ready }: 
         <Ground />
         <Move now={now} crowd={crowd} still={quiet} reached={reached} />
         <Suspense fallback={null}>
-          <Plants /><Buildings owners={owners} />
+          <Plants /><Buildings owners={owners} /><Port ships={now.ships} still={quiet} lit={hover?.startsWith('ship') ? hover.slice(4) : chosen?.kind === 'ship' ? chosen.id : null} />
           {now.stones.map(s => <StoneMark key={s.id} stone={s} lit={hover === 'stone' + s.id || chosen?.id === s.id} flash={now.waves.find(w => w.stone === s.id)?.since ?? null} />)}
           <Ready done={ready} />
         </Suspense>
@@ -252,6 +260,8 @@ export function Island({ state, ripples, onAct, history, chosenModels, ready }: 
           return <div key={s.key} data-label={s.key} className={over ? 'tag full' : s.need ? 'tag need' : `tag order ${order!.status}`} aria-hidden>
             {over && b ? <>{order && <i className={order.status}>{order.status === 'confirmed' ? '✓' : order.order}</i>}<b>{b.name}</b><small>{b.kind === 'ai' ? `${b.owner}’s AI` : 'Teammate'}</small><span>{b.word}</span><small>{b.since ? when(b.since, state.now) : ''}</small></>
               : over && overStone ? <><b>{overStone.card.subject}: {overStone.card.value}</b><small>{overStone.look === 'agreed' ? '✓ Agreed' : overStone.look === 'waiting' ? '? Waits for a person' : overStone.look === 'changing' ? '↻ Changing: somebody has to catch up' : '! Disputed'}</small></>
+                : over && overShip ? <><b>{overShip.title}</b><small>{overShip.what}</small><span>{overShip.far}</span><small>Started by you, {when(overShip.since, state.now)}. Only you see this</small></>
+                : over && s.key.startsWith('empty') ? <><b>Empty</b><small>Only scenery</small></>
                 : over ? <b>{s.label}</b>
                   : s.need ? <>✋ {b!.name} needs {b!.mine ? 'you' : b!.owner}</> : order!.status === 'confirmed' ? '✓' : order!.order}
           </div>
@@ -259,7 +269,7 @@ export function Island({ state, ripples, onAct, history, chosenModels, ready }: 
         {now.more > 0 && <p className="more">{now.more} more {now.more === 1 ? 'AI is' : 'AIs are'} in the list.</p>}
       </div>
     </div>
-      {chosen && <Panel chosen={chosen} being={chosenBeing} stone={now.stones.find(s => s.id === chosen.id)} state={state} ripples={ripples} beings={now.beings} on_the_way={!!walker?.moving && !walker.halted} name={spots.find(s => s.chosen.id === chosen.id)?.label ?? ''} onOpen={setChosen} onClose={close} onAct={onAct} history={history} />}
+      {chosen && <Panel chosen={chosen} being={chosenBeing} ship={chosen.kind === 'ship' ? now.ships.find(s => s.id === chosen.id) : undefined} ships={now.ships} moreShips={now.moreShips} stone={now.stones.find(s => s.id === chosen.id)} state={state} ripples={ripples} beings={now.beings} on_the_way={!!walker?.moving && !walker.halted} name={spots.find(s => s.chosen.id === chosen.id)?.label ?? ''} onOpen={setChosen} onClose={close} onAct={onAct} history={history} />}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 // Who walks where. No 3D: the scene only asks for positions. Everybody keeps to the right of the path and waits for others.
-import { along, route, slot, wayOut, type Point } from './map.ts'
+import { along, route, slot, wayOut, type Point, type Slot } from './map.ts'
 
 const SPEED = 2.1, LANE = 0.55, BODY = 1, LOOK = 1.65, TURN = 9
 
@@ -18,6 +18,9 @@ function lanes(from: Point, way: Step[]) {
   })
 }
 
+/** Outside a building there is room to step aside. */
+const roomy = (s: Slot) => !s.via.length || s.place === 'plaza'
+
 export class Crowd {
   all = new Map<string, Walker>()
 
@@ -35,7 +38,7 @@ export class Crowd {
     if (!w.moving) {
       const from = slot(w.to)
       start = from.node
-      first = wayOut(from).slice(1).map((p, i, all) => i === all.length - 1 ? { ...p, node: start, path: true } : p)
+      first = wayOut(from).slice(1).map((p, i, all) => i === all.length - 1 ? { ...p, node: start, path: true } : { ...p, open: roomy(from) })
     } else {
       const ahead = w.way.findIndex(p => p.node)
       const back = w.past.findLastIndex(p => p.node)
@@ -44,7 +47,7 @@ export class Crowd {
     }
     const end = slot(to), nodes = route(start, end.node)
     const middle: Walker['way'] = nodes.slice(1).flatMap((n, i) => along([nodes[i], n]).slice(1).map((p, k, all) => k === all.length - 1 ? { ...p, node: n, path: true } : { ...p, path: true }))
-    const last: Walker['way'] = wayOut(end).reverse().slice(1).map(p => ({ ...p, open: !end.via.length }))
+    const last: Walker['way'] = wayOut(end).reverse().slice(1).map(p => ({ ...p, open: roomy(end) }))
     w.way = [...first, ...middle, ...last].map(p => ({ ...p }))
     lanes(w, w.way)
     if (!w.moving) w.past = [{ x: w.x, z: w.z }]

@@ -2,7 +2,7 @@
 
 Atoll remembers what a small remote team decided, and keeps every person's AI working from it.
 
-**Where it stands:** step 3 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, import old chats, and see which AIs a changed decision reaches, in which order. The first version of the 3D island shows the team's real state. See `docs/PLAN.md`.
+**Where it stands:** step 3 of 7. You can start a team, connect AIs, share decisions, agree them with a PIN, ask about them in plain words, import old chats, and see which AIs a changed decision reaches, in which order. The 3D island shows the team's real state, and your own imports and moved chats arrive there by ship. See `docs/PLAN.md`.
 
 ## Try it on Windows
 
@@ -207,7 +207,7 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
 | Hosted model | Measured with real calls on made-up data. Its switch, limits and failures are tested against a pretend server. **Not tested** on the live site, where no key is set yet |
 | Moving and merging chats | Clicked through in Chrome with a scripted AI, on this laptop, and moving also on the live site. **Not tested** with a real AI tool |
-| Island | Mouse, keyboard, touch and reduced motion, by a script in Chrome, and one real change with two people and three scripted AIs. 30 characters ran at 58 frames a second on the author's laptop (Intel Iris Xe). No other person has tried it |
+| Island | Mouse, keyboard, touch and reduced motion, by a script in Chrome, one real change with two people and three scripted AIs, and one import and one moved chat coming by ship. Another person sees no sign of those ships. 30 characters ran at 58 frames a second on the author's laptop (Intel Iris Xe). No other person has tried it |
 | Databases | Every database test runs on SQLite and on Postgres 18 |
 | Hosting | Live on Render with Neon since 30 December 2026. Checked there with a made-up team: sign-in, PIN, agreeing, an import, a full ripple, live updates, a scripted AI, hooks, and that a half-finished ripple survived a restart. The team was then deleted |
 

@@ -71,3 +71,11 @@ Every character, stone and building is also a real button over the scene, so Tab
 - Tests: every pose except `Free` names a real event or status. Green comes only from `confirmed`. No event, no change.
 - Real Chrome at 1280 and 390 px, keyboard only, reduced motion, and the frame rate with 30 characters.
 - After your yes: a fresh tester, then 3 to 5 people who say what they think is happening.
+
+## The harbour
+
+- `/api/harbour` gives a person only their own imports and moves. Everybody else gets the empty harbour. An AI cannot read it.
+- `ships.ts` turns that into ships. A ship's place follows only from the time at which something began or ended, so a replay shows the same.
+- A large ship is an import. One crate for each group on the review page. It leaves when the review is finished.
+- A rowing boat is a chat being moved, and two side by side are a merge. The new AI stays on board until it passes the quiz.
+- One ship and one boat are scenery and say "Empty". They rock with the water, and never sail.

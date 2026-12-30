@@ -2,7 +2,7 @@ import { useLoader } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { along, BAY, BOARD, BUILDINGS, CENTRE, height, HOME, PATHS, PROPS, shore, SLOTS, wayOut, type Point } from './map.ts'
+import { along, BAY, BOARD, BUILDINGS, CENTRE, height, HOME, HUT, PATHS, PROPS, shore, SLOTS, wayOut, type Point } from './map.ts'
 
 type Spot = { x: number; z: number; turn: number; size: number }
 const KINDS: Record<string, { size: number; room: number; many: number; fits: (e: number, h: number, wood: number) => boolean; groups?: boolean; shadow?: boolean }> = {
@@ -36,7 +36,7 @@ export function covered(a: Point, b: Point) {
 
 /** Would something this tall stand before a building, a sign or a desk in the first view? */
 function hides(x: number, z: number, h: number) {
-  return [...BUILDINGS.map(b => ({ x: b.x, z: b.z, wide: 6, y: height(b.x, b.z) })), { x: CENTRE.x, z: CENTRE.z, wide: 8.5, y: 1.1 }].some(b => {
+  return [...BUILDINGS.map(b => ({ x: b.x, z: b.z, wide: 6, y: height(b.x, b.z) })), { x: CENTRE.x, z: CENTRE.z, wide: 8.5, y: 1.1 }, { x: -26.5, z: 5, wide: 9, y: 0.6 }].some(b => {
     const dx = HOME.x - b.x, dz = HOME.z - b.z, long = Math.hypot(dx, dz), t = ((x - b.x) * dx + (z - b.z) * dz) / (long * long)
     return t > 0 && t < 1 && Math.abs((x - b.x) * dz - (z - b.z) * dx) / long < b.wide * (1 - t) + 1.4 && b.y + (HOME.y - b.y) * t < h + 5.5
   })
@@ -57,7 +57,7 @@ function grow() {
       if (!k.fits(e, h, wood)) continue
       const far = (p: Point, d: number) => Math.hypot(p.x - x, p.z - z) > d, body = Math.min(k.room, 1.2) * 0.6
       if (k.shadow && k.room > 1.4 && hides(x, z, h)) continue
-      if (!far(CENTRE, 10.2 + body) || !PATH_POINTS.every(p => far(p, 1.45 + body)) || !BUILDINGS.every(b => far(b, 5.4 + body)) || !far(BOARD, 1.8 + body) || !far(BAY, BAY.r + body) || !SLOTS.every(s => far(s, 0.75 + body))) continue
+      if (!far(CENTRE, 10.2 + body) || !PATH_POINTS.every(p => far(p, 1.45 + body)) || !BUILDINGS.every(b => far(b, 5.4 + body)) || !far(BOARD, 1.8 + body) || !far(BAY, BAY.r + 1 + body) || !far(HUT, 2.2 + body) || !SLOTS.every(s => far(s, 0.75 + body))) continue
       if (!SLOTS.filter(s => s.place === 'free').every(s => far(s, 1.6 + body))) continue
       if (!PROPS.every(p => far(p, p.reach + 0.2 + body)) || k.shadow && !WAYS.every(p => far(p, 0.6 + body))) continue
       if (!taken.every(p => far(p, (p.room + k.room) * 0.5))) continue

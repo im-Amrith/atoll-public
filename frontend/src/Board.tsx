@@ -107,8 +107,9 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
   const [open, setOpen] = useState<Open | null>(null)
   const [view, setView] = useState<View>(first)
   const [fromIsland, setFromIsland] = useState(false)
+  const [ship, setShip] = useState('') // the import or the move that was opened from the island
   const go = (v: View) => {
-    setView(v); setNote(''); setFromIsland(false)
+    setView(v); setNote(''); setFromIsland(false); setShip('')
     if (v === 'island' || v === 'board') try { localStorage.setItem('atoll-view', v) } catch { /* storage is turned off */ }
   }
   const [moving, setMoving] = useState<ToMove | null>(null) // from an import that was just finished
@@ -203,11 +204,12 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       <nav aria-label="Pages">{VIEWS.map(([v, label]) => <button key={v} className={view === v ? '' : 'second'}
         aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}>{label}</button>)}</nav>
       {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
-        onReplace={card => setOpen({ kind: 'write', replaces: card })} onPlan={() => { setFromIsland(true); setView('ripple') }} onConnect={() => setOpen({ kind: 'connect' })} onList={() => go('board')} /></Suspense></main>}
+        onReplace={card => setOpen({ kind: 'write', replaces: card })} onPlan={() => { setFromIsland(true); setView('ripple') }} onConnect={() => setOpen({ kind: 'connect' })} onList={() => go('board')}
+        onImport={id => { setShip(id); setView('import') }} onMove={id => { setShip(id); setView('move') }} /></Suspense></main>}
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
       {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} onTold={fromIsland ? () => { setView('island'); setFromIsland(false) } : undefined} /></main>}
-      {view === 'import' && <main><Imports act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
-      {view === 'move' && <main><Move act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
+      {view === 'import' && <main><Imports first={ship} act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
+      {view === 'move' && <main><Move first={ship} act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
       <main hidden={view !== 'board'}>
         <Ask list={list} tick={state.now} />
         <section aria-labelledby="h-wait" className="wait">

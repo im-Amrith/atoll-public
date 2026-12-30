@@ -290,7 +290,7 @@ def start(store: Store, viewer: Viewer, name: str, data: bytes | None, repositor
             w.c.execute(insert(db.import_job).values(
                 team_id=w.team.id, id=job_id, owner_id=viewer.person_id, kind=kind, name=name, fingerprint=print_, state="cleaning",
                 keep=False, parts=0, problem="", used_model="", kept=0, created_at=w.now, delete_at=w.now + KEEP_FOR))
-            w.event("import_started", viewer.actor, viewer.person_id)
+            w.event("import_started", viewer.actor, viewer.person_id, other_id=job_id)
         _reader(store).add(job_id, texts)
         return {"id": job_id, "again": False}
     finally:
@@ -774,6 +774,6 @@ def finish(store: Store, viewer: Viewer, job_id: str, keep_text: bool) -> dict:
         w.c.execute(update(db.import_job).where(j.id == job.id).values(
             state="stopped" if stopped else "done", keep=keep_text, delete_at=None, finished_at=job.finished_at or w.now))
         if not job.finished_at:
-            w.event("import_finished", viewer.actor, viewer.person_id)
+            w.event("import_finished", viewer.actor, viewer.person_id, other_id=job.id)
     _reader(store).add(job_id)
     return start_from

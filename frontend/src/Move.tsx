@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { get, type Card, type ToMove } from './api'
 import { message } from './Ask'
 import { Copy, Field, Form, NoPasswords, Problem } from './ui'
@@ -13,7 +13,7 @@ type Brief = { id: string; subject: string; value: string; text: string; in_forc
 type Pair = { kind: 'both' | 'disagree' | 'first' | 'second'; first: Brief | null; second: Brief | null }
 
 /** Moving a chat: choose what goes, hand it over, and watch how much of it arrived. */
-export function Move({ act, tick, cards, me, from, onUsed }: { act: Act; tick: number; cards: Card[]; me: string; from: ToMove | null; onUsed: () => void }) {
+export function Move({ act, tick, cards, me, from, onUsed, first }: { first: string; act: Act; tick: number; cards: Card[]; me: string; from: ToMove | null; onUsed: () => void }) {
   const [moves, setMoves] = useState<Moved[] | null>(null)
   const [problem, setProblem] = useState('')
   const [goal, setGoal] = useState(from?.goal ?? '')
@@ -22,6 +22,12 @@ export function Move({ act, tick, cards, me, from, onUsed }: { act: Act; tick: n
   const [chosen, setChosen] = useState<Set<string>>(new Set(from?.cards))
   const [code, setCode] = useState('')
   const [open, setOpen] = useState<[Brief, Brief][]>([])
+  const [merged, setMerged] = useState(false)
+  const seen = useRef(false)
+  useEffect(() => { // from the island: go to the move that was clicked
+    const at = !seen.current && first && document.getElementById('move-' + first)
+    if (at) { seen.current = true; at.scrollIntoView(); at.focus({ preventScroll: true }) }
+  }, [moves, first])
   const load = () => get<{ handoffs: Moved[] }>('/api/handoffs').then(x => { setMoves(x.handoffs); setProblem('') }, e => setProblem(message(e)))
   useEffect(() => { void load() }, [tick])
   const live = cards.filter(c => ['proposed', 'agreed', 'disputed'].includes(c.status))
@@ -42,8 +48,8 @@ export function Move({ act, tick, cards, me, from, onUsed }: { act: Act; tick: n
         </div>}
         {!code && (live.length === 0 ? <p className="empty">There are no cards yet. Import the old chat first.</p>
           : <Form button={picked.length ? `Make a starter pack from ${picked.length} ${picked.length === 1 ? 'card' : 'cards'}` : 'Make the starter pack'} onSend={async () => {
-            const made = await act<{ code: string }>('/api/handoffs', { goal, next_step: next, cards: picked.map(c => c.id), open: open.map(([a, b]) => [a.id, b.id]), summary })
-            setCode(made.code); setGoal(''); setNext(''); setSummary(''); setChosen(new Set()); setOpen([]); onUsed(); await load()
+            const made = await act<{ code: string }>('/api/handoffs', { goal, next_step: next, cards: picked.map(c => c.id), open: open.map(([a, b]) => [a.id, b.id]), summary, merged })
+            setCode(made.code); setGoal(''); setNext(''); setSummary(''); setChosen(new Set()); setOpen([]); setMerged(false); onUsed(); await load()
           }}>
             {from && <p>These are words from the chat you imported. Change them until they are right.</p>}
             <Field label="What is the goal?" value={goal} onChange={setGoal} max={300} required />
@@ -61,7 +67,7 @@ export function Move({ act, tick, cards, me, from, onUsed }: { act: Act; tick: n
         <Problem>{problem}</Problem>
       </section>
       {live.length > 1 && <Merge act={act} cards={live} onUse={(ids, pairs) => {
-        setChosen(new Set(ids)); setOpen(pairs); setCode(''); document.getElementById('h-move')?.scrollIntoView()
+        setChosen(new Set(ids)); setOpen(pairs); setMerged(true); setCode(''); document.getElementById('h-move')?.scrollIntoView()
       }} />}
       {moves && moves.length > 0 && <section aria-labelledby="h-moves">
         <h2 id="h-moves">Your moves <span className="count">{moves.length}</span></h2>
@@ -134,7 +140,7 @@ function One({ move: m, act, load }: { move: Moved; act: Act; load: () => Promis
   const passed = m.state === 'done' && last >= 0.8 * m.questions
   const state = m.state === 'open' ? '○ Waiting for the new chat' : m.state === 'running' ? `● ${m.agent ?? 'The new chat'} is answering` : passed ? '✓ Arrived' : '! Not enough arrived'
   return (
-    <article className="card">
+    <article className="card" id={'move-' + m.id} tabIndex={-1}>
       <h3>{m.goal}</h3>
       <p><b>{state}</b></p>
       {m.scores.length > 0 && <ol className="plain" aria-label="Score in each round">{m.scores.map((s, i) => <li key={i}>Round {i + 1}: <b>{s} of {m.questions}</b> right</li>)}</ol>}
