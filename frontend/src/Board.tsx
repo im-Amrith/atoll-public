@@ -196,6 +196,9 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
   }
 
   const cards = state.cards
+  // An answer is looked up again only while the list is open, and only after a card changed
+  const asked = useRef(''), version = cards.map(c => c.version + c.status).join()
+  if (view === 'board') asked.current = version
   const live = (c: Card) => ['proposed', 'agreed', 'disputed'].includes(c.status)
   const disputed = cards.filter(c => c.shared && c.status === 'disputed')
   const proposed = cards.filter(c => c.shared && c.type === 'decision' && c.status === 'proposed')
@@ -249,7 +252,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       {view === 'import' && <main><Imports first={ship} act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
       {view === 'move' && <main><Move demo={!!state.demo} first={ship} act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
       <main hidden={view !== 'board'}>
-        <Ask list={list} tick={state.now} offer={!!state.demo} />
+        <Ask list={list} tick={asked.current} offer={!!state.demo} />
         <section aria-labelledby="h-wait" className="wait">
           <h2 id="h-wait">Waiting for a person <span className="count">{waiting}</span></h2>
           {waiting === 0 && <p className="empty">Nothing is waiting. New proposals and disagreements show up here.</p>}
@@ -258,8 +261,8 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
           {!!state.reopened?.length && <p className="stuck">? The reason for {state.reopened.length === 1 ? 'a decision' : `${state.reopened.length} decisions`} changed. See the top of the page.</p>}
           {list([...disputed, ...proposed])}
         </section>
-        <SameSubjects act={act} tick={state.now} reload={reload} say={setNote} />
-        <DoubtList act={act} tick={state.now} reload={reload} say={setNote} />
+        {(view === 'board' || !state.demo) && <><SameSubjects act={act} tick={state.now} reload={reload} say={setNote} />
+          <DoubtList act={act} tick={state.now} reload={reload} say={setNote} /></>}
         <section aria-labelledby="h-force">
           <div className="row"><h2 id="h-force">Decisions <span className="count">{force.length}</span></h2>
             <button onClick={() => setOpen({ kind: 'write' })}>Write a card</button></div>

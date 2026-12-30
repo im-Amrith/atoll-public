@@ -27,8 +27,9 @@ function Pages() {
   const [problem, setProblem] = useState('')
   const [fresh, setFresh] = useState('') // a new personal key, shown once
   const newest = useRef(0)
+  const loading = useRef<Promise<void> | null>(null), again = useRef<Promise<void> | null>(null)
 
-  const reload = useCallback(async () => {
+  const load = useCallback(async () => {
     const mine = ++newest.current
     try {
       const next = await get<State>('/api/state')
@@ -39,6 +40,7 @@ function Pages() {
       setProblem('')
     } catch (error) {
       if (mine !== newest.current) return
+      if (again.current) return // a newer look follows at once, and this one may be about a copy that was just replaced
       if (error instanceof Refused && error.status === 401) {
         setState(null)
         setView('out')
@@ -47,6 +49,13 @@ function Pages() {
       }
     }
   }, [])
+
+  /** One at a time. Whoever asks meanwhile shares the next one, which starts after their change, so it holds it. */
+  const reload = useCallback((): Promise<void> => {
+    const start = () => (loading.current = load().finally(() => { loading.current = null }))
+    if (!loading.current) return start()
+    return again.current ??= loading.current.then(() => { again.current = null; return start() })
+  }, [load])
 
   useEffect(() => { void reload() }, [reload])
 

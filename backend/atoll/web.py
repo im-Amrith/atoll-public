@@ -40,6 +40,8 @@ class Person:
             raise Refused(401, "signed_out", "You are signed out. Sign in with your personal key.")
         self.viewer = Viewer(session.team_id, session.person_id, session=session.token_hash)
         self.demo = session.demo_until is not None  # a visitor in their own copy of the made-up team
+        if self.demo:
+            demo.remember(store, session.team_id, session.demo_until)
         if self.demo and request.method not in ("GET", "HEAD"):
             demo.may_change(store, session.team_id, session.events)
         self.until = session.expires_at

@@ -142,6 +142,13 @@ def sweep(store) -> None:
             pass  # somebody else was quicker
 
 
+def remember(store, team_id: str, until: int) -> None:
+    """While the host swaps servers, both run for a moment. So a copy that the old one made must become known here, too."""
+    stage = getattr(store, "demo", None)
+    if stage and team_id not in stage.until:
+        stage.know(team_id, until)
+
+
 def may_change(store, team_id: str, events: int) -> None:
     """A stranger must not fill the database."""
     store.demo.changes.use(team_id)

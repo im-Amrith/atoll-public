@@ -433,3 +433,12 @@ def test_start_over_at_a_limit_keeps_the_copy(stage, monkeypatch):
     team = asha.state()["team"]["id"]
     assert asha.post("/api/demo", {"fresh": True}, key="k" * 24).json()["code"] == "demo_often"
     assert asha.state()["team"]["id"] == team
+
+
+def test_a_copy_made_by_the_server_before_goes_on_here(stage):
+    asha = visitor(stage)
+    team = asha.state()["team"]["id"]
+    stage.store.demo.until.clear()  # as after the host swapped servers
+    stage.store.demo.waiting.clear()
+    asha.state()
+    assert team in stage.store.demo.until and team in stage.store.demo.waiting

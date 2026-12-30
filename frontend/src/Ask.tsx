@@ -8,19 +8,30 @@ type List = (cards: Card[]) => ReactNode
 export const message = (error: unknown) => error instanceof Refused ? error.message : 'Something went wrong. Try again.'
 const SURE = { recorded: ['✓', 'Recorded'], unsure: ['?', 'Not sure'], nothing: ['○', 'Nothing recorded'] } as const
 
+const flying = new Map<string, Promise<unknown>>()
+/** Two parts of the page that want the same thing at the same moment share one request. The free server is slow. */
+function once<T>(path: string, tick: number): Promise<T> {
+  const what = `${tick} ${path}`, there = flying.get(what)
+  if (there) return there as Promise<T>
+  const request = get<T>(path).finally(() => flying.delete(what))
+  flying.set(what, request)
+  return request
+}
+
 /** Loads something again whenever the team's record changes. Shows the last answer meanwhile. */
 export function useFresh<T>(path: string, tick: number): [T | null, string] {
   const [found, setFound] = useState<{ path: string; data: T } | null>(null)
   const [problem, setProblem] = useState('')
   useEffect(() => {
     let gone = false
-    get<T>(path).then(data => { if (!gone) { setFound({ path, data }); setProblem('') } }, error => { if (!gone) setProblem(message(error)) })
+    once<T>(path, tick).then(data => { if (!gone) { setFound({ path, data }); setProblem('') } }, error => { if (!gone) setProblem(message(error)) })
     return () => { gone = true }
   }, [path, tick])
   return [found?.path === path ? found.data : null, problem]
 }
 
-export function Ask({ list, tick, offer }: { list: List; tick: number; offer?: boolean }) {
+/** tick changes only when a card did, because asking again can cost a call of the hosted model. */
+export function Ask({ list, tick, offer }: { list: List; tick: string; offer?: boolean }) {
   const [words, setWords] = useState('')
   const [asked, setAsked] = useState('')
   const [answer, setAnswer] = useState<Answer | null>(null)
