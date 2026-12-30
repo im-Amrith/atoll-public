@@ -562,5 +562,64 @@
       }
     },
     "note": "First time on unseen data (held_out_3). Far below practice results, because the rules were fitted to the practice data. That set is spent now: it was opened to learn from, and is in eval/data/spent_3."
+  },
+  "step_2_second_time": {
+    "date": "2026-12-30T13:52+05:30",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "commit": "4b99977",
+    "questions": {
+      "atoll": {
+        "questions": 40,
+        "right": 7,
+        "unsure": 17,
+        "part": 1,
+        "missed": 14,
+        "wrong": 1,
+        "ms_each": 6.5
+      },
+      "baseline": {
+        "questions": 40,
+        "right": 10,
+        "unsure": 0,
+        "part": 1,
+        "missed": 6,
+        "wrong": 23,
+        "ms_each": 0.4
+      }
+    },
+    "chats": {
+      "atoll": {
+        "decisions": 42,
+        "found": 13,
+        "proposals": 14,
+        "not_a_decision": 1
+      },
+      "with_maybe": {
+        "decisions": 42,
+        "found": 24,
+        "proposals": 43,
+        "not_a_decision": 20
+      },
+      "baseline": {
+        "decisions": 42,
+        "found": 2,
+        "proposals": 2,
+        "not_a_decision": 0
+      }
+    },
+    "same_subject_suggestions": {
+      "atoll": {
+        "same_pairs": 50,
+        "missed": 40,
+        "different_pairs": 50,
+        "extra": 2
+      },
+      "same_key_only": {
+        "same_pairs": 50,
+        "missed": 50,
+        "different_pairs": 50,
+        "extra": 0
+      }
+    }
   }
 }
