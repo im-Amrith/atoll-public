@@ -66,15 +66,18 @@ def measure_subjects(data: list[dict], key) -> dict:
 
 
 def labelled(data: Path) -> dict:
-    from atoll.redact import redact
+    from atoll.redact import hide, redact
     from atoll.subjects import subject_key
     jobs = {"secrets": (measure_secrets, redact, simple_redact), "subjects": (measure_subjects, subject_key, simple_key)}
     out = {}
+    for split in ("dev", "held_out", "held_out_2"):  # secrets in imports: what might be one is hidden too
+        items = [r for file in sorted((data / split).glob("secrets*.jsonl")) for r in rows(file)]
+        if items:
+            out.setdefault("secrets_import", {})[split] = {"atoll": measure_secrets(items, lambda t: hide(t)[0])}
     for name, (measure, ours, simple) in jobs.items():
-        for split in ("dev", "held_out"):
-            file = data / split / f"{name}.jsonl"
-            if file.is_file():
-                items = rows(file)
+        for split in ("dev", "held_out", "held_out_2"):
+            items = [r for file in sorted((data / split).glob(f"{name}*.jsonl")) for r in rows(file)]
+            if items:
                 out.setdefault(name, {})[split] = {"atoll": measure(items, ours), "baseline": measure(items, simple)}
     return out
 
@@ -239,12 +242,12 @@ def main() -> int:
     parser.add_argument("--quick", action="store_true")
     options = parser.parse_args()
 
-    files = [p for split in ("dev", "held_out") if (options.data / split).is_dir()
+    files = [p for split in ("dev", "held_out", "held_out_2") if (options.data / split).is_dir()
              for p in (options.data / split).rglob("*") if p.is_file() and p.name != ".gitkeep"]
     if not files:
         print("No evaluation data yet. Nothing was measured and no results were written.")
         return 0
-    unknown = sum(p.name not in ("secrets.jsonl", "subjects.jsonl") for p in files)
+    unknown = sum(p.name not in ("secrets.jsonl", "secrets_more.jsonl", "subjects.jsonl") for p in files)
     if unknown:
         print(f"{unknown} data files have no evaluation written for them yet.", file=sys.stderr)
         return 1
@@ -253,7 +256,7 @@ def main() -> int:
     for name, splits in step.items():
         for split, results in splits.items():
             for who, numbers in results.items():
-                print(f"{name:9} {split:9} {who:9}", ", ".join(f"{k} {v}" for k, v in numbers.items()))
+                print(f"{name:14} {split:10} {who:9}", ", ".join(f"{k} {v}" for k, v in numbers.items()))
     if options.quick or options.data != DATA:
         return 0
 

@@ -7,14 +7,17 @@ import math
 import re
 from collections import Counter
 
+from . import spoken
+
 GONE = "[secret removed]"
+HIDDEN = "[hidden {}]"
 
 # Shapes that are a key wherever they appear.
 SHAPES = [
     r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\Z)",
     r"\batl_[a-z]_[0-9a-f]{16,}",
     r"\bsk-[A-Za-z0-9_-]{16,}",
-    r"\b[srp]k_(?:live|test)_[A-Za-z0-9]{10,}",
+    r"\b[sr]k_(?:live|test)_[A-Za-z0-9]{10,}",
     r"\bwhsec_[A-Za-z0-9+/=]{16,}",
     r"\bgh[a-z]_[A-Za-z0-9]{20,}",
     r"\bgithub_pat_[A-Za-z0-9_]{20,}",
@@ -37,10 +40,18 @@ SHAPES = [
     r"\b\d{8,10}:AA[A-Za-z0-9_-]{30,}",
     r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?",
     r"\bAGE-SECRET-KEY-1[A-Z0-9]{20,}",
+    r"\bkey-[0-9a-f]{32}\b",
+    r"\b[0-9a-f]{32}-us\d{1,2}\b",
+    r"\b[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}",
+    r"\bdp\.(?:pt|st|ct|sa)\.[A-Za-z0-9_.-]{30,}",
+    r"\b[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_-]{40,}",
+    r"\bAAAA[A-Za-z0-9_-]{7}:APA91b[A-Za-z0-9_-]{60,}",
+    r"\b(?=[A-Z2-7 ]{0,60}[2-7])[A-Z2-7]{4}(?: [A-Z2-7]{4}){3,15}\b",  # the seed of an authenticator app
 ]
 
 # Shapes where only one part is the secret. That part is group "s".
 PARTS = [
+    r"(?:hooks\.zapier\.com/hooks/catch/\d+|webhook\.office\.com/webhookb2)/(?P<s>[A-Za-z0-9@/_-]{6,})",
     r"(?:hooks\.slack\.com/(?:services|workflows)|discord(?:app)?\.com/api/webhooks)/(?P<s>[A-Za-z0-9_/-]{16,})",
     r"\b[a-z][a-z0-9+.-]{0,20}://[^\s:/@'\"]{0,100}:(?P<s>[^\s'\"]{1,200}?)@(?=[\w.\[-]+(?:[:/?\s'\",)]|$))",
     r"\bhttps?://(?P<s>[A-Za-z0-9_-]{16,})@",
@@ -49,6 +60,12 @@ PARTS = [
     r"\bmysql\w{0,10}\b[^\n]{0,200}?\s-p(?P<s>[^\s$]\S*)",
     r"\s(?:-u|--user)\s+['\"]?[\w.@-]+:(?P<s>[^\s'\"]+)",
     r"\bsshpass\s+-p\s*['\"]?(?P<s>[^\s'\"]+)",
+    r"\bssh\s+[\w.-]{1,60}@[\w.-]{1,100}[^\n]{0,20}?\((?P<s>[^\s()]{5,80})\)",
+    r"(?i)(?:key|name)=[\"'][\w.-]{0,40}(?:pass(?:word|wd)?|pwd|secret|token|key)[\"']\s+value=[\"'](?P<s>[^\"'\n]{4,200})[\"']",
+    r"(?i)<[\w.:-]{0,40}(?:pass(?:word|wd)?|pwd|secret|token|key)>(?P<s>[^<\n]{4,200})<",
+    r"(?i)(?:pass(?:word|wd)?|pwd|smtp|app password)\b[^\n]{0,40}?[=:\s](?P<s>[a-z0-9]{4}(?: [a-z0-9]{4}){3})(?![\w ])",
+    r"(?i)\b(?:recovery|backup|2fa|scratch)\b[^\n]{0,60}?(?P<s>(?<![\w-])(?=[0-9a-z]{0,8}\d|[0-9a-z]{4,8}-[0-9a-z]{0,8}\d)"
+    r"[0-9a-z]{4,8}[- ][0-9a-z]{0,7}\d[0-9a-z]{0,7}(?:,? +[0-9a-z]{0,7}\d[0-9a-z]{0,7}[- ][0-9a-z]{4,8}){0,15})(?![\w-])",
 ]
 
 NAME = r"(?:pass(?:word|wd|code|phrase|wort)?|pwd|secret|token|api[ _-]?key|(?:access|private|secret|auth|" \
@@ -56,7 +73,7 @@ NAME = r"(?:pass(?:word|wd|code|phrase|wort)?|pwd|secret|token|api[ _-]?key|(?:a
 VALUE = r"(?:\"(?P<a>[^\"\n]+)\"|'(?P<b>[^'\n]+)'|`(?P<c>[^`\n]+)`|(?P<d>[^\s\"'`,;]+))"
 
 # NAME = value, "name": "value", --name value
-ASSIGNED = re.compile(rf"(?i)[\w.-]{{0,40}}{NAME}[\"']?\s*(?:=>|:=|=|:)\s*{VALUE}")
+ASSIGNED = re.compile(rf"(?i)[\w.-]{{0,40}}{NAME}[\"']?\]?\s*(?:=>|:=|=|:)\s*[bru]?{VALUE}")
 FLAG = re.compile(rf"(?i)--[\w-]{{0,40}}{NAME}(?:\s+|=){VALUE}")
 COOKIE = re.compile(r"(?i)\b[\w.-]{0,40}(?:session|sess|sid|cookie|auth|jwt|csrf)[\w.-]{0,40}=(?P<d>[^\s;,'\"]{16,})")
 
@@ -76,14 +93,18 @@ CODE_BEFORE = re.compile(r"(?i)\b(?P<s>\d{4,8})\b(?=[^\d\n]{0,25}\b(?:otp|verifi
 GROUPS = re.compile(r"(?i)\b(?:code|token|key|secret|licen[cs]e)\b[^\n]{0,30}?"
                     r"(?P<s>\b(?=[A-Z0-9-]{0,100}\d)[A-Z0-9]{4,}(?:-[A-Z0-9]{4,}){2,})\b")
 WEAK = re.compile(r"(?i)\b(?:changeme|letmein|hunter2|qwerty\d+|admin@?123\d*|pass(?:word)?@?123\d*|"
-                  r"p@ssw[o0]rd\d*|welcome@?123\d*)(?![\w@])")
+                  r"p@ssw[o0]rd\d*|welcome@?123\d*)(?![\w@-])")
 
 RUN = re.compile(r"(?<![\w+/=:-])[A-Za-z0-9+/_=-]{24,}(?![\w+/=-])")
 HASH = re.compile(r"(?i)sha\d{1,3}[-:]|integrity|digest")
+PUBLIC = re.compile(r"(?i)ssh-(?:ed25519|rsa|dss)\s+$|ecdsa-\S+\s+$|BEGIN (?:\w+ )?PUBLIC KEY-----\s*$|https?://\S*$")
+HEX = re.compile(r"(?i)(?<![\w./:@-])[0-9a-f]{32,128}(?![\w-])")
+NOT_A_KEY = re.compile(r"(?i)sha|md5|hash|digest|checksum|commit|etag|integrity|revision|\brev\b|\bid\b|കമ്മിറ്റ്|कमिट|_id")
+KEY_WORD = re.compile(r"(?i)\bkeys?\b|\btokens?\b|\bsecrets?\b|\buse\b|कुंजी|\bकी\b|കീ(?!\w)|ടോക്കൺ|टोकन")
 UUID = re.compile(r"(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 PLACEHOLDER = re.compile(
     r"(?i)^(?:\[secret|<|\$|%|\{\{?|\*+$|x{3,}|\.{3}|your|my[_-]|example|placeholder|redacted|process\.env|"
-    r"os\.|env[.(]|secrets\.|vault|config\.|settings\.|self\.|this\.)")
+    r"change[-_ ]?(?:me|this)[-_ ]|os\.|env[.(]|secrets\.|vault|config\.|settings\.|self\.|this\.)")
 ORDINARY = set("""
 a an and any are as at be been being but by can cannot changed common correct default different empty encrypted
 expired field for from generated given gone good hashed hidden here how in incorrect invalid is it its
@@ -91,7 +112,8 @@ just known like live long longer lost mandatory masked missing must necessary ne
 okay old on only optional or our out plain protected ready rejected required reset right rotated safe same saved
 secure see sent set shared short shown some still stored strong string str text that the their there they this to
 too true false undefined unique unchanged unknown unused used valid visible wrong weak what when where which while
-who why will with without working yes you your bool int boolean number bytes object managed based authentication
+who why will with without working yes you your ask ping contact dm tbd pending talk check follows below above attached
+visit click try again rakha hai bool int boolean number bytes object managed based authentication
 login refresh reuse storage policy manager management rotation field_name input prompt prompts strength hash hashing
 """.split())
 
@@ -109,6 +131,18 @@ def _mixed(value: str) -> bool:
         bool(re.search(r"\w[@!#$%^&*?+]", value))
 
 
+def _filler(value: str) -> bool:
+    """PASSWORD in USER:PASSWORD@HOST, or sk_test_xxxxxxxx."""
+    return value in ("USER", "USERNAME", "PASSWORD", "PASS", "PWD", "SECRET", "TOKEN", "KEY", "HOST") or \
+        len(value) >= 8 and len(set(value[-8:])) == 1
+
+
+def _name_in_code(value: str) -> bool:
+    """SecretKeyFactoryBeanV3Impl: words joined together, with hardly any digits."""
+    words = re.findall(r"[A-Z]?[a-z]{2,}", value)
+    return sum(map(len, words)) >= 0.8 * len(value) and sum(map(len, words)) >= 4.5 * len(words)
+
+
 def _random(value: str) -> bool:
     if len(value) < 24 or not all(re.search(p, value) for p in ("[a-z]", "[A-Z]", r"\d")):
         return False
@@ -120,7 +154,7 @@ def _random(value: str) -> bool:
 
 def redact(text: str) -> str:
     for shape in SHAPES:
-        text = re.sub(shape, GONE, text, flags=re.S)
+        text = re.sub(shape, lambda m: m[0] if _filler(m[0]) else GONE, text, flags=re.S)
 
     def cut(match: re.Match, value: str, group: str) -> str:
         start = match.start(group) - match.start()
@@ -128,11 +162,11 @@ def redact(text: str) -> str:
         return whole[:start] + GONE + whole[start + len(value):]
 
     def part(match: re.Match) -> str:
-        return match[0] if PLACEHOLDER.match(match["s"]) else cut(match, match["s"], "s")
+        return match[0] if PLACEHOLDER.match(match["s"]) or _filler(match["s"]) else cut(match, match["s"], "s")
 
     def assigned(match: re.Match) -> str:
         value, group = _value(match)
-        if PLACEHOLDER.match(value) or value.lower() in ORDINARY or len(value) < 3 or value.isupper() and "_" in value:
+        if PLACEHOLDER.match(value) or _filler(value) or value.lower() in ORDINARY or len(value) < 3 or value.isupper() and "_" in value:
             return match[0]
         return cut(match, value, group)
 
@@ -140,7 +174,7 @@ def redact(text: str) -> str:
         value, group = _value(match)
         if PLACEHOLDER.match(value) or value.lower() in ORDINARY or len(value) < 4:
             return match[0]
-        if match["n"].lower() in ("pin", "otp") and not value.isdigit():
+        if match["n"].lower() in ("pin", "otp") and not value.isdigit() or match["m"].startswith("@"):
             return match[0]
         # A plain word counts only straight after "password is", at the end of a phrase.
         rest = match.string[match.end():]
@@ -154,6 +188,8 @@ def redact(text: str) -> str:
 
     def long(match: re.Match) -> str:
         value, group = _value(match)
+        if value.startswith("pk_") or PUBLIC.search(match.string[max(0, match.start(group) - 60):match.start(group)]):
+            return match[0]
         ok = re.fullmatch(r"[A-Za-z0-9+/_=.~-]{16,}", value) and re.search(r"\d", value) \
             and re.search("[A-Za-z]", value) and not UUID.match(value) and not value.isupper() \
             and (re.fullmatch("[0-9a-f]{32,}", value) or _random(value + "aA1" if len(value) >= 24 else value * 2))
@@ -161,8 +197,10 @@ def redact(text: str) -> str:
 
     def run(match: re.Match) -> str:
         before = match.string[max(0, match.start() - 24):match.start()] + match[0][:8]
-        return match[0] if HASH.search(before) or not _random(match[0]) else GONE
+        public = PUBLIC.search(match.string[max(0, match.start() - 60):match.start()]) or match[0].startswith("pk_")
+        return match[0] if HASH.search(before) or public or _name_in_code(match[0]) or not _random(match[0]) else GONE
 
+    text = _replace(text, spoken.phrases(text), lambda _: GONE)
     for pattern in PARTS:
         text = re.sub(pattern, part, text)
     text = ASSIGNED.sub(assigned, text)
@@ -175,4 +213,40 @@ def redact(text: str) -> str:
     for pattern in (CODE_AFTER, CODE_BEFORE, GROUPS):
         text = pattern.sub(part, text)
     text = WEAK.sub(GONE, text)
-    return RUN.sub(run, text)
+    text = RUN.sub(run, text)
+    if KEY_WORD.search(text) and not NOT_A_KEY.search(text):
+        text = HEX.sub(GONE, text)
+    return _replace(text, spoken.find(text)[0], lambda _: GONE)
+
+
+def _replace(text: str, places: list[tuple[int, int]], put) -> str:
+    """Puts a mark at each place, from left to right. Places that touch become one, and old marks stay."""
+    kept = [m.span() for m in re.finditer(re.escape(GONE), text)]
+    joined: list[list[int]] = []
+    for start, end in sorted(p for p in places if not any(p[0] < e and s < p[1] for s, e in kept)):
+        if joined and start <= joined[-1][1]:
+            joined[-1][1] = max(joined[-1][1], end)
+        else:
+            joined.append([start, end])
+    out, last = [], 0
+    for start, end in joined:
+        out += [text[last:start], put(text[start:end])]
+        last = end
+    return "".join(out) + text[last:]
+
+
+def hide(text: str) -> tuple[str, list[str]]:
+    """For imports, where a person reviews every card. Removes secrets, and also hides what only might be one.
+
+    Returns the text with marks such as [hidden 1], and what is behind each mark, so the person can bring it back.
+    """
+    text, hidden = redact(text), []
+
+    def put(value: str) -> str:
+        hidden.append(value)
+        return HIDDEN.format(len(hidden))
+
+    places = spoken.find(text)[1]
+    if not NOT_A_KEY.search(text):
+        places += [m.span() for m in HEX.finditer(text)]
+    return _replace(text, places, put), hidden
