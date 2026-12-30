@@ -92,7 +92,7 @@ class Person:
 
     def __init__(self, world, name):
         self.world, self.name = world, name
-        self.http = TestClient(world.app, base_url=SITE, headers={"Origin": SITE})
+        self.http = TestClient(world.app, base_url=SITE, headers={"Origin": SITE}, client=("127.0.0.1", 50000))
         self.key = self.id = None
 
     def get(self, path):

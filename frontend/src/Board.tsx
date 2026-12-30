@@ -45,6 +45,7 @@ function sentence(e: Happened): string {
     case 'agent_added': return `${e.by} added the AI ${e.agent}`
     case 'agent_connected': return `${e.agent} connected`
     case 'agent_stopped': return `${e.by} disconnected ${e.agent}`
+    case 'agent_left_off': return `${e.by} left ${e.agent} disconnected`
     case 'agent_sharing': return `${e.by} ${e.detail === 'on' ? 'let' : 'stopped letting'} ${e.agent} share directly`
     default: return `${e.by} changed something`
   }
@@ -52,7 +53,7 @@ function sentence(e: Happened): string {
 
 type Open =
   | { kind: 'act'; action: Action; card: Card } | { kind: 'write'; replaces?: Card; edit?: Card }
-  | { kind: 'connect' } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
+  | { kind: 'connect'; again?: Agent } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
   | { kind: 'remove'; id: string; name: string } | { kind: 'stop'; agent: Agent } | { kind: 'team' }
 
 export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
@@ -112,6 +113,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
   const contested = cards.filter(c => c.in_force && c.status === 'disputed').length
   const past = cards.filter(c => !live(c))
   const stuck = state.agents.filter(a => a.task_state === 'blocked' && a.state === 'active')
+  const cutOff = state.agents.filter(a => a.reconnect)
   const waiting = disputed.length + proposed.length + stuck.length
   const list = (some: Card[]) => <ul className="cards">{some.map(c =>
     <CardItem key={c.id} card={c} now={state.now} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
@@ -128,6 +130,18 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       </header>
       {offline && <p className="problem wide" role="alert">✕ {offline} What you see may be old.</p>}
       <p className="note" role="status">{note}</p>
+      {cutOff.length > 0 && <section className="reconnect" aria-labelledby="h-again">
+        <h2 id="h-again">Connect your AIs again</h2>
+        <p>Your key was replaced, so {cutOff.length === 1 ? 'this AI was' : 'these AIs were'} disconnected in case someone else had
+          the old key. Connect only {cutOff.length === 1 ? 'it if you know it' : 'the ones you know'}.</p>
+        <ul className="plain">{cutOff.map(a => (
+          <li key={a.id} className="row"><b>{a.name}</b><span className="actions">
+            <button onClick={() => setOpen({ kind: 'connect', again: a })} aria-label={`Connect ${a.name} again`}>Connect again</button>
+            <button className="link" aria-label={`Leave ${a.name} disconnected`} onClick={async () => {
+              await act(`/api/agents/${a.id}/leave`).catch(error => setNote(error.message))
+              void reload()
+            }}>Leave disconnected</button></span></li>))}</ul>
+      </section>}
       <main>
         <section aria-labelledby="h-wait" className="wait">
           <h2 id="h-wait">Waiting for a person <span className="count">{waiting}</span></h2>
@@ -198,7 +212,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
 
       {open?.kind === 'act' && <ActDialog action={open.action} card={open.card} act={act} onClose={() => { setOpen(null); void reload() }} onDone={done} />}
       {open?.kind === 'write' && <WriteDialog replaces={open.replaces} edit={open.edit} act={act} onClose={() => setOpen(null)} onDone={done} />}
-      {open?.kind === 'connect' && <ConnectDialog agents={state.agents} act={act} reload={reload} onClose={() => done()} />}
+      {open?.kind === 'connect' && <ConnectDialog agents={state.agents} again={open.again} act={act} reload={reload} onClose={() => done()} />}
       {open?.kind === 'invite' && <InviteDialog act={act} onClose={() => done()} />}
       {open?.kind === 'again' && <InviteDialog person={open} act={act} onClose={() => done()} />}
       {open?.kind === 'remove' && <SureDialog title={`Remove ${open.name}`} button={`Remove ${open.name}`} onClose={() => setOpen(null)}

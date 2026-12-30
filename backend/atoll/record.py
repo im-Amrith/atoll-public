@@ -37,6 +37,7 @@ class Store:
         self.engine, self.secret = engine, secret.encode()
         self.clock = clock or (lambda: time.time_ns() // 1_000_000)
         self.live, self.limits = Live(), access.Limits(self.clock)
+        self.code_tries = access.Limits(self.clock, 10)
 
 
 # Text

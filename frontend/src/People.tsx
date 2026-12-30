@@ -51,7 +51,8 @@ export function InviteDialog({ person, act, onClose }: { person?: { id: string; 
   }
   return (
     <Dialog title={person ? `New key for ${person.name}` : 'Invite a person'} onClose={onClose}>
-      {person && <p>{person.name}’s old key, PIN and sign-ins stop working at once. They keep their cards. The team sees that you did this.</p>}
+      {person && <p>{person.name}’s old key, PIN and sign-ins stop working at once, and their AIs are disconnected. They keep their cards.
+        When they come back, Atoll shows them which AIs to connect again. The team sees that you did this.</p>}
       <Form button={person ? 'Cancel the old key and make a link' : 'Make an invite link'} onSend={send}>
         {!person && <Field label="Their name" value={name} onChange={setName} max={60} required focus />}
       </Form>
@@ -59,11 +60,11 @@ export function InviteDialog({ person, act, onClose }: { person?: { id: string; 
   )
 }
 
-export function ConnectDialog({ agents, act, reload, onClose }: {
-  agents: Agent[]; act: Act; reload: () => Promise<void>; onClose: () => void
+export function ConnectDialog({ agents, again, act, reload, onClose }: {
+  agents: Agent[]; again?: Agent; act: Act; reload: () => Promise<void>; onClose: () => void
 }) {
-  const [tool, setTool] = useState(TOOLS[0])
-  const [name, setName] = useState('')
+  const [tool, setTool] = useState(TOOLS.find(t => t.id === again?.tool) ?? TOOLS[0])
+  const [name, setName] = useState(again?.name ?? '')
   const [made, setMade] = useState<{ id: string; key: string } | null>(null)
   const state = made && agents.find(a => a.id === made.id)?.state
   if (made) {
@@ -80,9 +81,10 @@ export function ConnectDialog({ agents, act, reload, onClose }: {
     )
   }
   return (
-    <Dialog title="Connect an AI" onClose={onClose}>
+    <Dialog title={again ? `Connect ${again.name} again` : 'Connect an AI'} onClose={onClose}>
+      {again && <p>It gets a new key. Put the new key where the old one was.</p>}
       <Form button="Make its key" onSend={async () => {
-        const reply = await act<{ agent: { id: string }; key: string }>('/api/agents', { name: name || tool.name, tool: tool.id })
+        const reply = await act<{ agent: { id: string }; key: string }>('/api/agents', { name: name || tool.name, tool: tool.id, again: again?.id })
         setMade({ id: reply.agent.id, key: reply.key })
         void reload()
       }}>

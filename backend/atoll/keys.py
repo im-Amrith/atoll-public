@@ -5,8 +5,12 @@ Events are written through record.py.
 
 import hashlib
 import hmac
+import os
 import re
 import secrets
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import IntegrityError
@@ -105,14 +109,20 @@ def invite(store: Store, viewer: Viewer, name: str, request: str) -> str:
         return token
 
 
-def _cut_off(c, person_id: str) -> None:
+def _cut_off(w, actor: tuple[str, str], person_id: str, reconnect: bool) -> None:
+    """Ends the key, PIN and sign-ins of a person, and all their AIs. A thief could have connected one of those."""
+    c, a = w.c, db.agent.c
     c.execute(update(db.person).where(db.person.c.id == person_id).values(
         key_hash=None, pin_hash=None, pin_tries=0, pin_locked_until=None))
     c.execute(delete(db.session).where(db.session.c.person_id == person_id))
+    for agent_id in c.scalars(select(a.id).where(a.owner_id == person_id, a.stopped_at.is_(None))
+                              .order_by(a.created_at)).all():
+        c.execute(update(db.agent).where(a.id == agent_id).values(stopped_at=w.now, reconnect=reconnect))
+        w.event("agent_stopped", actor, agent_id=agent_id)
 
 
 def invite_again(store: Store, viewer: Viewer, person_id: str, request: str) -> str:
-    """For a lost key. The old key, PIN and sign-ins stop at once, in case someone else has them."""
+    """For a lost key. The old key, PIN, sign-ins and AIs stop at once, in case someone else has them."""
     with change(store, viewer.team_id, viewer) as w:
         person = access.person_in(w.c, viewer, person_id)
         _need_owner(w, viewer)
@@ -121,8 +131,8 @@ def invite_again(store: Store, viewer: Viewer, person_id: str, request: str) -> 
         i = db.invite.c
         w.c.execute(update(db.invite).where(i.person_id == person_id, i.used_at.is_(None)).values(used_at=w.now))
         token = _invite(w, viewer, person.name, person_id, request)
-        _cut_off(w.c, person_id)
         w.event("key_replaced", viewer.actor, person_id=person_id)
+        _cut_off(w, viewer.actor, person_id, reconnect=True)
         return token
 
 
@@ -161,12 +171,11 @@ def remove_person(store: Store, viewer: Viewer, person_id: str) -> None:
             raise Refused(409, "not_possible", "The team owner cannot leave the team.")
         if person.left_at:
             return
-        _cut_off(w.c, person_id)
         w.c.execute(update(db.person).where(db.person.c.id == person_id).values(left_at=w.now))
-        i, a = db.invite.c, db.agent.c
+        i = db.invite.c
         w.c.execute(update(db.invite).where(i.person_id == person_id, i.used_at.is_(None)).values(used_at=w.now))
-        w.c.execute(update(db.agent).where(a.owner_id == person_id, a.stopped_at.is_(None)).values(stopped_at=w.now))
         w.event("person_left", viewer.actor, person_id=person_id)
+        _cut_off(w, viewer.actor, person_id, reconnect=False)
 
 
 def delete_team(store: Store, viewer: Viewer, name: str) -> None:
@@ -183,26 +192,44 @@ def delete_team(store: Store, viewer: Viewer, name: str) -> None:
 def new_owner_key(store: Store, team_id: str) -> str:
     """For scripts/new_owner_key.py, when the team owner lost their key."""
     with change(store, team_id) as w:
-        key = _new("p")
-        _cut_off(w.c, w.team.owner_id)
+        key, server = _new("p"), ("server", "server")
+        w.event("key_replaced", server, person_id=w.team.owner_id)
+        _cut_off(w, server, w.team.owner_id, reconnect=True)
         w.c.execute(update(db.person).where(db.person.c.id == w.team.owner_id).values(key_hash=digest(key)))
-        w.event("key_replaced", ("server", "server"), person_id=w.team.owner_id)
         return key
 
 
 # AIs
 
-def new_agent(store: Store, viewer: Viewer, name: str, tool: str, request: str) -> tuple[str, str]:
+def new_agent(store: Store, viewer: Viewer, name: str, tool: str, request: str, again: str | None = None) -> tuple[str, str]:
+    """again: the AI this one takes the place of, after a lost key."""
     name = _name(name)
     if tool not in TOOLS:
         raise Refused(422, "bad_tool", "Choose one of the listed tools.")
     with change(store, viewer.team_id, viewer) as w:
         agent_id, key = new_id(), _new("a")
         record.once(w, viewer.person_id, request, "new_agent", agent_id)
+        if again:
+            _settle_reconnect(w, viewer, again)
         w.c.execute(insert(db.agent).values(team_id=viewer.team_id, id=agent_id, owner_id=viewer.person_id, name=name,
                                             tool=tool, key_hash=digest(key), may_share=False, created_at=w.now))
         w.event("agent_added", viewer.actor, agent_id=agent_id)
         return agent_id, key
+
+
+def _settle_reconnect(w, viewer: Viewer, agent_id: str) -> bool:
+    agent = access.agent_in(w.c, viewer, agent_id)
+    if agent.owner_id != viewer.person_id:
+        raise access.missing()
+    w.c.execute(update(db.agent).where(db.agent.c.id == agent_id).values(reconnect=False))
+    return agent.reconnect
+
+
+def leave_disconnected(store: Store, viewer: Viewer, agent_id: str) -> None:
+    """The person does not want this AI back, so stop reminding them."""
+    with change(store, viewer.team_id, viewer) as w:
+        if _settle_reconnect(w, viewer, agent_id):
+            w.event("agent_left_off", viewer.actor, only_for=viewer.person_id, agent_id=agent_id)
 
 
 def stop_agent(store: Store, viewer: Viewer, agent_id: str) -> None:
@@ -228,10 +255,20 @@ def allow_sharing(store: Store, viewer: Viewer, agent_id: str, allowed: bool) ->
 
 # PINs
 
+def _step_aside() -> None:
+    if sys.platform == "linux":  # there, this lowers only the thread that calls it
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 15)
+
+
+# The hash is slow on purpose and takes 16 MB. One at a time, behind all other work, so a small server stays usable.
+_pins = ThreadPoolExecutor(1, "pin", initializer=_step_aside)
+
+
 def _pin_hash(store: Store, pin: str, salt: bytes) -> str:
     # Mixed with the server's secret: a stolen database alone is not enough to guess a short PIN.
     mixed = hmac.digest(store.secret, pin.encode(), "sha256")
-    return salt.hex() + ":" + hashlib.scrypt(mixed, salt=salt, n=2**14, r=8, p=1, dklen=32).hex()
+    hashed = _pins.submit(hashlib.scrypt, mixed, salt=salt, n=2**14, r=8, p=1, dklen=32).result()
+    return salt.hex() + ":" + hashed.hex()
 
 
 def set_pin(store: Store, viewer: Viewer, token: str, pin: str) -> None:

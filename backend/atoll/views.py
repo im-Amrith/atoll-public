@@ -35,7 +35,8 @@ def agents(c: Connection, viewer: Viewer, now: int) -> list[dict]:
         mine = r.owner_id == viewer.person_id
         out.append({"id": r.id, "name": r.name, "tool": r.tool, "owner": people[r.owner_id], "mine": mine,
                     "state": state, "activity": activity, "last_at": last, "task": task.text if task else None,
-                    "task_state": task.state if task else None, "may_share": r.may_share if mine else None})
+                    "task_state": task.state if task else None, "may_share": r.may_share if mine else None,
+                    "reconnect": mine and r.reconnect})
     return out
 
 

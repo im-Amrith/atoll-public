@@ -1,12 +1,14 @@
 """The browser's API. Every address here needs a signed-in person. An AI's key never works."""
 
 import asyncio
+import hmac
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import SQLAlchemyError
 
 from . import access, db, keys, record, views
 from .access import Refused, Viewer
@@ -34,6 +36,7 @@ class Person:
         if session is None:
             raise Refused(401, "signed_out", "You are signed out. Sign in with your personal key.")
         self.viewer = Viewer(session.team_id, session.person_id, session=session.token_hash)
+        self.until = session.expires_at
         self.has_pin = session.pin_hash is not None
         self.pin_fresh = keys.pin_is_fresh(session, store.clock())
 
@@ -59,6 +62,7 @@ Id = Annotated[str, Field(max_length=32)]
 class NewTeam(BaseModel):
     team: Text
     name: Text
+    code: Text = ""
 
 
 class Invite(BaseModel):
@@ -80,6 +84,7 @@ class Name(BaseModel):
 class NewAgent(BaseModel):
     name: Text
     tool: Annotated[str, Field(max_length=20)]
+    again: Id | None = None
 
 
 class Allowed(BaseModel):
@@ -138,8 +143,29 @@ def _set_cookie(request: Request, response: Response, token: str) -> None:
 
 # Signing in
 
+def _on_this_computer(request: Request) -> bool:
+    """Both ends are this computer, and no proxy or tunnel passed the request on."""
+    here = ("127.0.0.1", "::1", "localhost")
+    passed_on = any(name in request.headers for name in ("x-forwarded-for", "forwarded", "x-real-ip"))
+    return bool(request.client) and request.client.host in here and request.url.hostname in here and not passed_on
+
+
+def _may_start_team(request: Request, store: Store, code: str) -> None:
+    app = request.app.state
+    if not app.hosted and _on_this_computer(request):
+        return
+    if not app.setup_code:
+        raise Refused(403, "code_needed", "New teams are turned off here. Whoever runs this server can turn them on by "
+                                          "setting ATOLL_SETUP_CODE.")
+    store.code_tries.use("everyone")
+    if not hmac.compare_digest(code.strip().encode(), app.setup_code.encode()):
+        raise Refused(403, "code_needed", "That setup code is not right. Whoever runs this server has it." if code.strip()
+                      else "Starting a team here needs the setup code. Whoever runs this server has it.")
+
+
 @router.post("/teams")
 def new_team(body: NewTeam, request: Request, response: Response, store: StoreIn, key: Key) -> dict:
+    _may_start_team(request, store, body.code)
     personal, token = keys.new_team(store, body.team, body.name, key)
     _set_cookie(request, response, token)
     return {"key": personal}
@@ -197,7 +223,10 @@ def check_log(person: PersonIn, store: StoreIn) -> dict:
 
 @router.get("/live")
 async def live(person: PersonIn, store: StoreIn) -> StreamingResponse:
-    """Says "changed" when something this person can see has changed. Nothing else."""
+    """Says "changed" when something this person can see has changed. Nothing else.
+
+    An idle page never touches the database, so a hosted database can rest.
+    """
     def still_signed_in() -> bool:
         with store.engine.connect() as c:
             return access.session(c, person.token, store.clock()) is not None
@@ -217,13 +246,18 @@ async def live(person: PersonIn, store: StoreIn) -> StreamingResponse:
             while True:
                 try:
                     await asyncio.wait_for(changed.wait(), HEARTBEAT)
-                    message = "data: changed\n\n"
                 except TimeoutError:
-                    message = ": still here\n\n"
+                    if store.clock() >= person.until:
+                        return
+                    yield ": still here\n\n"
+                    continue
                 changed.clear()
-                if not await run_in_threadpool(still_signed_in):
-                    return
-                yield message
+                try:
+                    if not await run_in_threadpool(still_signed_in):
+                        return
+                except SQLAlchemyError:
+                    return  # the page connects again by itself
+                yield "data: changed\n\n"
         finally:
             stop()
 
@@ -278,13 +312,19 @@ def drop(card_id: str, person: PinnedIn, body: Seen, store: StoreIn, key: Key) -
 
 @router.post("/agents")
 def new_agent(person: PersonIn, body: NewAgent, store: StoreIn, key: Key) -> dict:
-    agent_id, secret = keys.new_agent(store, person.viewer, body.name, body.tool, key)
+    agent_id, secret = keys.new_agent(store, person.viewer, body.name, body.tool, key, body.again)
     return {"agent": {"id": agent_id}, "key": secret}
 
 
 @router.post("/agents/{agent_id}/stop")
 def stop_agent(agent_id: str, person: PersonIn, store: StoreIn) -> dict:
     keys.stop_agent(store, person.viewer, agent_id)
+    return {}
+
+
+@router.post("/agents/{agent_id}/leave")
+def leave_disconnected(agent_id: str, person: PersonIn, store: StoreIn) -> dict:
+    keys.leave_disconnected(store, person.viewer, agent_id)
     return {}
 
 

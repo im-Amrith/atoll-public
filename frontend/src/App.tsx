@@ -1,11 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { get, newKey, post, Refused, type State } from './api'
+import { get, newKey, post, Refused, whenWaking, type State } from './api'
 import { Board } from './Board'
 import { Copy, Field, Form, Problem } from './ui'
 
 const inviteInAddress = () => new URLSearchParams(location.hash.slice(1)).get('invite') ?? ''
 
+/** Shown on top of any page while Atoll does not answer. It goes away by itself. */
 export function App() {
+  const [waking, setWaking] = useState(false)
+  useEffect(() => { whenWaking(setWaking); return () => whenWaking(() => {}) }, [])
+  return (
+    <>
+      <div role="status" className="waking" popover="manual" ref={box => {
+        // In the top layer, so that an open dialog cannot cover it.
+        if (box && waking !== box.matches(':popover-open')) box.togglePopover(waking)
+      }}>{waking && <><b>Atoll is waking up.</b> This can take about a minute. Leave this page open: it continues by itself.</>}</div>
+      <Pages />
+    </>
+  )
+}
+
+function Pages() {
   const [state, setState] = useState<State | null>(null)
   const [view, setView] = useState<'loading' | 'out' | 'in'>('loading')
   const [problem, setProblem] = useState('')
@@ -41,10 +56,19 @@ export function App() {
     live.onmessage = soon
     live.onopen = soon // catch up on what was missed while disconnected
     live.onerror = () => { if (live.readyState === EventSource.CLOSED) soon() }
-    // "Asleep" depends on the clock, so ask again each minute. This also reopens nothing and stores nothing.
-    const minute = window.setInterval(() => void reload(), 60_000)
-    return () => { live.close(); clearTimeout(wait); clearInterval(minute) }
+    return () => { live.close(); clearTimeout(wait) }
   }, [view, reload])
+
+  // An active AI turns to "asleep" by the clock alone, so look again. Otherwise stay quiet, so that a free server
+  // and its database can rest.
+  const active = view === 'in' && !!state?.agents.some(a => a.state === 'active')
+  useEffect(() => {
+    if (!active) return
+    const minute = window.setInterval(() => { if (!document.hidden) void reload() }, 60_000)
+    const back = () => { if (!document.hidden) void reload() }
+    document.addEventListener('visibilitychange', back)
+    return () => { clearInterval(minute); document.removeEventListener('visibilitychange', back) }
+  }, [active, reload])
 
   function enter(key: string) {
     history.replaceState(null, '', location.pathname) // the invite is used, so take it out of the address
@@ -69,6 +93,9 @@ function Door({ onKey, onSignedIn }: { onKey: (key: string) => void; onSignedIn:
   const [key, setKey] = useState('')
   const [team, setTeam] = useState('')
   const [name, setName] = useState('')
+  const [code, setCode] = useState('')
+  // The server decides. This only saves people on their own computer from a field they do not need.
+  const [askCode, setAskCode] = useState(!['127.0.0.1', 'localhost'].includes(location.hostname))
   const [request] = useState(newKey)
 
   useEffect(() => {
@@ -97,11 +124,19 @@ function Door({ onKey, onSignedIn }: { onKey: (key: string) => void; onSignedIn:
         </>
       ) : (
         <>
-          <Form button="Start the team" onSend={async () =>
-            onKey((await post<{ key: string }>('/api/teams', { team, name }, request)).key)}>
+          <Form button="Start the team" onSend={async () => {
+            try {
+              onKey((await post<{ key: string }>('/api/teams', { team, name, code }, request)).key)
+            } catch (error) {
+              if (error instanceof Refused && error.code === 'code_needed') setAskCode(true)
+              throw error
+            }
+          }}>
             <h2>Start a new team</h2>
             <Field label="Team name" value={team} onChange={setTeam} max={60} required focus />
             <Field label="Your name" value={name} onChange={setName} max={60} required auto="name" />
+            {askCode && <Field label="Setup code" hint="Whoever runs this site has it. It stops strangers from starting teams here."
+              type="password" value={code} onChange={setCode} required />}
           </Form>
           <p>Already have a key? <button className="link" onClick={() => setMode('signin')}>Sign in</button></p>
         </>

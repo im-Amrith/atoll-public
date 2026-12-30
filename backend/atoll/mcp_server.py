@@ -7,6 +7,7 @@ from anyio.to_thread import run_sync
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from sqlalchemy.exc import SQLAlchemyError
 
 from . import access, record, views
 from .access import Refused, Viewer
@@ -49,6 +50,8 @@ def build(get_store) -> MCPServer:
             return await run_sync(job)
         except Refused as refused:
             raise ToolError(refused.message) from None
+        except SQLAlchemyError:  # its text can hold the database's address
+            raise ToolError("Atoll's database is not answering yet. Try again in a minute.") from None
 
     @mcp.tool(structured_output=False)
     async def get_brief(ctx: Context) -> str:

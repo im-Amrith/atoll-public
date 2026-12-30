@@ -150,6 +150,48 @@ def test_a_lost_key_gets_a_new_one_and_the_old_key_stops(team):
     assert "key_replaced" in [e["kind"] for e in team.meera.state()["events"]]
 
 
+def test_a_lost_key_also_disconnects_that_persons_ais_and_says_which(team):
+    first, second = team.ravi.agent("Claude"), team.ravi.agent("Codex on the laptop", "codex")
+    stopped = team.ravi.agent("Old one")
+    team.ravi.ok(f"/api/agents/{stopped.id}/stop")
+    meeras = team.meera.agent("Meera's AI")
+    invite = team.asha.ok(f"/api/people/{team.ravi.id}/invite")["invite"]
+    for agent in (first, second):
+        assert agent.rpc("tools/list").status_code == 401
+        assert agent.hook("SessionStart").status_code == 401
+    assert meeras.rpc("tools/list").status_code == 200
+
+    again = Person(team, "Ravi")
+    again.enter(again.ok("/api/join", {"invite": invite}))
+
+    def waiting(person):
+        return {a["name"] for a in person.state()["agents"] if a["reconnect"]}
+    assert waiting(again) == {"Claude", "Codex on the laptop"}  # not the one Ravi had stopped before
+    assert waiting(team.asha) == waiting(team.meera) == set()  # it is Ravi's list
+    kinds = [e["kind"] for e in team.meera.state()["events"]]
+    assert kinds.count("agent_stopped") == 3 and "key_replaced" in kinds
+
+    # Only Ravi can settle it. Connecting again gives a new key. The old one stays dead.
+    assert team.meera.post(f"/api/agents/{first.id}/leave").status_code == 404
+    assert team.meera.post("/api/agents", {"name": "x", "tool": "codex", "again": first.id}).status_code == 404
+    new = again.ok("/api/agents", {"name": "Claude", "tool": "claude-code", "again": first.id})
+    assert new["key"] != first.key and first.rpc("tools/list").status_code == 401
+    assert waiting(again) == {"Codex on the laptop"}
+    again.ok(f"/api/agents/{second.id}/leave")
+    assert waiting(again) == set()
+    assert team.asha.get("/api/log/check").json() == {"intact": True}
+
+
+def test_the_owners_ais_stop_too_when_the_server_makes_a_new_key(team):
+    from atoll import keys
+    agent = team.asha.agent("Claude")
+    fresh = keys.new_owner_key(team.store, team.asha.state()["team"]["id"])
+    assert agent.rpc("tools/list").status_code == 401
+    person = Person(team, "Asha")
+    person.ok("/api/signin", {"key": fresh})
+    assert [a["reconnect"] for a in person.state()["agents"]] == [True]
+
+
 def test_the_owner_who_lost_a_key_gets_one_from_the_server_script(team):
     from atoll import keys
     fresh = keys.new_owner_key(team.store, team.asha.state()["team"]["id"])

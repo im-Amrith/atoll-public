@@ -1,21 +1,27 @@
 """The web server. It serves the browser's API, the AI tools, the hooks and the built web page."""
 
-from contextlib import asynccontextmanager
+import asyncio
+import logging
+import os
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine
+from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as PoolTimeout
 from starlette.datastructures import Headers, MutableHeaders
 
 from . import access, hooks, mcp_server, settings, web
 from .access import Refused
 from .record import Store
 
+log = logging.getLogger("uvicorn.error")  # the log that is always shown
+NOT_ANSWERING = (OperationalError, InterfaceError, PoolTimeout)
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 SAFE_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -49,6 +55,10 @@ def _refusal(refused: Refused) -> JSONResponse:
     return JSONResponse(body, refused.status)
 
 
+def _waking() -> Refused:
+    return Refused(503, "waking", "Atoll is waking up. This can take about a minute.")
+
+
 class Gate:
     """Runs before everything else: safe headers, no requests from other sites, no AI tools without a key."""
 
@@ -72,16 +82,22 @@ class Gate:
         if _too_big(headers, path):
             return await _refusal(Refused(413, "too_big", "That is too much to send at once."))(scope, receive, safe_send)
 
+        store: Store | None = self.api.state.store
+        if store is None and (path.startswith(("/api/", "/mcp", "/hook")) and path != "/api/health"):
+            return await _refusal(_waking())(scope, receive, safe_send)
+
         if path in ("/mcp", "/mcp/"):
-            store: Store = self.api.state.store
 
             def known() -> bool:
                 with store.engine.connect() as c:
                     return access.agent(c, mcp_server.bearer(headers)) is not None
 
-            if not await run_in_threadpool(known):
-                refused = _refusal(Refused(401, "bad_key", "This key does not work."))
-                return await refused(scope, receive, safe_send)
+            try:
+                refused = None if await run_in_threadpool(known) else Refused(401, "bad_key", "This key does not work.")
+            except NOT_ANSWERING:
+                refused = _waking()
+            if refused:
+                return await _refusal(refused)(scope, receive, safe_send)
             return await self.tools(dict(scope, path="/mcp", raw_path=b"/mcp", root_path=""), receive, safe_send)
 
         if path.startswith("/api/") and scope["method"] not in ("GET", "HEAD"):
@@ -92,24 +108,59 @@ class Gate:
         await self.app(scope, receive, safe_send)
 
 
-def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = "", clock=None) -> FastAPI:
+async def _open_store(app: FastAPI) -> None:
+    """Keeps trying while a sleeping database wakes. Until it is open, pages are told that Atoll is waking up."""
+    wait = 1
+    while True:
+        try:
+            app.state.store = await run_in_threadpool(settings.open_store)
+            return
+        except NOT_ANSWERING:
+            log.warning("The database is not answering, or its address or password is wrong. Trying again in %s s.", wait)
+        except Exception:
+            # Stay "not ready", so a host keeps the version that works instead of switching to this one.
+            log.exception("Atoll could not open its database. It will not start until this is fixed.")
+            return
+        await asyncio.sleep(wait)
+        wait = min(wait * 2, 15)
+
+
+def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = "", clock=None, hosted: bool = False,
+               setup_code: str = "") -> FastAPI:
     mcp = mcp_server.build(lambda: app.state.store)
     tools = mcp_server.as_app(mcp)
 
     @asynccontextmanager
     async def running(app: FastAPI):
+        opening = None
         if app.state.store is None:
-            app.state.store = await run_in_threadpool(settings.open_store)
+            settings.check()
+            app.state.hosted, app.state.setup_code = settings.hosted(), os.environ.get("ATOLL_SETUP_CODE", "").strip()
+            if os.environ.get("DATABASE_URL"):
+                opening = asyncio.create_task(_open_store(app))
+            else:
+                app.state.store = await run_in_threadpool(settings.open_store)
         async with mcp.session_manager.run():
             yield
+        if opening:
+            opening.cancel()
+            with suppress(asyncio.CancelledError):
+                await opening
 
     app = FastAPI(title="Atoll", lifespan=running, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = Store(engine, secret, clock) if engine else None
+    app.state.hosted, app.state.setup_code = hosted, setup_code
     app.add_middleware(Gate, api=app, tools=tools)
 
     @app.exception_handler(Refused)
     async def refused(_request: Request, error: Refused):
         return _refusal(error)
+
+    async def not_answering(_request: Request, _error: Exception):
+        return _refusal(_waking())
+
+    for kind in NOT_ANSWERING:
+        app.add_exception_handler(kind, not_answering)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_request: Request, error: RequestValidationError):
@@ -117,8 +168,12 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
         fields = ", ".join(sorted({str(e["loc"][-1]) for e in error.errors()}))
         return JSONResponse({"code": "invalid", "message": f"Something is missing or too long: {fields}."}, 422)
 
-    @app.get("/api/health")
-    def health() -> dict[str, str]:
+    @app.api_route("/api/health", methods=["GET", "HEAD"])  # uptime checkers often send HEAD
+    async def health(response: Response) -> dict[str, str]:
+        """Never touches the database, so a hosted database can rest. Not ok until it was opened once."""
+        if app.state.store is None:
+            response.status_code = 503
+            return {"status": "starting"}
         return {"status": "ok"}
 
     app.include_router(web.router)

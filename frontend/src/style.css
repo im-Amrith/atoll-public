@@ -60,7 +60,7 @@ input:not([type=checkbox], [type=radio]), textarea, select {
   display: grid; gap: 1rem 2rem; max-width: 76rem; margin: 0 auto; padding: 1.25rem 1.5rem 4rem;
   grid-template-columns: minmax(0, 1fr) 21rem;
 }
-.top, .note, .problem.wide { grid-column: 1 / -1; }
+.top, .note, .problem.wide, .reconnect { grid-column: 1 / -1; }
 .top { display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
 .top p { color: var(--soft); }
 .me { display: flex; gap: 0.75rem; align-items: center; }
@@ -69,6 +69,12 @@ input:not([type=checkbox], [type=radio]), textarea, select {
 .board > main, aside, section { display: grid; gap: 0.75rem; align-content: start; min-width: 0; }
 .board > main, aside { gap: 2rem; }
 .wait { padding: 1rem; margin: 0 -1rem; border-radius: 1rem; background: var(--sun-pale); border: 1.5px solid var(--sun); }
+
+.reconnect { padding: 1rem; border-radius: 1rem; background: var(--sun-pale); border: 1.5px solid var(--sun); }
+.waking {
+  position: fixed; inset: 0.75rem 0.75rem auto; width: auto; max-width: 40rem; margin: 0 auto; padding: 0.8rem 1rem;
+  border: 2px solid var(--deep); border-radius: 0.8rem; color: var(--deep); background: var(--sun);
+}
 
 .cards { display: grid; gap: 0.75rem; }
 .card { display: grid; gap: 0.5rem; padding: 1rem 1.1rem; border-radius: 0.8rem; background: var(--paper); min-width: 0; }

@@ -5,7 +5,9 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from sqlalchemy import (URL, BigInteger, Boolean, Column, Connection, Engine, Index, Integer, MetaData, String,
-                        Table, Text, create_engine, event as on, make_url)
+                        Table, Text, create_engine, event as on, false, make_url)
+
+from . import upgrades
 
 metadata = MetaData()
 
@@ -41,7 +43,9 @@ session = _table("session", Column("token_hash", String(64), primary_key=True),
 agent = _table("agent", _id(), Column("owner_id", String(16), nullable=False), Column("name", Text, nullable=False),
                Column("tool", String(20), nullable=False), Column("key_hash", String(64), unique=True, nullable=False),
                Column("may_share", Boolean, nullable=False, default=False), _time("connected_at"),
-               _time("stopped_at"), _time("created_at"))
+               _time("stopped_at"), _time("created_at"),
+               # Disconnected because its person's key was replaced, and not yet connected again.
+               Column("reconnect", Boolean, nullable=False, default=False, server_default=false()))
 
 card = _table(
     "card", _id(), Column("owner_id", String(16), nullable=False), Column("agent_id", String(16)),
@@ -109,7 +113,12 @@ def connect(url: str | URL) -> Engine:
     else:
         engine = create_engine(url.set(drivername="postgresql+psycopg"), pool_pre_ping=True,
                                connect_args={"connect_timeout": 10})
-    metadata.create_all(engine)
+    try:
+        with writing(engine) as c:
+            upgrades.run(c, metadata)
+    except BaseException:
+        engine.dispose()
+        raise
     return engine
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "backend" / "tests"
-BIG = ["test_people.py", "test_cards.py", "test_agents.py", "test_log.py"]
+BIG = ["test_people.py", "test_hosting.py", "test_upgrades.py", "test_cards.py", "test_agents.py", "test_log.py"]
 
 
 def main() -> int:
