@@ -577,6 +577,15 @@ def _status(p, row) -> str:
     return "seen" if p.seen_at else "told"
 
 
+def _steps(items: list[dict], waits: dict[str, list[str]]) -> None:
+    """Things in the same step can happen at the same time. A step waits only for what this person can see here."""
+    steps = {}
+    for x in sorted(items, key=lambda x: x["place"]):
+        if x["group"] == "must":
+            steps[x["id"]] = 1 + max((steps.get(i, 0) for i in waits.get(x["id"], ())), default=0)
+        x["step"] = steps.get(x["id"], 0)
+
+
 def _describe(c: Connection, viewer: Viewer, ids) -> dict:
     k, w = db.card.c, db.work.c
     ids = list(ids)
@@ -612,6 +621,7 @@ def _live(c: Connection, viewer: Viewer, changed: list[str], new: str | None) ->
             "place": x.place, "after": [names[i]["name"] for i in x.after if i in names], "circle": x.circle, "agent": ais.get(agent),
             "agent_id": agent, "person": people[person], "status": "planned", "only_you": only_you, "mine": person == viewer.person_id,
             "note": "", "can_confirm": False})
+    _steps(items, {x.id: x.after for x, _ in all_})
     items.sort(key=lambda x: (x["group"] != "must", x["because"] == "unknown", x["place"], x["name"]))
     return items, sum(x.group == "none" for x in team.plan.items.values()), _fingerprint(team)
 
@@ -660,6 +670,10 @@ def listed(c: Connection, viewer: Viewer, most: int = 12) -> list[dict]:
                 "agent": ais.get(agent), "agent_id": agent, "person": people[person], "status": _status(p, row), "only_you": p.only_for is not None,
                 "mine": person == viewer.person_id, "note": p.note,
                 "can_confirm": agent is None and person == viewer.person_id and p.note in ("go", "back") and not _settled(p) and not row.paused_at})
+        if row.state != "planned":
+            _steps(items, {p.item_id: json.loads(p.after) for p in parts})
+        for x in items:
+            x.setdefault("step", 1 if x["group"] == "must" else 0)
         items.sort(key=lambda x: (x["group"] != "must", x["because"] == "unknown", x["place"], x["name"]))
         short = {i: {"id": i, "subject": x.subject, "value": x.value, "text": x.text, "in_force": x.in_force} for i, x in cards.items()}
         direct = set(c.scalars(select(db.link.c.to_card).where(db.link.c.from_id == row.card_id, db.link.c.kind == "replaces")))

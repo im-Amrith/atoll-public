@@ -381,3 +381,17 @@ def test_deleting_the_team_takes_its_ripples_and_checkpoints(scene):
     with scene.engine.connect() as c:
         assert not c.execute(select(db.ripple)).all() and not c.execute(select(db.ripple_part)).all()
         assert not c.execute(text(f"select * from checkpoints where thread_id = 'ripple-{mine}'")).all()
+
+
+def test_steps_follow_who_waits_for_whom(team):
+    old = team.asha.card("Database", "Postgres")
+    team.asha.agree(old)
+    first = team.asha.card("Schema", "", type="task", text="Write the schema.", relies_on=[old["id"]])
+    other = team.ravi.card("Docs", "", type="task", text="Write the docs.", relies_on=[old["id"]])
+    then = team.ravi.card("Import job", "", type="task", text="Write the import.", relies_on=[first["id"]])
+    team.asha.agree(team.asha.card("Database", "SQLite", replaces=old["id"]))
+    row = ripples(team.asha)[0]
+    steps = lambda: {x["id"]: x["step"] for x in ripples(team.meera)[0]["items"]}
+    assert steps() == {first["id"]: 1, other["id"]: 1, then["id"]: 2}
+    team.asha.ok(f"/api/ripples/{row['id']}/tell", {"seen": row["seen"], "include": []})
+    assert steps() == {first["id"]: 1, other["id"]: 1, then["id"]: 2}

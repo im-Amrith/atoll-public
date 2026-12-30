@@ -106,7 +106,7 @@ export type Doubts = {
   links: { id: string; name: string; agent: string | null; mine: boolean; to: { id: string; subject: string; value: string } }[]
 }
 export type Part = {
-  id: string; part: string | null; name: string; type: string; group: 'must' | 'check'; why: string; because: string; place: number; after: string[]
+  id: string; part: string | null; name: string; type: string; group: 'must' | 'check'; why: string; because: string; place: number; step: number; after: string[]
   circle: boolean; agent: string | null; agent_id: string | null; person: string; only_you: boolean; mine: boolean; note: string; can_confirm: boolean
   status: 'planned' | 'not_told' | 'told' | 'seen' | 'confirmed' | 'on_hold' | 'skipped' | 'gone'
 }

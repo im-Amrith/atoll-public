@@ -1,625 +1,669 @@
 {
-  "step_1": {
-    "date": "2026-12-30T02:23+05:30",
-    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
-    "secrets": {
-      "dev": {
-        "atoll": {
-          "secrets": 30,
-          "missed": 0,
-          "ordinary": 30,
-          "wrongly_changed": 0
-        },
-        "baseline": {
-          "secrets": 30,
-          "missed": 17,
-          "ordinary": 30,
-          "wrongly_changed": 1
-        }
-      },
-      "held_out": {
-        "atoll": {
-          "secrets": 60,
-          "missed": 6,
-          "ordinary": 60,
-          "wrongly_changed": 3
-        },
-        "baseline": {
-          "secrets": 60,
-          "missed": 45,
-          "ordinary": 60,
-          "wrongly_changed": 5
-        }
-      }
-    },
-    "subjects": {
-      "dev": {
-        "atoll": {
-          "same_pairs": 30,
-          "missed_merges": 1,
-          "different_pairs": 30,
-          "wrong_merges": 0
-        },
-        "baseline": {
-          "same_pairs": 30,
-          "missed_merges": 29,
-          "different_pairs": 30,
-          "wrong_merges": 0
-        }
-      },
-      "held_out": {
-        "atoll": {
-          "same_pairs": 50,
-          "missed_merges": 24,
-          "different_pairs": 50,
-          "wrong_merges": 0
-        },
-        "baseline": {
-          "same_pairs": 50,
-          "missed_merges": 49,
-          "different_pairs": 50,
-          "wrong_merges": 0
-        }
-      }
-    },
-    "speed_sqlite": {
-      "100": {
-        "get_brief": {
-          "median_ms": 11.3,
-          "slowest_ms": 13.6,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 5.8,
-          "slowest_ms": 8.5,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 9.1,
-          "slowest_ms": 13.4,
-          "calls": 10
-        }
-      },
-      "1000": {
-        "get_brief": {
-          "median_ms": 12.7,
-          "slowest_ms": 43.8,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 8.6,
-          "slowest_ms": 24.2,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 22.8,
-          "slowest_ms": 26.7,
-          "calls": 10
-        }
-      },
-      "10000": {
-        "get_brief": {
-          "median_ms": 27.1,
-          "slowest_ms": 30.1,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 25.6,
-          "slowest_ms": 30.1,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 44.7,
-          "slowest_ms": 78.7,
-          "calls": 10
-        }
-      }
-    },
-    "speed_postgres": {
-      "100": {
-        "get_brief": {
-          "median_ms": 22.3,
-          "slowest_ms": 23.6,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 10.4,
-          "slowest_ms": 12.8,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 17.3,
-          "slowest_ms": 22.2,
-          "calls": 10
-        }
-      },
-      "1000": {
-        "get_brief": {
-          "median_ms": 24.9,
-          "slowest_ms": 29.2,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 17.2,
-          "slowest_ms": 28.4,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 37.1,
-          "slowest_ms": 77.3,
-          "calls": 10
-        }
-      },
-      "10000": {
-        "get_brief": {
-          "median_ms": 35.8,
-          "slowest_ms": 41.4,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 29.6,
-          "slowest_ms": 32.7,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 55.5,
-          "slowest_ms": 92.1,
-          "calls": 10
-        }
-      }
-    },
-    "hook_cost": {
-      "one_hook_atoll_running": {
-        "median_ms": 4.8,
-        "slowest_ms": 42.4,
-        "calls": 30
-      },
-      "one_hook_atoll_stopped": {
-        "median_ms": 1.0,
-        "slowest_ms": 23.8,
-        "calls": 6
-      },
-      "one_prompt_without_tools": {
-        "hooks": 2,
-        "running_ms": 9.6,
-        "stopped_ms": 2.0
-      },
-      "note": "Sent from Node, as Claude Code is a Node program. Each tool the AI uses adds one more hook. Not measured inside a real Claude Code session."
-    }
-  },
-  "small_server": {
-    "date": "2026-12-30T14:06+05:30",
-    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
-    "cpu": 0.1,
-    "memory_limit_mb": 512,
-    "cpu_really_given": 0.112,
-    "note": "This computer slowed down by Windows, with Postgres beside it. Not the real host.",
-    "start_seconds": {
-      "page_answers": 11.3,
-      "ready": 12.1
-    },
-    "idle_memory_peak_mb": 112,
-    "sign_in": {
-      "median_ms": 4,
-      "slowest_ms": 513,
-      "calls": 8
-    },
-    "first_page": {
-      "median_ms": 288,
-      "slowest_ms": 580,
-      "calls": 8
-    },
-    "pin_check": {
-      "median_ms": 579,
-      "slowest_ms": 589,
-      "calls": 8
-    },
-    "another_person_quiet": {
-      "median_ms": 17,
-      "slowest_ms": 531,
-      "calls": 15
-    },
-    "another_person_during_nonstop_pin_checks": {
-      "median_ms": 176,
-      "slowest_ms": 582,
-      "calls": 15,
-      "pin_checks_done": 10
-    },
-    "memory_peak_mb": 113
-  },
-  "secrets_measured_once": {
-    "date": "2026-12-30",
-    "set": "eval/data/held_out_2/secrets.jsonl, 60 secrets and 60 ordinary sentences",
-    "rules_at_commit": "bfe8f23",
+ "step_1": {
+  "date": "2026-12-30T02:23+05:30",
+  "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+  "secrets": {
+   "dev": {
     "atoll": {
-      "missed": 16,
-      "wrongly_changed": 4
-    },
-    "atoll_in_imports": {
-      "missed": 13,
-      "wrongly_changed": 4
-    },
-    "atoll_before": {
-      "missed": 28,
-      "wrongly_changed": 5
+     "secrets": 30,
+     "missed": 0,
+     "ordinary": 30,
+     "wrongly_changed": 0
     },
     "baseline": {
-      "missed": 52,
-      "wrongly_changed": 3
-    },
-    "note": "Afterwards a tester, who did not see this set, found wrong rules and they were fixed. The set was not measured again."
-  },
-  "step_1b": {
-    "date": "2026-12-30T12:01+05:30",
-    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
-    "secrets_import": {
-      "dev": {
-        "atoll": {
-          "secrets": 160,
-          "missed": 0,
-          "ordinary": 160,
-          "wrongly_changed": 1
-        }
-      },
-      "held_out": {
-        "atoll": {
-          "secrets": 60,
-          "missed": 2,
-          "ordinary": 60,
-          "wrongly_changed": 2
-        }
-      }
-    },
-    "secrets": {
-      "dev": {
-        "atoll": {
-          "secrets": 160,
-          "missed": 5,
-          "ordinary": 160,
-          "wrongly_changed": 0
-        },
-        "baseline": {
-          "secrets": 160,
-          "missed": 125,
-          "ordinary": 160,
-          "wrongly_changed": 8
-        }
-      },
-      "held_out": {
-        "atoll": {
-          "secrets": 60,
-          "missed": 5,
-          "ordinary": 60,
-          "wrongly_changed": 1
-        },
-        "baseline": {
-          "secrets": 60,
-          "missed": 45,
-          "ordinary": 60,
-          "wrongly_changed": 5
-        }
-      }
-    },
-    "subjects": {
-      "dev": {
-        "atoll": {
-          "same_pairs": 30,
-          "missed_merges": 1,
-          "different_pairs": 30,
-          "wrong_merges": 0
-        },
-        "baseline": {
-          "same_pairs": 30,
-          "missed_merges": 29,
-          "different_pairs": 30,
-          "wrong_merges": 0
-        }
-      },
-      "held_out": {
-        "atoll": {
-          "same_pairs": 50,
-          "missed_merges": 24,
-          "different_pairs": 50,
-          "wrong_merges": 0
-        },
-        "baseline": {
-          "same_pairs": 50,
-          "missed_merges": 49,
-          "different_pairs": 50,
-          "wrong_merges": 0
-        }
-      }
-    },
-    "speed_sqlite": {
-      "100": {
-        "get_brief": {
-          "median_ms": 11.5,
-          "slowest_ms": 12.6,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 5.9,
-          "slowest_ms": 8.7,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 9.2,
-          "slowest_ms": 14.0,
-          "calls": 10
-        }
-      },
-      "1000": {
-        "get_brief": {
-          "median_ms": 13.3,
-          "slowest_ms": 45.6,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 9.1,
-          "slowest_ms": 24.2,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 24.3,
-          "slowest_ms": 28.0,
-          "calls": 10
-        }
-      },
-      "10000": {
-        "get_brief": {
-          "median_ms": 31.7,
-          "slowest_ms": 34.6,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 28.0,
-          "slowest_ms": 30.0,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 49.6,
-          "slowest_ms": 84.1,
-          "calls": 10
-        }
-      }
-    },
-    "speed_postgres": {
-      "100": {
-        "get_brief": {
-          "median_ms": 23.4,
-          "slowest_ms": 24.9,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 10.2,
-          "slowest_ms": 14.7,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 16.6,
-          "slowest_ms": 21.5,
-          "calls": 10
-        }
-      },
-      "1000": {
-        "get_brief": {
-          "median_ms": 24.7,
-          "slowest_ms": 29.1,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 14.2,
-          "slowest_ms": 28.8,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 37.4,
-          "slowest_ms": 40.0,
-          "calls": 10
-        }
-      },
-      "10000": {
-        "get_brief": {
-          "median_ms": 36.5,
-          "slowest_ms": 39.2,
-          "calls": 15
-        },
-        "find_decision": {
-          "median_ms": 28.7,
-          "slowest_ms": 36.7,
-          "calls": 15
-        },
-        "the_page": {
-          "median_ms": 54.9,
-          "slowest_ms": 64.6,
-          "calls": 10
-        }
-      }
-    },
-    "hook_cost": {
-      "one_hook_atoll_running": {
-        "median_ms": 5.6,
-        "slowest_ms": 64.4,
-        "calls": 30
-      },
-      "one_hook_atoll_stopped": {
-        "median_ms": 0.9,
-        "slowest_ms": 24.2,
-        "calls": 6
-      },
-      "one_prompt_without_tools": {
-        "hooks": 2,
-        "running_ms": 11.2,
-        "stopped_ms": 1.8
-      },
-      "note": "Sent from Node, as Claude Code is a Node program. Each tool the AI uses adds one more hook. Not measured inside a real Claude Code session."
+     "secrets": 30,
+     "missed": 17,
+     "ordinary": 30,
+     "wrongly_changed": 1
     }
-  },
-  "small_server_earlier_slower_run": {
-    "date": "2026-12-30T11:26+05:30",
-    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
-    "cpu": 0.1,
-    "memory_limit_mb": 512,
-    "cpu_really_given": 0.117,
-    "note": "This computer slowed down by Windows, with Postgres beside it. Not the real host.",
-    "start_seconds": {
-      "page_answers": 26.1,
-      "ready": 28.5
+   },
+   "held_out": {
+    "atoll": {
+     "secrets": 60,
+     "missed": 6,
+     "ordinary": 60,
+     "wrongly_changed": 3
     },
-    "idle_memory_peak_mb": 109,
-    "sign_in": {
-      "median_ms": 10,
-      "slowest_ms": 507,
-      "calls": 8
-    },
-    "first_page": {
-      "median_ms": 555,
-      "slowest_ms": 1243,
-      "calls": 8
-    },
-    "pin_check": {
-      "median_ms": 1172,
-      "slowest_ms": 1193,
-      "calls": 8
-    },
-    "another_person_quiet": {
-      "median_ms": 32,
-      "slowest_ms": 561,
-      "calls": 15
-    },
-    "another_person_during_nonstop_pin_checks": {
-      "median_ms": 611,
-      "slowest_ms": 1186,
-      "calls": 15
-    },
-    "memory_peak_mb": 111
-  },
-  "step_2_measured_once": {
-    "date": "2026-12-30T13:45+05:30",
-    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
-    "commit": "c86aecf",
-    "questions": {
-      "atoll": {
-        "questions": 30,
-        "right": 8,
-        "unsure": 8,
-        "part": 0,
-        "missed": 10,
-        "wrong": 4,
-        "ms_each": 74.1
-      },
-      "baseline": {
-        "questions": 30,
-        "right": 3,
-        "unsure": 0,
-        "part": 1,
-        "missed": 5,
-        "wrong": 21,
-        "ms_each": 0.4
-      },
-      "with_model": {
-        "questions": 30,
-        "right": 10,
-        "unsure": 6,
-        "part": 0,
-        "missed": 10,
-        "wrong": 4,
-        "ms_each": 121.4
-      }
-    },
-    "chats": {
-      "atoll": {
-        "decisions": 29,
-        "found": 4,
-        "proposals": 8,
-        "not_a_decision": 4
-      },
-      "baseline": {
-        "decisions": 29,
-        "found": 0,
-        "proposals": 2,
-        "not_a_decision": 2
-      },
-      "with_model": {
-        "decisions": 29,
-        "found": 4,
-        "proposals": 8,
-        "not_a_decision": 4
-      }
-    },
-    "same_subject_suggestions": {
-      "atoll": {
-        "same_pairs": 50,
-        "missed": 41,
-        "different_pairs": 50,
-        "extra": 5
-      },
-      "same_key_only": {
-        "same_pairs": 50,
-        "missed": 49,
-        "different_pairs": 50,
-        "extra": 0
-      }
-    },
-    "note": "First time on unseen data (held_out_3). Far below practice results, because the rules were fitted to the practice data. That set is spent now: it was opened to learn from, and is in eval/data/spent_3."
-  },
-  "step_2_second_time": {
-    "date": "2026-12-30T13:52+05:30",
-    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
-    "commit": "4b99977",
-    "questions": {
-      "atoll": {
-        "questions": 40,
-        "right": 7,
-        "unsure": 17,
-        "part": 1,
-        "missed": 14,
-        "wrong": 1,
-        "ms_each": 6.5
-      },
-      "baseline": {
-        "questions": 40,
-        "right": 10,
-        "unsure": 0,
-        "part": 1,
-        "missed": 6,
-        "wrong": 23,
-        "ms_each": 0.4
-      }
-    },
-    "chats": {
-      "atoll": {
-        "decisions": 42,
-        "found": 13,
-        "proposals": 14,
-        "not_a_decision": 1
-      },
-      "with_maybe": {
-        "decisions": 42,
-        "found": 24,
-        "proposals": 43,
-        "not_a_decision": 20
-      },
-      "baseline": {
-        "decisions": 42,
-        "found": 2,
-        "proposals": 2,
-        "not_a_decision": 0
-      }
-    },
-    "same_subject_suggestions": {
-      "atoll": {
-        "same_pairs": 50,
-        "missed": 40,
-        "different_pairs": 50,
-        "extra": 2
-      },
-      "same_key_only": {
-        "same_pairs": 50,
-        "missed": 50,
-        "different_pairs": 50,
-        "extra": 0
-      }
+    "baseline": {
+     "secrets": 60,
+     "missed": 45,
+     "ordinary": 60,
+     "wrongly_changed": 5
     }
+   }
+  },
+  "subjects": {
+   "dev": {
+    "atoll": {
+     "same_pairs": 30,
+     "missed_merges": 1,
+     "different_pairs": 30,
+     "wrong_merges": 0
+    },
+    "baseline": {
+     "same_pairs": 30,
+     "missed_merges": 29,
+     "different_pairs": 30,
+     "wrong_merges": 0
+    }
+   },
+   "held_out": {
+    "atoll": {
+     "same_pairs": 50,
+     "missed_merges": 24,
+     "different_pairs": 50,
+     "wrong_merges": 0
+    },
+    "baseline": {
+     "same_pairs": 50,
+     "missed_merges": 49,
+     "different_pairs": 50,
+     "wrong_merges": 0
+    }
+   }
+  },
+  "speed_sqlite": {
+   "100": {
+    "get_brief": {
+     "median_ms": 11.3,
+     "slowest_ms": 13.6,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 5.8,
+     "slowest_ms": 8.5,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 9.1,
+     "slowest_ms": 13.4,
+     "calls": 10
+    }
+   },
+   "1000": {
+    "get_brief": {
+     "median_ms": 12.7,
+     "slowest_ms": 43.8,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 8.6,
+     "slowest_ms": 24.2,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 22.8,
+     "slowest_ms": 26.7,
+     "calls": 10
+    }
+   },
+   "10000": {
+    "get_brief": {
+     "median_ms": 27.1,
+     "slowest_ms": 30.1,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 25.6,
+     "slowest_ms": 30.1,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 44.7,
+     "slowest_ms": 78.7,
+     "calls": 10
+    }
+   }
+  },
+  "speed_postgres": {
+   "100": {
+    "get_brief": {
+     "median_ms": 22.3,
+     "slowest_ms": 23.6,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 10.4,
+     "slowest_ms": 12.8,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 17.3,
+     "slowest_ms": 22.2,
+     "calls": 10
+    }
+   },
+   "1000": {
+    "get_brief": {
+     "median_ms": 24.9,
+     "slowest_ms": 29.2,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 17.2,
+     "slowest_ms": 28.4,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 37.1,
+     "slowest_ms": 77.3,
+     "calls": 10
+    }
+   },
+   "10000": {
+    "get_brief": {
+     "median_ms": 35.8,
+     "slowest_ms": 41.4,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 29.6,
+     "slowest_ms": 32.7,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 55.5,
+     "slowest_ms": 92.1,
+     "calls": 10
+    }
+   }
+  },
+  "hook_cost": {
+   "one_hook_atoll_running": {
+    "median_ms": 4.8,
+    "slowest_ms": 42.4,
+    "calls": 30
+   },
+   "one_hook_atoll_stopped": {
+    "median_ms": 1.0,
+    "slowest_ms": 23.8,
+    "calls": 6
+   },
+   "one_prompt_without_tools": {
+    "hooks": 2,
+    "running_ms": 9.6,
+    "stopped_ms": 2.0
+   },
+   "note": "Sent from Node, as Claude Code is a Node program. Each tool the AI uses adds one more hook. Not measured inside a real Claude Code session."
   }
+ },
+ "small_server": {
+  "date": "2026-12-30T14:06+05:30",
+  "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+  "cpu": 0.1,
+  "memory_limit_mb": 512,
+  "cpu_really_given": 0.112,
+  "note": "This computer slowed down by Windows, with Postgres beside it. Not the real host.",
+  "start_seconds": {
+   "page_answers": 11.3,
+   "ready": 12.1
+  },
+  "idle_memory_peak_mb": 112,
+  "sign_in": {
+   "median_ms": 4,
+   "slowest_ms": 513,
+   "calls": 8
+  },
+  "first_page": {
+   "median_ms": 288,
+   "slowest_ms": 580,
+   "calls": 8
+  },
+  "pin_check": {
+   "median_ms": 579,
+   "slowest_ms": 589,
+   "calls": 8
+  },
+  "another_person_quiet": {
+   "median_ms": 17,
+   "slowest_ms": 531,
+   "calls": 15
+  },
+  "another_person_during_nonstop_pin_checks": {
+   "median_ms": 176,
+   "slowest_ms": 582,
+   "calls": 15,
+   "pin_checks_done": 10
+  },
+  "memory_peak_mb": 113
+ },
+ "secrets_measured_once": {
+  "date": "2026-12-30",
+  "set": "eval/data/held_out_2/secrets.jsonl, 60 secrets and 60 ordinary sentences",
+  "rules_at_commit": "bfe8f23",
+  "atoll": {
+   "missed": 16,
+   "wrongly_changed": 4
+  },
+  "atoll_in_imports": {
+   "missed": 13,
+   "wrongly_changed": 4
+  },
+  "atoll_before": {
+   "missed": 28,
+   "wrongly_changed": 5
+  },
+  "baseline": {
+   "missed": 52,
+   "wrongly_changed": 3
+  },
+  "note": "Afterwards a tester, who did not see this set, found wrong rules and they were fixed. The set was not measured again."
+ },
+ "step_1b": {
+  "date": "2026-12-30T12:01+05:30",
+  "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+  "secrets_import": {
+   "dev": {
+    "atoll": {
+     "secrets": 160,
+     "missed": 0,
+     "ordinary": 160,
+     "wrongly_changed": 1
+    }
+   },
+   "held_out": {
+    "atoll": {
+     "secrets": 60,
+     "missed": 2,
+     "ordinary": 60,
+     "wrongly_changed": 2
+    }
+   }
+  },
+  "secrets": {
+   "dev": {
+    "atoll": {
+     "secrets": 160,
+     "missed": 5,
+     "ordinary": 160,
+     "wrongly_changed": 0
+    },
+    "baseline": {
+     "secrets": 160,
+     "missed": 125,
+     "ordinary": 160,
+     "wrongly_changed": 8
+    }
+   },
+   "held_out": {
+    "atoll": {
+     "secrets": 60,
+     "missed": 5,
+     "ordinary": 60,
+     "wrongly_changed": 1
+    },
+    "baseline": {
+     "secrets": 60,
+     "missed": 45,
+     "ordinary": 60,
+     "wrongly_changed": 5
+    }
+   }
+  },
+  "subjects": {
+   "dev": {
+    "atoll": {
+     "same_pairs": 30,
+     "missed_merges": 1,
+     "different_pairs": 30,
+     "wrong_merges": 0
+    },
+    "baseline": {
+     "same_pairs": 30,
+     "missed_merges": 29,
+     "different_pairs": 30,
+     "wrong_merges": 0
+    }
+   },
+   "held_out": {
+    "atoll": {
+     "same_pairs": 50,
+     "missed_merges": 24,
+     "different_pairs": 50,
+     "wrong_merges": 0
+    },
+    "baseline": {
+     "same_pairs": 50,
+     "missed_merges": 49,
+     "different_pairs": 50,
+     "wrong_merges": 0
+    }
+   }
+  },
+  "speed_sqlite": {
+   "100": {
+    "get_brief": {
+     "median_ms": 11.5,
+     "slowest_ms": 12.6,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 5.9,
+     "slowest_ms": 8.7,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 9.2,
+     "slowest_ms": 14.0,
+     "calls": 10
+    }
+   },
+   "1000": {
+    "get_brief": {
+     "median_ms": 13.3,
+     "slowest_ms": 45.6,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 9.1,
+     "slowest_ms": 24.2,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 24.3,
+     "slowest_ms": 28.0,
+     "calls": 10
+    }
+   },
+   "10000": {
+    "get_brief": {
+     "median_ms": 31.7,
+     "slowest_ms": 34.6,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 28.0,
+     "slowest_ms": 30.0,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 49.6,
+     "slowest_ms": 84.1,
+     "calls": 10
+    }
+   }
+  },
+  "speed_postgres": {
+   "100": {
+    "get_brief": {
+     "median_ms": 23.4,
+     "slowest_ms": 24.9,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 10.2,
+     "slowest_ms": 14.7,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 16.6,
+     "slowest_ms": 21.5,
+     "calls": 10
+    }
+   },
+   "1000": {
+    "get_brief": {
+     "median_ms": 24.7,
+     "slowest_ms": 29.1,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 14.2,
+     "slowest_ms": 28.8,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 37.4,
+     "slowest_ms": 40.0,
+     "calls": 10
+    }
+   },
+   "10000": {
+    "get_brief": {
+     "median_ms": 36.5,
+     "slowest_ms": 39.2,
+     "calls": 15
+    },
+    "find_decision": {
+     "median_ms": 28.7,
+     "slowest_ms": 36.7,
+     "calls": 15
+    },
+    "the_page": {
+     "median_ms": 54.9,
+     "slowest_ms": 64.6,
+     "calls": 10
+    }
+   }
+  },
+  "hook_cost": {
+   "one_hook_atoll_running": {
+    "median_ms": 5.6,
+    "slowest_ms": 64.4,
+    "calls": 30
+   },
+   "one_hook_atoll_stopped": {
+    "median_ms": 0.9,
+    "slowest_ms": 24.2,
+    "calls": 6
+   },
+   "one_prompt_without_tools": {
+    "hooks": 2,
+    "running_ms": 11.2,
+    "stopped_ms": 1.8
+   },
+   "note": "Sent from Node, as Claude Code is a Node program. Each tool the AI uses adds one more hook. Not measured inside a real Claude Code session."
+  }
+ },
+ "small_server_earlier_slower_run": {
+  "date": "2026-12-30T11:26+05:30",
+  "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+  "cpu": 0.1,
+  "memory_limit_mb": 512,
+  "cpu_really_given": 0.117,
+  "note": "This computer slowed down by Windows, with Postgres beside it. Not the real host.",
+  "start_seconds": {
+   "page_answers": 26.1,
+   "ready": 28.5
+  },
+  "idle_memory_peak_mb": 109,
+  "sign_in": {
+   "median_ms": 10,
+   "slowest_ms": 507,
+   "calls": 8
+  },
+  "first_page": {
+   "median_ms": 555,
+   "slowest_ms": 1243,
+   "calls": 8
+  },
+  "pin_check": {
+   "median_ms": 1172,
+   "slowest_ms": 1193,
+   "calls": 8
+  },
+  "another_person_quiet": {
+   "median_ms": 32,
+   "slowest_ms": 561,
+   "calls": 15
+  },
+  "another_person_during_nonstop_pin_checks": {
+   "median_ms": 611,
+   "slowest_ms": 1186,
+   "calls": 15
+  },
+  "memory_peak_mb": 111
+ },
+ "step_2_measured_once": {
+  "date": "2026-12-30T13:45+05:30",
+  "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+  "commit": "c86aecf",
+  "questions": {
+   "atoll": {
+    "questions": 30,
+    "right": 8,
+    "unsure": 8,
+    "part": 0,
+    "missed": 10,
+    "wrong": 4,
+    "ms_each": 74.1
+   },
+   "baseline": {
+    "questions": 30,
+    "right": 3,
+    "unsure": 0,
+    "part": 1,
+    "missed": 5,
+    "wrong": 21,
+    "ms_each": 0.4
+   },
+   "with_model": {
+    "questions": 30,
+    "right": 10,
+    "unsure": 6,
+    "part": 0,
+    "missed": 10,
+    "wrong": 4,
+    "ms_each": 121.4
+   }
+  },
+  "chats": {
+   "atoll": {
+    "decisions": 29,
+    "found": 4,
+    "proposals": 8,
+    "not_a_decision": 4
+   },
+   "baseline": {
+    "decisions": 29,
+    "found": 0,
+    "proposals": 2,
+    "not_a_decision": 2
+   },
+   "with_model": {
+    "decisions": 29,
+    "found": 4,
+    "proposals": 8,
+    "not_a_decision": 4
+   }
+  },
+  "same_subject_suggestions": {
+   "atoll": {
+    "same_pairs": 50,
+    "missed": 41,
+    "different_pairs": 50,
+    "extra": 5
+   },
+   "same_key_only": {
+    "same_pairs": 50,
+    "missed": 49,
+    "different_pairs": 50,
+    "extra": 0
+   }
+  },
+  "note": "First time on unseen data (held_out_3). Far below practice results, because the rules were fitted to the practice data. That set is spent now: it was opened to learn from, and is in eval/data/spent_3."
+ },
+ "step_2_second_time": {
+  "date": "2026-12-30T13:52+05:30",
+  "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+  "commit": "4b99977",
+  "questions": {
+   "atoll": {
+    "questions": 40,
+    "right": 7,
+    "unsure": 17,
+    "part": 1,
+    "missed": 14,
+    "wrong": 1,
+    "ms_each": 6.5
+   },
+   "baseline": {
+    "questions": 40,
+    "right": 10,
+    "unsure": 0,
+    "part": 1,
+    "missed": 6,
+    "wrong": 23,
+    "ms_each": 0.4
+   }
+  },
+  "chats": {
+   "atoll": {
+    "decisions": 42,
+    "found": 13,
+    "proposals": 14,
+    "not_a_decision": 1
+   },
+   "with_maybe": {
+    "decisions": 42,
+    "found": 24,
+    "proposals": 43,
+    "not_a_decision": 20
+   },
+   "baseline": {
+    "decisions": 42,
+    "found": 2,
+    "proposals": 2,
+    "not_a_decision": 0
+   }
+  },
+  "same_subject_suggestions": {
+   "atoll": {
+    "same_pairs": 50,
+    "missed": 40,
+    "different_pairs": 50,
+    "extra": 2
+   },
+   "same_key_only": {
+    "same_pairs": 50,
+    "missed": 50,
+    "different_pairs": 50,
+    "extra": 0
+   }
+  }
+ },
+ "step_3_disagreements_measured_once": {
+  "date": "2026-12-30T14:12+05:30",
+  "commit": "9671062",
+  "practice": {
+   "atoll": {
+    "disagree": 50,
+    "warned": 17,
+    "asked": 20,
+    "missed": 13,
+    "do_not": 50,
+    "warned_wrongly": 2,
+    "asked_needlessly": 6
+   },
+   "baseline": {
+    "disagree": 50,
+    "warned": 17,
+    "asked": 0,
+    "missed": 33,
+    "do_not": 50,
+    "warned_wrongly": 12,
+    "asked_needlessly": 0
+   }
+  },
+  "unseen": {
+   "atoll": {
+    "disagree": 50,
+    "warned": 11,
+    "asked": 17,
+    "missed": 22,
+    "do_not": 50,
+    "warned_wrongly": 8,
+    "asked_needlessly": 15
+   },
+   "baseline": {
+    "disagree": 50,
+    "warned": 12,
+    "asked": 0,
+    "missed": 38,
+    "do_not": 50,
+    "warned_wrongly": 10,
+    "asked_needlessly": 0
+   }
+  }
+ }
 }

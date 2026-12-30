@@ -84,16 +84,16 @@ function One({ ripple: r, act, now, reload, say }: { ripple: Ripple; act: Act; n
   const told = must.filter(x => !['planned', 'gone'].includes(x.status))
   const caught = told.filter(x => x.status === 'confirmed').length
   const title = r.card ? r.kind === 'dropped' ? <><Name x={r.card} /> was dropped</> : <>{r.before.map((x, i) => <span key={x.id}>{i > 0 && ', '}<Name x={x} /></span>)}{r.before.length > 0 && ' became '}<Name x={r.card} /></> : 'A deleted decision changed'
-  const steps = [...new Set(must.map(x => x.place))].sort((a, b) => a - b)
+  const steps = [...new Set(must.map(x => x.step))].sort((a, b) => a - b)
   return <article className={`card ripple ${r.state}`}>
     <div className="row"><h3>{title}</h3><span className="tag">{r.paused ? '❚❚ On hold' : r.state === 'planned' ? '○ Waiting for a person' : r.state === 'done' ? '✓ Everyone caught up' : r.state === 'back' ? '↶ Turned back' : `${caught} of ${told.length} confirmed`}</span></div>
     <small>By {r.by}, {when(r.opened_at, now)}</small>
     {r.paused && <p className="against">⚠ Someone objected, so nobody new is told. It goes on when the objection is settled.</p>}
     {r.state === 'back' && <p className="against">↶ The objection won, so the earlier decision is in force again. Everyone who was told gets a correction.</p>}
     {r.state === 'planned' && <p><b>{summary(r.items, r.untouched)}</b></p>}
-    {must.length > 0 && <ol className="order">{steps.map((place, i) => <li key={place}>
-      <b>{steps.length > 1 ? `Step ${i + 1}` : 'To do'}</b>
-      <ul className="plain">{must.filter(x => x.place === place).map(x => <li key={x.part ?? x.id} className={x.status}>
+    {must.length > 0 && <ol className="order">{steps.map((step, i) => <li key={step}>
+      <b>{steps.length > 1 ? `Step ${i + 1}` : 'All at the same time'}</b>
+      <ul className="plain">{must.filter(x => x.step === step).map(x => <li key={x.part ?? x.id} className={x.status}>
         <div className="row"><span><b>{x.name}</b> ({who(x)}) {x.only_you && <OnlyYou />}</span>
           <span className="tag"><span aria-hidden>{STATUS[x.status][0]} </span>{STATUS[x.status][1]}</span></div>
         <small>{x.why}{x.after.length > 0 && ` Waits for ${x.after.join(', ')}.`}{x.circle && ' These rely on each other in a circle, so a person should look at the order.'}</small>
