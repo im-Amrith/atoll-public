@@ -95,6 +95,7 @@ class Find:
     start: int
     score: float
     topic: int = 0
+    turn: int = 0
     reason: str = ""
     flags: list[str] = field(default_factory=list)
 
@@ -230,13 +231,40 @@ def _sentences(s: Said):
 
 def _short(text: str, most: int) -> str:
     text = " ".join(text.split())
-    return text if len(text) <= most else text[:most].rsplit(" ", 1)[0].rstrip(",;:- ") + "…"
+    return text if len(text) <= most else text[:most - 1].rsplit(" ", 1)[0].rstrip(",;:- ") + "…"
+
+
+# "Let's go with Razorpay, UPI works well on it": the choice is what follows the first words, up to a reason
+LEAD = re.compile(r"(?i)^\W*(?:(?:final(?:ly)?|decision|decided|outcome|agreed|conclusion|resolved|verdict|approved)\s*[:,-]\s*)?"
+                  r"(?:(?:let(?:'|’)?s|we(?:(?:'|’)ll| will| are going to| have| shall)?|i(?:(?:'|’)ll| will| have)?)\s+(?:all )?"
+                  r"(?:decided (?:to (?:use |go with |take )?|on )|agreed (?:to (?:use )?|on )|settled on |chose |chosen |go(?:ing)? (?:with|for|ahead with) |went with |use |take |pick |"
+                  r"keep |stick (?:with|to) |stay with |switch to |move to )|(?:it|that)(?:(?:'|’)s| is) |going with )")
+WHY = re.compile(r"(?i)\s*(?:[,;(]\s*|\s[-–]\s*|\s)(?:because|since|as it|so that|kyunki|kyonki|क्योंकि|കാരണം)\b\s*:?\s*(?P<a>.{5,})$|\s*,\s+(?P<b>(?!and\b|or\b|not\b|but\b|then\b|from\b|until\b|till\b|except\b|only\b|max\b|plus\b|\d|\w+ (?:and|or) \w+$)\w+(?:\s+\S+){2,})$")
+
+
+def _choice(sentence: str) -> tuple[str, str]:
+    """The choice in a few words and the reason, if the sentence is plain enough. The person can change both."""
+    words = FILLER_START.sub("", sentence).strip(" .।!*_") or sentence
+    reason = ""
+    lead = LEAD.match(words)
+    if lead and len(words) - lead.end() > 1:
+        words = words[lead.end():]
+        if why := WHY.search(words):
+            if why.start() > 1:
+                words, reason = words[:why.start()], why["a"] or why["b"]
+    elif "," in words and len(words.split(",")[0].split()) >= 2:
+        words = words.split(",")[0]  # the whole sentence stays in the card's text
+    return _short(words[:1].upper() + words[1:], 120), _short(reason[:1].upper() + reason[1:], 300)
 
 
 def _subject(words: str) -> str:
     words = FILLER_START.sub("", words).strip(" ?.!,।-:*_").strip()
+    words = re.sub(r"(?i)\s+(?:(?:should|shall|do|can|will|would|must) (?:we|i|you)\b.*|(?:kaunsa|kaunsi|kya|kab|kitna|kitne|ethra|entha|enthu|venam|vekkano|chahiye)\b.*)$", "", words) or words
+    words = re.sub(r"(?i)^how (?:long|much|many|often) (?:is|are|should|will|does|do) (?:the |our |we )?", "", words)
+    words = words.split(",")[0] if len(words.split(",")[0]) > 3 else words
     words = re.sub(r"(?i)^(?:should we (?:use|do|have|also have)|do we (?:need|want|have)|shall we|what (?:should|do) (?:i|we) (?:use|do) for|"
                    r"what about|how about|who is|who(?:'s| will)|which|what is|what's|when is|when do we|where do we|the)\s+", "", words)
+    words = re.sub(r"(?i)^(?:the|a|an|our)\s+", "", words)
     return _short(words[:1].upper() + words[1:], 80)
 
 
@@ -247,8 +275,20 @@ def _weight(text: str) -> float:
     return score - sum(w for p, w in OPEN if p.search(text))
 
 
-def find(text: str, start_at: int = 0) -> list[Find]:
-    """Every sentence that seems to settle something. Sentences that begin before start_at are only context."""
+def find(text: str) -> list[Find]:
+    """Every sentence that seems to settle something."""
+    return read(text)[0]
+
+
+def read(text: str, start_at: int = 0) -> tuple[list[Find], list[str]]:
+    """What the text settles from start_at on. What is before that is only context. Also the quotes in the context that
+    are no longer true, because people changed their mind after it."""
+    every = _every(text)
+    last = _latest(every) if any(f.who for f in every) else every
+    return [f for f in last if f.start >= start_at], [f.quote for f in every if f.start < start_at and f not in last]
+
+
+def _every(text: str) -> list[Find]:
     talk = said(text)
     chat = any(s.who for s in talk)
     found: list[Find] = []
@@ -274,21 +314,16 @@ def find(text: str, start_at: int = 0) -> list[Find]:
                 score += 0.1
             if score < 0.95:
                 continue
-            reason = ""
-            because = re.search(r"(?i)\b(?:because|since|as|so that|kyunki|kyonki)\b\s+(.{8,})|(?:क्योंकि|കാരണം)\s*(.{5,})", part)
-            if because:
-                reason = _short(because[1] or because[2], 300)
+            value, reason = _choice(part)
             if s.heading and not chat:
                 subject = _subject(s.heading)
             elif question and i - asked <= 14:
                 subject = _subject(question)
             else:
                 subject = _subject(part)
-            if at < start_at:
-                continue
-            found.append(Find(subject, _short(FILLER_START.sub("", part).strip(" .।") or part, 120), part[:300], s.who, s.at, at,
-                              round(score, 2), topic if chat else -1 - i, reason))
-    return _latest(found) if chat else found
+            found.append(Find(subject, value, part[:300], s.who, s.at, at,
+                              round(score, 2), topic if chat else -1 - i, i, reason))
+    return found
 
 
 def _latest(found: list[Find]) -> list[Find]:
@@ -297,9 +332,11 @@ def _latest(found: list[Find]) -> list[Find]:
     out: list[Find] = []
     for f in found:
         for old in reversed(out[-4:]):
+            if f.turn - old.turn > 30:
+                break
             same = old.topic == f.topic
             shared = {w for w in set(ideas(old.quote)) & set(ideas(f.quote)) if len(w) > 2 or w.isdigit()}
-            if same and (shared or TAKES_BACK.search(f.quote)) or len(shared) >= 1 and TAKES_BACK.search(f.quote) and f.topic - old.topic <= 3:
+            if same and (shared and f.topic or TAKES_BACK.search(f.quote)) or len(shared) >= 1 and TAKES_BACK.search(f.quote) and f.topic - old.topic <= 3:
                 out.remove(old)
                 break
         out.append(f)

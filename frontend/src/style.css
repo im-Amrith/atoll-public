@@ -60,7 +60,7 @@ input:not([type=checkbox], [type=radio]), textarea, select {
   display: grid; gap: 1rem 2rem; max-width: 76rem; margin: 0 auto; padding: 1.25rem 1.5rem 4rem;
   grid-template-columns: minmax(0, 1fr) 21rem;
 }
-.top, .note, .problem.wide, .reconnect { grid-column: 1 / -1; }
+.top, .note, .problem.wide, .reconnect, .board > nav { grid-column: 1 / -1; }
 .top { display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
 .top p { color: var(--soft); }
 .me { display: flex; gap: 0.75rem; align-items: center; }
@@ -70,6 +70,22 @@ input:not([type=checkbox], [type=radio]), textarea, select {
 .board > main, aside { gap: 2rem; }
 .wait { padding: 1rem; margin: 0 -1rem; border-radius: 1rem; background: var(--sun-pale); border: 1.5px solid var(--sun); }
 
+[hidden] { display: none !important; }
+nav { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ask form { grid-template-columns: minmax(0, 1fr) auto; }
+.ask form button { min-height: 2.9rem; }
+.ask .answer { padding: 0.8rem 1rem; border-radius: 0.8rem; background: var(--paper); font-size: 1.05rem; }
+.answer.recorded .tag { background: var(--palm-pale); color: var(--palm); }
+.answer.unsure .tag { background: var(--sun-pale); }
+.pair { display: grid; gap: 0.6rem; padding: 1rem 1.1rem; border-radius: 0.8rem; background: var(--paper); }
+.careful { padding: 0.3rem 0.7rem; border-radius: 0.5rem; background: var(--sun-pale); border: 1.5px solid var(--sun); font-weight: 600; }
+.start { display: grid; gap: 1rem; }
+.start textarea { min-height: 11rem; }
+.week > section { margin-top: 0.75rem; }
+.around { white-space: pre-wrap; color: var(--soft); }
+.around mark { background: var(--sun); color: var(--deep); }
+.skip { justify-self: start; }
+progress { width: 100%; accent-color: var(--palm); }
 .reconnect { padding: 1rem; border-radius: 1rem; background: var(--sun-pale); border: 1.5px solid var(--sun); }
 .waking {
   position: fixed; inset: 0.75rem 0.75rem auto; width: auto; max-width: 40rem; margin: 0 auto; padding: 0.8rem 1rem;

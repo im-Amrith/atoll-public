@@ -17,7 +17,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as PoolTimeout
 from starlette.datastructures import Headers, MutableHeaders
 
-from . import access, hooks, mcp_server, record, settings, web
+from . import access, hooks, imports, mcp_server, record, settings, web
 from .access import Refused
 from .record import Store
 
@@ -31,6 +31,7 @@ SAFE_HEADERS = {
 
 
 BODY_LIMIT = 1_000_000
+IMPORT_BODY_LIMIT = 11_000_000  # 5 MB of text, which can double inside JSON. imports.py checks the real size
 HOOK_BODY_LIMIT = 20_000_000  # hooks send whole tool outputs, which are read past and thrown away
 
 
@@ -38,7 +39,8 @@ def _too_big(headers: Headers, path: str) -> bool:
     size = headers.get("content-length", "")
     if "transfer-encoding" in headers:
         return True  # nothing that talks to Atoll needs to hide how much it sends
-    return bool(size) and (not size.isdecimal() or int(size) > (HOOK_BODY_LIMIT if path == "/hook" else BODY_LIMIT))
+    return bool(size) and (not size.isdecimal() or int(size) > (
+        HOOK_BODY_LIMIT if path == "/hook" else IMPORT_BODY_LIMIT if path in ("/api/imports/text", "/api/imports/file") else BODY_LIMIT))
 
 
 def _from_our_page(headers: Headers) -> bool:
@@ -122,6 +124,7 @@ async def _open_store(app: FastAPI) -> None:
     while True:
         try:
             app.state.store = await run_in_threadpool(settings.open_store)
+            await run_in_threadpool(imports.resume, app.state.store)
             return
         except NOT_ANSWERING:
             log.warning("The database is not answering, or its address or password is wrong. Trying again in %s s.", wait)
@@ -132,6 +135,17 @@ async def _open_store(app: FastAPI) -> None:
             return
         await asyncio.sleep(wait)
         wait = min(wait * 2, 15)
+
+
+async def _sweep(app: FastAPI) -> None:
+    """Deletes old imported text a few times a day. More often would keep a sleeping database awake."""
+    while True:
+        await asyncio.sleep(6 * 3600)
+        try:
+            if app.state.store:
+                await run_in_threadpool(imports.sweep, app.state.store)
+        except Exception as error:
+            log.warning("Old imports could not be deleted: %s", type(error).__name__)
 
 
 def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = "", clock=None, hosted: bool = False,
@@ -149,8 +163,16 @@ def create_app(dist: Path = DIST, engine: Engine | None = None, secret: str = ""
                 opening = asyncio.create_task(_open_store(app))
             else:
                 app.state.store = await run_in_threadpool(settings.open_store)
+        if app.state.store:
+            await run_in_threadpool(imports.resume, app.state.store)
+        sweeping = asyncio.create_task(_sweep(app))
         async with mcp.session_manager.run():
             yield
+        sweeping.cancel()
+        with suppress(asyncio.CancelledError):
+            await sweeping
+        if reader := getattr(app.state.store, "reader", None):
+            await run_in_threadpool(reader.stop)
         if opening:
             opening.cancel()
             with suppress(asyncio.CancelledError):

@@ -66,7 +66,7 @@ def test_eight_servers_open_one_empty_database_at_once(blank):
     with ThreadPoolExecutor(8) as pool:
         engines = list(pool.map(lambda _: db.connect(blank), range(8)))
     with engines[0].connect() as c:
-        assert [r[0] for r in c.execute(text("select number from atoll_upgrade order by number"))] == [1, 2]
+        assert [r[0] for r in c.execute(text("select number from atoll_upgrade order by number"))] == [u[0] for u in upgrades.UPGRADES]
     for engine in engines:
         engine.dispose()
 
@@ -111,14 +111,15 @@ def test_the_version_before_can_still_add_an_ai(team):
 
 def test_an_upgrade_cut_short_by_a_lost_connection_changes_nothing(blank):
     engine = db.connect(blank)
-    more = [*upgrades.UPGRADES, (3, "Half", ["ALTER TABLE card ADD COLUMN extra TEXT"])]
+    new = upgrades.UPGRADES[-1][0] + 1
+    more = [*upgrades.UPGRADES, (new, "Half", ["ALTER TABLE card ADD COLUMN extra TEXT"])]
     with pytest.raises(RuntimeError):
         with db.writing(engine) as c:
             upgrades.run(c, db.metadata, more)
             raise RuntimeError("the server is killed before the commit")
     assert "extra" not in {col["name"] for col in inspect(engine).get_columns("card")}
     with db.writing(engine) as c:
-        assert upgrades.run(c, db.metadata, more) == [3]
+        assert upgrades.run(c, db.metadata, more) == [new]
     engine.dispose()
 
 

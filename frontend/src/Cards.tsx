@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Refused, type Brief, type Card } from './api'
 import { when } from './Board'
-import { Dialog, Field, Form, Problem } from './ui'
+import { Dialog, Field, Form, NoPasswords, Problem } from './ui'
 
 export type Action = 'agree' | 'object' | 'keep' | 'drop' | 'share' | 'delete'
 type Act = <T>(path: string, body?: object) => Promise<T>
@@ -60,12 +60,14 @@ export function CardItem({ card: c, now, onAct, onReplace, onEdit }: {
   )
 }
 
-function Words({ card: c }: { card: Card }) {
+const isLink = (source: string) => /^https?:\/\//.test(source)
+
+export function Words({ card: c }: { card: Card }) {
   return <>
     <p>{c.text}</p>
     {c.reason && <p><b>Why:</b> {c.reason}</p>}
     {c.proof && <blockquote>{c.proof}</blockquote>}
-    {c.source && <p><a href={c.source} target="_blank" rel="noreferrer noopener">Open the source</a></p>}
+    {c.source && <p>{isLink(c.source) ? <a href={c.source} target="_blank" rel="noreferrer noopener">Open the source</a> : <><b>From:</b> {c.source}</>}</p>}
     {c.relies_on.length > 0 && <p><b>Relies on:</b> {c.relies_on.map(x => `${x.subject}${x.value && `: ${x.value}`}`).join(', ')}</p>}
   </>
 }
@@ -120,28 +122,30 @@ export function ActDialog({ action, card: first, act, onClose, onDone }: {
       {(action === 'delete' || action === 'drop') && card.relied_on_by.length > 0 &&
         <p className="against">⚠ These rely on it: {card.relied_on_by.map(x => x.subject).join(', ')}</p>}
       <Form button={what.button(card)} onSend={send} tone={action === 'delete' || action === 'drop' ? 'stop' : undefined}>
+        {action === 'object' && <NoPasswords />}
         {action === 'object' && <Field label="Why do you object?" value={reason} onChange={setReason} max={300} long required focus />}
       </Form>
     </Dialog>
   )
 }
 
-export function WriteDialog({ replaces, edit, act, onClose, onDone }: {
-  replaces?: Card; edit?: Card; act: Act; onClose: () => void; onDone: (said: string) => void
+export function WriteDialog({ replaces, edit, explains, act, onClose, onDone }: {
+  replaces?: Card; edit?: Card; explains?: Card; act: Act; onClose: () => void; onDone: (said: string) => void
 }) {
   const from = edit ?? replaces
-  const [type, setType] = useState(edit?.type ?? 'decision')
-  const [subject, setSubject] = useState(from?.subject ?? '')
+  const [type, setType] = useState(edit?.type ?? (explains ? 'fact' : 'decision'))
+  const [subject, setSubject] = useState(from?.subject ?? (explains ? `Why ${explains.value || explains.subject}`.slice(0, 80) : ''))
   const [value, setValue] = useState(edit?.value ?? '')
   const [text, setText] = useState(edit?.text ?? '')
   const [reason, setReason] = useState(edit?.reason ?? '')
   const [proof, setProof] = useState(edit?.proof ?? '')
-  const [source, setSource] = useState(edit?.source ?? '')
-  const [shared, setShared] = useState(!!replaces)
+  const [source, setSource] = useState(edit && isLink(edit.source) ? edit.source : '')
+  const [shared, setShared] = useState(!!replaces || !!explains?.shared)
   const [now, setNow] = useState<Card | null>(null) // the card, if it changed while this was open
   const [problem, setProblem] = useState('')
   async function send() {
-    const words = { subject, value, text, reason, proof, source }
+    const imported = edit && edit.source && !isLink(edit.source) // says who said it, so it is not typed by hand
+    const words = { subject, value, text, reason, proof, ...(imported && !source ? {} : { source }) }
     if (edit) {
       try {
         await act(`/api/cards/${edit.id}/edit`, { version: (now ?? edit).version, ...words })
@@ -151,16 +155,17 @@ export function WriteDialog({ replaces, edit, act, onClose, onDone }: {
         setProblem('This card changed after you opened it. Compare it with yours below. Saving now replaces what it says.')
         return
       }
-    } else await act('/api/cards', { type, shared, replaces: replaces?.id ?? null, ...words })
+    } else await act('/api/cards', { type, shared, replaces: replaces?.id ?? null, ...(explains ? { relies_on: [explains.id] } : {}), ...words })
     onDone(edit ? 'Your changes are saved.' : replaces ? 'The change is proposed. The old decision stays in force until someone agrees the new one.' : 'The card is saved.')
   }
   return (
-    <Dialog title={edit ? 'Edit this card' : replaces ? `Change “${replaces.subject}”` : 'Write a card'} onClose={onClose}>
+    <Dialog title={edit ? 'Edit this card' : replaces ? `Change “${replaces.subject}”` : explains ? `Explain “${explains.subject}”` : 'Write a card'} onClose={onClose}>
       {replaces && <p>Now in force: <b>{replaces.value || replaces.text}</b>. Agreed text cannot be edited, so this writes a new card that replaces it once someone agrees.</p>}
       <Problem>{problem}</Problem>
       {now && <div className="exact new"><small>It says now:</small><h3>{now.subject}{now.value && <>: <em>{now.value}</em></>}</h3><Words card={now} /></div>}
       <Form button={edit ? 'Save the changes' : replaces ? 'Propose this change' : shared ? 'Save and share' : 'Save as private'} onSend={send}>
-        {!edit && !replaces && <div className="field"><label htmlFor="type">What is it?</label>
+        <NoPasswords />
+        {!edit && !replaces && !explains && <div className="field"><label htmlFor="type">What is it?</label>
           <select id="type" value={type} onChange={e => setType(e.target.value)}>
             <option value="decision">A decision</option><option value="fact">A fact</option><option value="task">A task</option>
             <option value="question">A question</option><option value="limit">A limit</option></select></div>}

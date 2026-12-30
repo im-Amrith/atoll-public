@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react'
 import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State } from './api'
+import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
+import { Imports } from './Import'
 import { ConnectDialog, InviteDialog, PinDialog, SureDialog } from './People'
+import { Dialog } from './ui'
 
 const STATE: Record<Agent['state'], [string, string]> = {
   never: ['○', 'Not connected yet'], active: ['●', 'Active'], asleep: ['☾', 'Asleep'],
@@ -47,17 +50,27 @@ function sentence(e: Happened): string {
     case 'agent_stopped': return `${e.by} disconnected ${e.agent}`
     case 'agent_left_off': return `${e.by} left ${e.agent} disconnected`
     case 'agent_sharing': return `${e.by} ${e.detail === 'on' ? 'let' : 'stopped letting'} ${e.agent} share directly`
+    case 'subjects_joined': return `${e.by} joined the subjects ${about} and “${e.other}”`
+    case 'subjects_kept_apart': return `${e.by} said that ${about} and “${e.other}” are different`
+    case 'join_undone': return `${e.by} separated ${about} and “${e.other}” again`
+    case 'kept_apart_undone': return `${e.by} took back that ${about} and “${e.other}” are different`
+    case 'import_started': return `${e.by} started an import`
+    case 'import_finished': return `${e.by} finished an import`
     default: return `${e.by} changed something`
   }
 }
 
 type Open =
-  | { kind: 'act'; action: Action; card: Card } | { kind: 'write'; replaces?: Card; edit?: Card }
+  | { kind: 'act'; action: Action; card: Card } | { kind: 'write'; replaces?: Card; edit?: Card; explains?: Card } | { kind: 'knows'; id: string; name: string }
   | { kind: 'connect'; again?: Agent } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
   | { kind: 'remove'; id: string; name: string } | { kind: 'stop'; agent: Agent } | { kind: 'team' }
 
+type View = 'board' | 'week' | 'import'
+const VIEWS: [View, string][] = [['board', 'Decisions'], ['week', 'Monday list'], ['import', 'Import']]
+
 export function Board({ state, reload, offline }: { state: State; reload: () => Promise<void>; offline: string }) {
   const [open, setOpen] = useState<Open | null>(null)
+  const [view, setView] = useState<View>('board')
   const [askPin, setAskPin] = useState(false)
   const unanswered = useRef(new Map<string, string>())
   const pinAnswer = useRef<(ok: boolean) => void>(() => {})
@@ -142,13 +155,19 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
               void reload()
             }}>Leave disconnected</button></span></li>))}</ul>
       </section>}
-      <main>
+      <nav aria-label="Pages">{VIEWS.map(([v, label]) => <button key={v} className={view === v ? '' : 'second'}
+        aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); setNote('') }}>{label}</button>)}</nav>
+      {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
+      {view === 'import' && <main><Imports act={act} tick={state.now} now={state.now} reload={reload} /></main>}
+      <main hidden={view !== 'board'}>
+        <Ask list={list} tick={state.now} />
         <section aria-labelledby="h-wait" className="wait">
           <h2 id="h-wait">Waiting for a person <span className="count">{waiting}</span></h2>
           {waiting === 0 && <p className="empty">Nothing is waiting. New proposals and disagreements show up here.</p>}
           {stuck.map(a => <p key={a.id} className="stuck">✋ <b>{a.name}</b> needs {a.mine ? 'you' : a.owner}: {a.task}</p>)}
           {list([...disputed, ...proposed])}
         </section>
+        <SameSubjects act={act} tick={state.now} reload={reload} say={setNote} />
         <section aria-labelledby="h-force">
           <div className="row"><h2 id="h-force">Decisions <span className="count">{force.length}</span></h2>
             <button onClick={() => setOpen({ kind: 'write' })}>Write a card</button></div>
@@ -192,10 +211,12 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
             {state.me.owner && <button className="second" onClick={() => setOpen({ kind: 'invite' })}>Invite a person</button>}</div>
           <ul className="plain">{state.people.map(p => (
             <li key={p.id}><span>{p.name}{p.id === state.me.id && ' (you)'}{p.owner && ', team owner'}{p.left && ', left the team'}</span>
-              {state.me.owner && !p.owner && !p.left && <div className="actions">
+              <div className="actions">
+                <button className="link" aria-label={`What only ${p.name} can explain`} onClick={() => setOpen({ kind: 'knows', id: p.id, name: p.name })}>{p.id === state.me.id ? 'What only you know' : 'What only they know'}</button>
+                {state.me.owner && !p.owner && !p.left && <>
                 <button className="link" aria-label={`${p.name} lost their key`} onClick={() => setOpen({ kind: 'again', id: p.id, name: p.name })}>Lost their key</button>
-                <button className="link" aria-label={`Remove ${p.name}`} onClick={() => setOpen({ kind: 'remove', id: p.id, name: p.name })}>Remove</button>
-              </div>}
+                <button className="link" aria-label={`Remove ${p.name}`} onClick={() => setOpen({ kind: 'remove', id: p.id, name: p.name })}>Remove</button></>}
+              </div>
             </li>))}</ul>
         </section>
         <section aria-labelledby="h-events">
@@ -211,13 +232,16 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
       </aside>
 
       {open?.kind === 'act' && <ActDialog action={open.action} card={open.card} act={act} onClose={() => { setOpen(null); void reload() }} onDone={done} />}
-      {open?.kind === 'write' && <WriteDialog replaces={open.replaces} edit={open.edit} act={act} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.kind === 'write' && <WriteDialog replaces={open.replaces} edit={open.edit} explains={open.explains} act={act} onClose={() => setOpen(null)} onDone={done} />}
       {open?.kind === 'connect' && <ConnectDialog agents={state.agents} again={open.again} act={act} reload={reload} onClose={() => done()} />}
       {open?.kind === 'invite' && <InviteDialog act={act} onClose={() => done()} />}
       {open?.kind === 'again' && <InviteDialog person={open} act={act} onClose={() => done()} />}
       {open?.kind === 'remove' && <SureDialog title={`Remove ${open.name}`} button={`Remove ${open.name}`} onClose={() => setOpen(null)}
         onSure={async () => { await act(`/api/people/${open.id}/remove`); done(`${open.name} was removed.`) }}>
-        <p>They are signed out and their AIs stop at once. Their shared cards stay, and you settle objections to their decisions.</p></SureDialog>}
+        <p>They are signed out and their AIs stop at once. Their shared cards stay, and you settle objections to their decisions. Their imports are deleted.</p>
+        <OnlyTheyKnow id={open.id} me={false} tick={state.now} /></SureDialog>}
+      {open?.kind === 'knows' && <Dialog title={open.id === state.me.id ? 'What only you know' : `What only ${open.name} knows`} onClose={() => setOpen(null)}>
+        <OnlyTheyKnow id={open.id} me={open.id === state.me.id} tick={state.now} onExplain={c => setOpen({ kind: 'write', explains: c })} /></Dialog>}
       {open?.kind === 'stop' && <SureDialog title={`Disconnect ${open.agent.name}`} button={`Disconnect ${open.agent.name}`} onClose={() => setOpen(null)}
         onSure={async () => { await act(`/api/agents/${open.agent.id}/stop`); done(`${open.agent.name} was disconnected.`) }}>
         <p>Its key stops working at once. To use it again, connect it as a new AI.</p></SureDialog>}

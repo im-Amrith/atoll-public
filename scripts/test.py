@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "backend" / "tests"
 BIG = ["test_people.py", "test_hosting.py", "test_upgrades.py", "test_cards.py", "test_agents.py", "test_log.py"]
-BOTH = ["test_attack.py", "test_attack_1b.py", "test_connect.py"]  # split in two: one half for each database
+BOTH = ["test_attack.py", "test_attack_1b.py", "test_connect.py", "test_imports.py"]  # split in two: one half for each database
 
 
 def main() -> int:

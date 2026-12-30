@@ -417,13 +417,15 @@ def _same_card(w: Change, viewer: Viewer, type_: str, fields: dict):
 
 
 def add_card(store: Store, viewer: Viewer, given: dict, shared: bool, key: str | None = None,
-             reuse: bool = False) -> tuple[dict, bool | str]:
+             reuse: bool = False, also: Callable | None = None, said: str = "") -> tuple[dict, bool | str]:
     """Adds a card. Returns it, and whether it is new. With reuse, a repeat returns the card that exists,
     and "linked" if the repeat added links to it."""
     if given["type"] not in TYPES:
         raise Refused(422, "bad_type", "The type must be one of: " + ", ".join(TYPES) + ".")
     fields = _finish({"value": "", "reason": "", "proof": "", "source": ""} |
                      _fields({k: v for k, v in given.items() if k in LIMITS and v is not None}))
+    if said:  # an import says who said it, where and when. Everyone else may only give a web address
+        fields["source"] = tidy("source", said)
     replaces, body = given.get("replaces") or None, (sorted(given.items()), shared)
     with change(store, viewer.team_id, viewer) as w:
         actor_kind, actor_id = viewer.actor
@@ -451,6 +453,8 @@ def add_card(store: Store, viewer: Viewer, given: dict, shared: bool, key: str |
         row = access.find_card(w.c, viewer, card_id)
         w.event("card_shared" if shared else "card_added", viewer.actor, _about(row), card_id=card_id)
         _announce_clashes(w, viewer, row)
+        if also:  # what must be saved together with the card, or not at all
+            also(w, card_id)
         return show_one(w.c, viewer, card_id), True
 
 
@@ -518,6 +522,8 @@ def edit(store, viewer, card_id, version, key, given: dict) -> dict:
             if row.status != "proposed":
                 raise Refused(409, "closed", "This card can no longer be edited. Write a new one.")
             whole = {name: getattr(row, name) for name in ("subject", "value", "text", "reason", "proof", "source")}
+            if fields.get("proof", row.proof) != row.proof and not row.source.startswith("http"):
+                whole["source"] = ""  # it says who said these exact words, in an import. Other words need another source
             w.card(card_id, **_finish(whole | fields))
             new = access.find_card(w.c, viewer, card_id)
             w.event("card_edited", viewer.actor, _about(new), card_id=card_id)

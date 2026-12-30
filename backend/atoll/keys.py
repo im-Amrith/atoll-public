@@ -16,7 +16,7 @@ from contextlib import contextmanager, suppress
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import access, db, record, when
+from . import access, db, imports, record, when
 from .access import Refused, Viewer, digest
 from .record import Store, change, new_id, tidy
 
@@ -204,7 +204,13 @@ def remove_person(store: Store, viewer: Viewer, person_id: str) -> None:
         i = db.invite.c
         w.c.execute(update(db.invite).where(i.person_id == person_id, i.used_at.is_(None)).values(used_at=w.now))
         w.event("person_left", viewer.actor, person_id=person_id)
+        jobs = db.import_job.c
+        gone = list(w.c.scalars(select(jobs.id).where(jobs.owner_id == person_id)))
+        for table in (db.import_part, db.import_find):  # nobody else may ever see them
+            w.c.execute(delete(table).where(table.c.job_id.in_(select(jobs.id).where(jobs.owner_id == person_id))))
+        w.c.execute(delete(db.import_job).where(jobs.owner_id == person_id))
         _cut_off(w, viewer.actor, person_id, reconnect=False)
+    imports.removed(store, gone)
 
 
 def remember_zone(store: Store, viewer: Viewer, zone: str) -> None:
@@ -224,9 +230,11 @@ def delete_team(store: Store, viewer: Viewer, name: str) -> None:
         _need_owner(w, viewer)
         if name.strip() != w.team.name:
             raise Refused(422, "wrong_name", "Type the team's name exactly to delete it.")
+        gone = list(w.c.scalars(select(db.import_job.c.id).where(db.import_job.c.team_id == w.team.id)))
         for table in reversed(db.metadata.sorted_tables):
             w.c.execute(delete(table).where((table.c.id if table is db.team else table.c.team_id) == w.team.id))
     store.live.tell(viewer.team_id, [None])
+    imports.removed(store, gone)
 
 
 def new_owner_key(store: Store, team_id: str) -> str:

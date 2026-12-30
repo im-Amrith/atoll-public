@@ -88,10 +88,11 @@ import_job = _table("import_job", _id(), Column("owner_id", String(16), nullable
                     Column("kind", String(10), nullable=False), Column("name", Text, nullable=False),
                     Column("fingerprint", String(64), nullable=False), Column("state", String(10), nullable=False),
                     Column("keep", Boolean, nullable=False), Column("parts", Integer, nullable=False),
-                    Column("problem", Text, nullable=False), Column("used_model", String(40), nullable=False),
+                    Column("problem", Text, nullable=False), Column("kept", Integer, nullable=False), Column("used_model", String(40), nullable=False),
                     _time("created_at", nullable=False), _time("delete_at"), _time("finished_at"))
 import_part = _table("import_part", _id(), Column("job_id", String(16), nullable=False, index=True),
                      Column("number", Integer, nullable=False), Column("text", Text, nullable=False),
+                     Column("source", Text, nullable=False),
                      Column("hidden", Text, nullable=False),  # encrypted: what might be a secret, until the review ends
                      _time("read_at"))
 import_find = _table("import_find", _id(), Column("job_id", String(16), nullable=False, index=True),

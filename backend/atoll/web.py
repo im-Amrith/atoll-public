@@ -2,15 +2,17 @@
 
 import asyncio
 import hmac
+import os
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi import APIRouter, Depends, Header, Path, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, db, joins, keys, record, views
+from . import access, ask, db, imports, joins, keys, record, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -360,6 +362,88 @@ def join_subjects(person: PersonIn, body: Pair, store: StoreIn, key: Key) -> dic
 @router.post("/subjects/{match_id}/undo")
 def undo_join(match_id: str, person: PersonIn, store: StoreIn) -> dict:
     record.undo_join(store, person.viewer, match_id)
+    return {}
+
+
+# Imports. Only the person who started one can see it
+
+class Pasted(BaseModel):
+    text: Annotated[str, Field(min_length=1, max_length=imports.MOST_BYTES)]
+    name: Annotated[str, Field(max_length=200)] = "Pasted text"
+    again: bool = False
+
+
+class Repository(BaseModel):
+    repository: Annotated[str, Field(min_length=3, max_length=150)]
+    again: bool = False
+
+
+class Kept(BaseModel):
+    type: Literal["decision", "fact", "task", "question", "limit"] = "decision"
+    subject: Text
+    value: Text = ""
+    text: Text
+    reason: Text = ""
+    proof: Text = ""
+    shared: bool = False
+
+
+class Finished(BaseModel):
+    keep_text: bool = False
+
+
+@router.get("/imports")
+def import_list(person: PersonIn, store: StoreIn) -> dict:
+    return {"imports": imports.listed(store, person.viewer), "github_token": _github_token(person.viewer) is not None}
+
+
+@router.post("/imports/text")
+def import_text(person: PersonIn, body: Pasted, store: StoreIn) -> dict:
+    return imports.start(store, person.viewer, body.name, body.text.encode("utf-8", "replace"), again=body.again)
+
+
+@router.post("/imports/file")
+async def import_file(person: PersonIn, request: Request, store: StoreIn, again: bool = False,
+                      name: Annotated[str, Header(alias="X-File-Name", max_length=1000)] = "File") -> dict:
+    """The file itself is the body. Its name is in a header, because addresses end up in logs."""
+    data = await request.body()
+    return await run_in_threadpool(imports.start, store, person.viewer, unquote(name), data, "", again)
+
+
+def _github_token(viewer: Viewer) -> str | None:
+    """The server's own token. It belongs to one team, so no other team can read private code with it."""
+    return os.environ.get("ATOLL_GITHUB_TOKEN") or None if os.environ.get("ATOLL_GITHUB_TEAM") == viewer.team_id else None
+
+
+@router.post("/imports/github")
+def import_github(person: PersonIn, body: Repository, store: StoreIn) -> dict:
+    return imports.start(store, person.viewer, "", None, body.repository, body.again, _github_token(person.viewer))
+
+
+@router.get("/imports/{job_id}")
+def import_shown(job_id: str, person: PersonIn, store: StoreIn) -> dict:
+    return imports.shown(store, person.viewer, job_id)
+
+
+@router.get("/imports/{job_id}/text/{number}")
+def import_words(job_id: str, number: Annotated[int, Path(ge=0, le=100_000)], person: PersonIn, store: StoreIn) -> dict:
+    return imports.text_of(store, person.viewer, job_id, number)
+
+
+@router.post("/imports/{job_id}/finds/{find_id}/keep")
+def import_keep(job_id: str, find_id: str, person: PersonIn, body: Kept, store: StoreIn) -> dict:
+    return {"card": imports.keep(store, person.viewer, job_id, find_id, body.model_dump(exclude={"shared"}), body.shared)}
+
+
+@router.post("/imports/{job_id}/finds/{find_id}/skip")
+def import_skip(job_id: str, find_id: str, person: PersonIn, store: StoreIn, back: bool = False) -> dict:
+    imports.skip(store, person.viewer, job_id, find_id, back)
+    return {}
+
+
+@router.post("/imports/{job_id}/finish")
+def import_finish(job_id: str, person: PersonIn, body: Finished, store: StoreIn) -> dict:
+    imports.finish(store, person.viewer, job_id, body.keep_text)
     return {}
 
 

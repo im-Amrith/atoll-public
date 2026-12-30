@@ -17,7 +17,7 @@ export type Agent = {
 }
 export type Happened = {
   id: string; kind: string; at: number; by: string; by_ai: boolean; card_id: string | null; subject: string | null
-  person: string | null; agent: string | null; detail: string | null; private: boolean
+  other: string | null; person: string | null; agent: string | null; detail: string | null; private: boolean
 }
 export type State = {
   now: number; team: { id: string; name: string }
@@ -89,6 +89,28 @@ export const post = <T,>(path: string, body: object = {}, key = newKey()) => rea
   method: 'POST', body: JSON.stringify(body),
   headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
 }))
+
+export const upload = <T,>(path: string, file: File) => read<T>(() => fetch(path, {
+  method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name).slice(0, 900) },
+}))
+export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+
+export type Answer = { sure: 'recorded' | 'unsure' | 'nothing'; say: string; cards: Card[]; time: string | null; names: string[] }
+type End = { id: string; subject: string; value: string; owner: string; shared: boolean; in_force: boolean; status: string }
+export type Subjects = {
+  suggested: { a: End; b: End }[]
+  made: { id: string; same: boolean; by: string; at: number; only_you: boolean; a: End; b: End }[]
+}
+export type Week = { from: number; to: number; back: number; decided: Card[]; changed: Card[]; open: Card[] }
+export type Leaving = { person: { id: string; name: string }; total: number; cards: { card: Card; missing: string[] }[] }
+export type Import = {
+  id: string; kind: string; name: string; state: 'cleaning' | 'reading' | 'review' | 'done' | 'stopped' | 'failed'; parts: number; read: number
+  problem: string; waiting: number; kept: number; keep_text: boolean; created_at: number; delete_at: number | null; finished_at: number | null
+}
+export type Find = {
+  id: string; type: string; subject: string; value: string; text: string; reason: string; proof: string; source: string
+  state: 'waiting' | 'kept' | 'skipped'; before: string; after: string; hidden: Record<string, string>
+}
 
 /** The address other programs should use. On Windows the name is 2 seconds slower for each request than the number. */
 export const address = () => location.origin.replace('//localhost', '//127.0.0.1')

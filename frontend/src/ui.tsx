@@ -21,6 +21,9 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   )
 }
 
+/** Rules cannot catch every secret, so say it where people type. */
+export const NoPasswords = () => <p className="careful"><b aria-hidden>! </b>Do not include passwords.</p>
+
 export function Problem({ children }: { children: ReactNode }) {
   return children ? <p className="problem" role="alert"><b aria-hidden>✕ </b>{children}</p> : null
 }

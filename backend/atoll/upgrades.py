@@ -29,12 +29,12 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "CREATE TABLE import_job (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL PRIMARY KEY, owner_id "
       "VARCHAR(16) NOT NULL, kind VARCHAR(10) NOT NULL, name TEXT NOT NULL, fingerprint VARCHAR(64) NOT "
       "NULL, state VARCHAR(10) NOT NULL, keep BOOLEAN NOT NULL, parts INTEGER NOT NULL, problem TEXT NOT "
-      "NULL, used_model VARCHAR(40) NOT NULL, created_at BIGINT NOT NULL, delete_at BIGINT, finished_at "
-      "BIGINT)",
+      "NULL, kept INTEGER NOT NULL, used_model VARCHAR(40) NOT NULL, created_at BIGINT NOT NULL, delete_at "
+      "BIGINT, finished_at BIGINT)",
       "CREATE INDEX ix_import_job_team_id ON import_job (team_id)",
       "CREATE TABLE import_part (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL PRIMARY KEY, job_id "
-      "VARCHAR(16) NOT NULL, number INTEGER NOT NULL, text TEXT NOT NULL, hidden TEXT NOT NULL, read_at "
-      "BIGINT)",
+      "VARCHAR(16) NOT NULL, number INTEGER NOT NULL, text TEXT NOT NULL, source TEXT NOT NULL, hidden TEXT "
+      "NOT NULL, read_at BIGINT)",
       "CREATE INDEX ix_import_part_team_id ON import_part (team_id)",
       "CREATE INDEX ix_import_part_job_id ON import_part (job_id)",
       "CREATE TABLE import_find (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL PRIMARY KEY, job_id "
