@@ -46,7 +46,7 @@ for changed in (False, True):
     for question, right in json.loads(re.search(r"= (\[.*?\]) as const", text, re.S)[1]):
         start = time.perf_counter()
         said = ask.find(store, asha, question, "Asia/Kolkata")
-        good = said["sure"] == "recorded" and right in [x["value"] for x in said["cards"]][:3]
+        good = said["sure"] == "recorded" and right in [x["value"] for x in said["cards"]][:3 if "week" in question else 1]
         wrong += not good
         print("ok   " if good else "WRONG", "after the change" if changed else "before", "|", question, "|", said["helped"] or "rules", f"| {time.perf_counter() - start:.1f} s |", said["say"][:90])
 with store.engine.connect() as c:

@@ -237,7 +237,7 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
             helped, sure = hosted.COMPANY, {"answers": "recorded", "related": "unsure", "none": "nothing"}[fit]
             with db.reading(store.engine) as c:  # as they are now. Someone may have changed them meanwhile
                 there = c.execute(access.cards(viewer, k.id.in_(ids), k.status != "deleted")).all() if ids else []
-                there.sort(key=lambda r: ids.index(r.id))
+                there.sort(key=lambda r: (not _says(question, r.value), ids.index(r.id)))  # "Why MongoDB?" is about MongoDB, not about what replaced it
                 cards = record.show(c, viewer, there[:5 if sure == "recorded" else 3])
             sure = sure if cards else "nothing"
     if not helped and sure == "unsure" and models.of(store):
@@ -249,6 +249,11 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
                 break
     return {"helped": helped, "sure": sure, "say": _say(sure, cards, span, topic.words, where), "cards": cards,
             "time": span.label if span else None, "names": [p.name for p in named]}
+
+
+def _says(question: str, value: str) -> bool:
+    """The question names this very choice."""
+    return len(value) > 2 and re.search(rf"(?<!\w){re.escape(value.casefold())}(?!\w)", question.casefold()) is not None
 
 
 def _told(card: dict, where) -> dict:

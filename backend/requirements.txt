@@ -207,7 +207,7 @@ typing-inspection==0.4.5
     #   fastapi
     #   mcp
     #   pydantic
-tzdata==2026.6 ; sys_platform == 'win32'
+tzdata==2026.6
     # via psycopg
 urllib3==2.8.1
     # via requests

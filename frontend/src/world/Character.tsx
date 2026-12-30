@@ -1,7 +1,7 @@
 import { useFrame, useLoader } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { Patient } from './loader'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { Crowd } from './crowd.ts'
 import { floor, slot } from './map.ts'
@@ -14,7 +14,7 @@ const PERSON: Record<Being['pose'], string> = { work: 'idle', read: 'idle', free
 export const TONES = { told: '#f2a93b', seen: '#f2a93b', confirmed: '#3fae6a', needs: '#ef6f53', chosen: '#ffffff' }
 
 export function Character({ being, crowd, still, lit, reached }: { being: Being; crowd: RefObject<Crowd>; still: boolean; lit: boolean; reached: boolean }) {
-  const file = useLoader(GLTFLoader, url(being.model)), pet = being.kind === 'ai'
+  const file = useLoader(Patient, url(being.model)), pet = being.kind === 'ai'
   const body = useRef<THREE.Group>(null), ring = useRef<THREE.Mesh>(null)
   const [model, mixer, paints] = useMemo(() => {
     const model = clone(file.scene), paints: THREE.MeshStandardMaterial[] = []

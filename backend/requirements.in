@@ -8,3 +8,5 @@ langgraph-checkpoint-sqlite==3.2.0
 langgraph-checkpoint-postgres==3.3.1
 mcp==2.4.1
 cryptography==51.0.1
+# Linux images leave out old zone names, and Chrome in India still says Asia/Calcutta
+tzdata==2026.6

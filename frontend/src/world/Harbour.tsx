@@ -1,7 +1,7 @@
 import { useFrame, useLoader } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { Patient } from './loader'
 import { sign } from './Buildings'
 import { ANCHORS, DOCK, EMPTY, height, HUT } from './map.ts'
 import { url } from './Plants'
@@ -34,7 +34,7 @@ const Coil = ({ x, y, z }: { x: number; y: number; z: number }) => <group positi
   <mesh key={i} position-y={0.05 + i * 0.085} rotation-x={-Math.PI / 2} castShadow><torusGeometry args={[0.26 - i * 0.03, 0.05, 6, 18]} /><meshStandardMaterial color={ROPE} roughness={1} /></mesh>))}</group>
 
 export function Harbour({ ships, still, lit }: { ships: Ship[]; still: boolean; lit: string | null }) {
-  const [ship, boat, dock, roof, crate, barrel] = useLoader(GLTFLoader, FILES).map(f => f.scene)
+  const [ship, boat, dock, roof, crate, barrel] = useLoader(Patient, FILES).map(f => f.scene)
   const boards = useMemo(() => {
     const all = new THREE.Group(), n = 7, wide = (DOCK.from - DOCK.to) / n
     for (let i = 0; i < n; i++) { const d = copy(dock); d.scale.set(wide / 2.5, 0.8, (DOCK.half * 2) / 2.5); d.position.set(DOCK.from - wide * (i + 0.5), DOCK.up - 0.75, DOCK.z); all.add(d) }

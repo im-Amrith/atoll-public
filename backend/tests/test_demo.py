@@ -416,7 +416,8 @@ def test_every_offered_question_works_without_the_model(stage, day):
             play(stage, asha)
         for question, right in offered():
             said = asha.ok("/api/ask", {"question": question, "zone": "Asia/Kolkata"})
-            assert said["sure"] == "recorded" and right in [c["value"] for c in said["cards"]][:3], (question, changed, said["say"])
+            first = [c["value"] for c in said["cards"]][:3 if "week" in question else 1]
+            assert said["sure"] == "recorded" and right in first, (question, changed, said["say"])
 
 
 def test_leaving_deletes_the_copy(stage):
@@ -442,3 +443,18 @@ def test_a_copy_made_by_the_server_before_goes_on_here(stage):
     stage.store.demo.waiting.clear()
     asha.state()
     assert team in stage.store.demo.until and team in stage.store.demo.waiting
+
+
+def test_a_question_that_names_a_choice_is_answered_with_it_first(model):
+    asha = visitor(model)
+    asha.agree(find(asha, "Postgres"))
+    model.use(Pretend(lambda words, shape: {"cards": [re.search(rf'"id": "(k\d+)", "subject": "Database", "choice": "{v}"', words)[1] for v in ("Postgres", "MongoDB")], "fit": "answers"}))
+    said = asha.ok("/api/ask", {"question": "Why did we choose MongoDB?"})
+    assert said["helped"] and said["cards"][0]["value"] == "MongoDB" and "Postgres (in force" not in said["say"]
+
+
+def test_old_names_of_time_zones_are_known_on_every_system():
+    from pathlib import Path
+    from atoll import when
+    assert "tzdata==" in [x.split("20")[0] for x in (Path(__file__).resolve().parents[1] / "requirements.txt").read_text().splitlines() if x.startswith("tzdata") and ";" not in x]
+    assert str(when.zone("Asia/Calcutta")) == "Asia/Calcutta"

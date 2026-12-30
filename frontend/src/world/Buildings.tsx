@@ -1,7 +1,7 @@
 import { useLoader } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { Patient } from './loader'
 import { BOARD, BUILDINGS, DECK, height, PROPS, THINGS, type Building } from './map.ts'
 import { url } from './Plants'
 import { inWorkshop } from './story.ts'
@@ -91,7 +91,7 @@ function Board() {
 }
 
 export function Buildings({ owners }: { owners: string[] }) {
-  const models = useLoader(GLTFLoader, NAMES.map(url))
+  const models = useLoader(Patient, NAMES.map(url))
   const make = useMemo(() => {
     const by = new Map(NAMES.map((n, i) => [n, models[i].scene]))
     return (pieces: Piece[], ground = false) => {

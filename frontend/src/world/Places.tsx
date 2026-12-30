@@ -1,7 +1,7 @@
 import { useLoader } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { Patient } from './loader'
 import { height, RESTS, TABLE, type Rest } from './map.ts'
 import { url } from './Plants'
 import { words } from './Stones'
@@ -50,7 +50,7 @@ function Board({ table }: { table: Table }) {
 }
 
 export function Places({ table }: { table: Table | null }) {
-  const roof = useLoader(GLTFLoader, url('pirate-kit/structure-roof')).scene, hang = useMemo(cloth, [])
+  const roof = useLoader(Patient, url('pirate-kit/structure-roof')).scene, hang = useMemo(cloth, [])
   return <>{RESTS.map((r, i) => <Bed key={i} r={r} i={i} roof={roof} hang={hang} />)}{table && <Board table={table} />}
     {[-1.75, 1.75].map(x => <mesh key={x} position={[TABLE.x + x, height(TABLE.x + x, TABLE.z) + 0.02, TABLE.z]} receiveShadow><cylinderGeometry args={[0.72, 0.76, 0.12, 24]} /><meshStandardMaterial color="#f0b64a" roughness={1} /></mesh>)}</>
 }

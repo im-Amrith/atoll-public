@@ -1,7 +1,7 @@
 import { useLoader } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { Patient } from './loader'
 import { along, BAY, BOARD, BUILDINGS, CENTRE, height, HOME, HUT, PATHS, POST, PROPS, RESTS, shore, SLOTS, TABLE, wayOut, type Point } from './map.ts'
 
 type Spot = { x: number; z: number; turn: number; size: number }
@@ -73,7 +73,7 @@ export const url = (name: string) => `${import.meta.env.BASE_URL}world/${name}.g
 
 /** Every kind of plant is drawn in one go, however many there are. */
 export function Plants() {
-  const models = useLoader(GLTFLoader, NAMES.map(url))
+  const models = useLoader(Patient, NAMES.map(url))
   const all = useMemo(() => {
     const spots = scatter(), group = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
     NAMES.forEach((name, i) => {
