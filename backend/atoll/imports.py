@@ -565,14 +565,32 @@ def _summarise(store: Store, job_id: str) -> None:
 def _end(store: Store, job_id: str, state: str, problem: str) -> None:
     """Moves an import on by itself. A person who stopped or finished it meanwhile wins."""
     j = db.import_job.c
-    with db.writing(store.engine) as c:
+    job = _job(store, job_id)
+    if job is None:
+        return
+    with change(store, job.team_id) as w:
+        c = w.c
         job = c.execute(select(db.import_job).where(j.id == job_id).with_for_update()).first()
         if job is None or job.state not in ("cleaning", "reading"):
             return
         c.execute(update(db.import_job).where(j.id == job_id).values(state=state, problem=problem))
+        # for the replay, because what was found goes with the text. Three numbers: likely, open, maybe
+        found = _groups(c, [job_id]).get(job_id, {}) if state == "review" else {}
         if state == "failed":
             _forget(c, [job_id])
+        w.event("import_read" if state == "review" else "import_failed", ("server", "atoll"), job.owner_id, other_id=job_id,
+                detail=" ".join(str(n) for n in found.values())[:16] or None)
     _tell(store, job)
+
+
+def _groups(c, job_ids: list[str]) -> dict[str, dict[str, int]]:
+    """What still waits for the review, in the three groups of the review page."""
+    f, groups = db.import_find.c, {}
+    for job_id, maybe, type_, n in c.execute(select(f.job_id, f.maybe, f.type, func.count()).where(
+            f.job_id.in_(job_ids), f.state == "waiting").group_by(f.job_id, f.maybe, f.type)):
+        name = "maybe" if maybe else "likely" if type_ == "decision" else "open"
+        groups.setdefault(job_id, dict.fromkeys(("likely", "open", "maybe"), 0))[name] += n
+    return groups
 
 
 def _forget(c, job_ids: list[str], keep_text: bool = False) -> None:

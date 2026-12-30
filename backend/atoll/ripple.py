@@ -471,7 +471,7 @@ def confirm(store, viewer: Viewer, part_id: str, result: str = "changed") -> dic
             q = db.ripple_part.c
             w.c.execute(update(db.ripple_part).where(q.id == p.id).values(confirmed_at=w.now, seen_at=p.seen_at or w.now))
             for card_id in _rely_on(w.c, row):
-                _now_relies(w, p, card_id)
+                _now_relies(w, p, card_id, viewer.actor)
             _event(w, row, p, "change_confirmed", viewer.actor, result)
             w.follow.append(row.id)
         return {"change": p.id, "confirmed": True}
@@ -485,17 +485,20 @@ def _rely_on(c: Connection, row) -> list[str]:
     return [row.card_id] if row.kind == "replaced" else []
 
 
-def _now_relies(w, p, card_id: str) -> None:
+def _now_relies(w, p, card_id: str, actor: tuple[str, str]) -> None:
     l = db.link.c
     if p.item_id == card_id:
         return
     if p.only_for and (p.item_kind == "work" or w.c.scalar(select(db.card.c.shared_at).where(db.card.c.id == p.item_id))):
         return  # everyone would see this link, and it comes from a private card. The way through that card stays
-    there = w.c.scalar(select(l.id).where(l.from_id == p.item_id, l.to_card == card_id, l.kind == "relies_on"))
+    there = w.c.execute(select(l.id, l.confirmed).where(l.from_id == p.item_id, l.to_card == card_id, l.kind == "relies_on")).first()
+    if there and there.confirmed:
+        return
     if there:
-        w.c.execute(update(db.link).where(l.id == there).values(confirmed=True))
+        w.c.execute(update(db.link).where(l.id == there.id).values(confirmed=True))
     else:
         record._link(w, p.item_kind, p.item_id, card_id, "relies_on")
+    w.event("link_added", actor, p.only_for, **{f"{p.item_kind}_id": p.item_id, "other_id": card_id})
 
 
 def go_on_without(store, viewer: Viewer, part_id: str) -> None:
@@ -678,9 +681,9 @@ def preview(c: Connection, viewer: Viewer, card_id: str) -> dict:
     return {"items": items, "untouched": untouched, "changes": True}
 
 
-def listed(c: Connection, viewer: Viewer, most: int = 12) -> list[dict]:
+def listed(c: Connection, viewer: Viewer, most: int = 12, taken: bool = False) -> list[dict]:
     r, k = db.ripple.c, db.card.c
-    rows = c.execute(select(db.ripple).where(r.team_id == viewer.team_id, r.state != "taken")
+    rows = c.execute(select(db.ripple).where(r.team_id == viewer.team_id, r.state.in_((*OPEN, "done", "taken")) if taken else r.state != "taken")
                      .order_by(r.state.in_(OPEN).desc(), r.opened_at.desc()).limit(most)).all()
     ais, people = _people(c, viewer.team_id)
     out = []

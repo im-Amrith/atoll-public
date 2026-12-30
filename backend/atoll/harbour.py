@@ -3,7 +3,7 @@
 Only their owner gets this list. Everybody else gets the same empty harbour as when there is nothing.
 """
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, or_, select
 
 from . import access, db, handoff, imports
 from .access import Viewer
@@ -14,7 +14,7 @@ SAILS = 60_000  # a ship that left is still listed for this long, so that the pa
 
 
 def listed(store: Store, viewer: Viewer) -> dict:
-    now, j, f, e = store.clock(), db.import_job.c, db.import_find.c, db.event.c
+    now, j, e = store.clock(), db.import_job.c, db.event.c
     imports.sweep(store)
     moves = handoff.listed(store, viewer)
     with db.reading(store.engine) as c:
@@ -23,12 +23,7 @@ def listed(store: Store, viewer: Viewer) -> dict:
             or_(j.state.in_(("cleaning", "reading", "review")), j.finished_at > now - SAILS,
                 and_(j.state == "failed", j.finished_at.is_(None), j.created_at > now - DAY)))
             .order_by(j.created_at).limit(20)).all()
-        views, groups = imports._views(c, jobs), {}
-        # the same three groups as on the review page
-        for job_id, maybe, type_, n in c.execute(select(f.job_id, f.maybe, f.type, func.count()).where(
-                f.job_id.in_([x.id for x in jobs]), f.state == "waiting").group_by(f.job_id, f.maybe, f.type)):
-            name = "maybe" if maybe else "likely" if type_ == "decision" else "open"
-            groups.setdefault(job_id, dict.fromkeys(("likely", "open", "maybe"), 0))[name] += n
+        views, groups = imports._views(c, jobs), imports._groups(c, [x.id for x in jobs])
         # when a move was over, from the log that only its owner may read
         when = {}
         for r in c.execute(select(e.other_id, e.kind, e.at).where(access.visible_events(viewer), e.only_for == viewer.person_id,

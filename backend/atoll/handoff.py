@@ -97,9 +97,8 @@ def _tell(store: Store, viewer: Viewer) -> None:
 def take(store: Store, viewer: Viewer, code: str) -> dict:
     """An AI of the same person starts in the new chat. The first AI that comes keeps it."""
     h = db.handoff.c
-    with db.writing(store.engine) as c:
-        if not access.still_allowed(c, viewer):
-            raise access.missing()
+    with change(store, viewer.team_id, viewer) as w:
+        c = w.c
         row = c.execute(select(db.handoff).where(h.code_hash == digest(code.strip()), h.team_id == viewer.team_id, h.owner_id == viewer.person_id,
                                                  h.created_at > store.clock() - DAY, or_(h.agent_id.is_(None), h.agent_id == viewer.agent_id),
                                                  h.state.in_(("open", "running")))).first()
@@ -107,6 +106,8 @@ def take(store: Store, viewer: Viewer, code: str) -> dict:
                                         .values(agent_id=viewer.agent_id, state="running")).rowcount:
             raise Refused(404, "bad_code", "This code does not work. It may be used, older than a day, or from somebody else. "
                                            "Your person can make a new starter pack in Atoll.")
+        if row.agent_id is None:  # for the replay: from here on this AI is on the boat
+            w.event("handoff_started", viewer.actor, only_for=viewer.person_id, other_id=row.id)
         out = {"pack": pack.words(_pack(c, viewer, row)), **_status(c, viewer, row),
                "next": "Read the pack. Then call answer_quiz with this handoff, this round and your answers by question ID, from what you now know."}
     _tell(store, viewer)

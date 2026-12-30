@@ -172,25 +172,28 @@ function Move({ now, crowd, still, reached }: { now: Story; crowd: RefObject<Cro
       const stone = now.stones.find(s => s.id === b.stone)
       if (w.halted && stone) { const at = STONES[stone.at]; c.look(b.id, Math.atan2(at.x - w.x, at.z - w.z), step) } else if (!w.moving) c.look(b.id, slotFace(w.to), step)
     }
-    if (!still) { const n = Math.ceil(Math.min(step, 0.12) / 0.034); for (let i = 0; i < n; i++) c.step(Math.min(step, 0.12) / n) }
+    if (!still) { const long = Math.min(step, 0.12) * time.speed, n = Math.ceil(long / 0.034); for (let i = 0; i < n; i++) c.step(long / n) }
   }, -2)
   return null
 }
 const slotFace = (id: string) => slot(id).face
 
-export function Island({ state, ripples, onAct, history, ready, harbour }: { harbour?: Harbour; state: State; ripples: Ripple[]; history?: History; onAct: (what: string, id: string) => void | Promise<unknown>; ready?: () => void }) {
+export function Island({ state, ripples, onAct, history, ready, harbour, past, jump }: { harbour?: Harbour; past?: boolean; jump?: number; state: State; ripples: Ripple[]; history?: History; onAct: (what: string, id: string) => void | Promise<unknown>; ready?: () => void }) {
   const { quiet, hidden } = useQuiet(), box = useRef<HTMLDivElement>(null), layer = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<string | null>(null), [chosen, setChosen] = useState<Chosen | null>(null)
   const now = useMemo(() => story(state, ripples, state.now, harbour), [state, ripples, harbour])
   const crowd = useRef(new Crowd())
   // people walk in from the beach in front. Everybody else is already there when the page opens
-  const first = useRef(true)
+  const first = useRef(true), jumped = useRef(jump)
+  // the slider was moved by hand: everybody is simply where they were at that time
+  if (jumped.current !== jump) { jumped.current = jump; crowd.current.all.clear(); first.current = true }
   for (const b of now.beings) if (!crowd.current.all.has(b.id)) crowd.current.put(b.id, b.kind === 'person' && !first.current && !quiet ? 'gate' : b.slot)
   for (const id of [...crowd.current.all.keys()]) if (!now.beings.some(b => b.id === id)) crowd.current.remove(id)
   first.current = false
 
   // the light runs over the paths. Nobody turns before it arrives
-  const ways = useRef(new Map<string, { way: Point[]; since: number; length: number }>())
+  const ways = useRef(new Map<string, { way: Point[]; since: number; length: number }>()), waysOf = useRef(jump)
+  if (waysOf.current !== jump) { waysOf.current = jump; ways.current.clear() }
   for (const w of now.waves) for (const { id, since } of w.to) {
     const key = w.ripple + id, stone = now.stones.find(s => s.id === w.stone), who = crowd.current.all.get(id)
     if (!ways.current.has(key) && stone && who) { const way = lightWay(stone, who.to, { x: who.x, z: who.z }); ways.current.set(key, { way, since, length: long(way) }) }
@@ -231,7 +234,7 @@ export function Island({ state, ripples, onAct, history, ready, harbour }: { har
   // a drag that starts on a button turns the camera. Only a press without moving opens something
   const press = useRef<{ x: number; y: number; key: string | null } | null>(null)
   return (
-    <div className="island" onKeyDown={e => { if (e.key === 'Escape' && chosen) { e.stopPropagation(); close() } }}>
+    <div className={past ? 'island past' : 'island'} onKeyDown={e => { if (e.key === 'Escape' && chosen) { e.stopPropagation(); close() } }}>
     <div className="view" ref={box} tabIndex={0} role="application" aria-label="The island. Tab goes through everybody and everything on it. Arrow keys turn, plus and minus zoom, Escape goes back."
       onPointerDown={e => { press.current = { x: e.clientX, y: e.clientY, key: (e.target as HTMLElement).closest?.('[data-key]')?.getAttribute('data-key') ?? null } }}
       onPointerUp={e => { const p = press.current; press.current = null; if (p?.key && e.button === 0 && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) { const s = spots.find(x => x.key === p.key); if (s) setChosen(s.chosen) } }}>

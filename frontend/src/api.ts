@@ -6,6 +6,8 @@ export type Card = Brief & {
   subject_key: string; reason: string; source: string; mine: boolean; agent: string | null
   agreed_by: string | null; agreed_at: number | null; created_at: number | null; shared_at: number | null
   can_settle: boolean; settler: string
+  /** Only in replay: its words were changed after this moment. */
+  reworded?: boolean
   objections: { by: string; reason: string; at: number }[]
   clashes: { other: Brief }[]; would_replace: Brief[]; relies_on: Brief[]; may_rely_on: Brief[]; relied_on_by: Brief[]
 }

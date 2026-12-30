@@ -86,3 +86,10 @@ Every character, stone and building is also a real button over the scene, so Tab
 - Sleeping AIs lie in beach huts and hammocks.
 - A teammate walks in after they agreed, objected or settled, stays 45 seconds, and walks back.
 - Upgrade 8: `look` for an AI and a person. Only the owner chooses. The log keeps each choice, so a replay can show it.
+
+## Replay
+
+- `GET /api/replay?hours=24|168` (`replay.py`) sends steps, `[time, what changed]`, for cards, AIs, people, links, clashes, changes, parts, imports and moves. They come only from events this viewer may read, and start when this viewer joined.
+- The page (`replay.ts`) takes the last step of each thing at the slider's time and gives it to the same `story()` as the live island. Playing skips quiet stretches, never an event.
+- Events added for it, seen only by the owner: `import_read` (three numbers: likely, open, maybe), `import_failed`, `handoff_started`. A confirmed change now also writes `link_added` for its new link.
+- Proof: `test_replay.py` keeps what both people's pages showed after each action, and the replay must show the same at that time. Further tests: no sign of a card before it was shared, ships only for their owner, nothing before one joined.

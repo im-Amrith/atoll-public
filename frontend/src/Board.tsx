@@ -47,6 +47,7 @@ export function sentence(e: Happened): string {
     case 'person_joined': return `${e.person} joined`
     case 'person_returned': return `${e.person} came back with a new key`
     case 'handoff_made': return 'You made a starter pack for a new chat'
+    case 'handoff_started': return `${e.by} started with your starter pack`
     case 'handoff_done': return `Your chat was moved: ${e.detail} right`
     case 'handoff_ended': return 'You deleted a starter pack'
     case 'helper_on': return `${e.by} turned on the hosted model for the team`
@@ -66,6 +67,8 @@ export function sentence(e: Happened): string {
     case 'join_undone': return `${e.by} separated ${about} and “${e.other}” again`
     case 'kept_apart_undone': return `${e.by} took back that ${about} and “${e.other}” are different`
     case 'import_started': return `${e.by} started an import`
+    case 'import_read': return 'Your import was read and waits for your review'
+    case 'import_failed': return 'Your import did not work'
     case 'import_finished': return `${e.by} finished an import`
     case 'link_refused': return `${e.by} said that ${about || 'a task'} does not rely on “${e.other}”`
     case 'clash_confirmed': return `${e.by} said that ${about} and “${e.other}” disagree`

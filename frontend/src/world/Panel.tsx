@@ -76,6 +76,7 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
       {!being && card && <>
         <p className={`now ${card.status}`}><b>{card.value || card.text}</b><small>{card.status === 'disputed' ? card.in_force ? '! Disputed. It stays in force until it is settled' : '! Disputed. It waits until it is settled' : card.status === 'replaced' ? 'Replaced by a newer decision' : card.status === 'dropped' ? 'Dropped' : card.type !== 'decision' ? `A ${card.type}` : card.in_force ? `✓ Agreed by ${card.agreed_by}` : '? Waits for a person to agree'}</small></p>
         <div className="words"><Words card={card} /></div>
+        {card.reworded && <p>Its words were changed later. These are the newest ones.</p>}
         {card.objections.length > 0 && <section><h3>Objections</h3><ul>{card.objections.map(o => <li key={o.at}><b>{o.by}</b>: {o.reason}</li>)}</ul></section>}
         <dl><dt>Owner</dt><dd>{card.owner}</dd>{card.agent && <><dt>Proposed by</dt><dd>{card.agent}</dd></>}{card.shared_at && <><dt>Shared</dt><dd>{when(card.shared_at, now)}</dd></>}</dl>
         {plan && <p>Nobody was told about this change yet. {plan.may_run ? <button onClick={() => onAct('plan', card.id)}>See who must catch up</button> : `${plan.by} or its owner can tell the AIs.`}</p>}

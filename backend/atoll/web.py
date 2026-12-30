@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, clash, db, handoff, harbour, helper, imports, joins, keys, record, ripple, views
+from . import access, ask, clash, db, handoff, harbour, helper, imports, joins, keys, record, replay, ripple, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -614,6 +614,12 @@ class Sides(BaseModel):
 class Answers(BaseModel):
     round: Annotated[int, Field(ge=1, le=100)]
     answers: Annotated[dict[Id, Annotated[str, Field(max_length=2000)]], Field(max_length=20)]
+
+
+@router.get("/replay")
+def replay_of(person: PersonIn, store: StoreIn, hours: Literal["24", "168"] = "24") -> dict:
+    """The last day or week, as this person was allowed to see it at each moment."""
+    return replay.past(store, person.viewer, int(hours))
 
 
 @router.get("/harbour")

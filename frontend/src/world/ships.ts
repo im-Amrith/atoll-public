@@ -3,7 +3,7 @@
 import { ANCHORS, BOATS, DOCK, type Point } from './map.ts'
 
 export type Harbour = {
-  imports: { id: string; kind: string; name: string; state: string; parts: number; read: number; waiting: number; kept: number; started_at: number; left_at: number | null; groups: Partial<Record<Group, number>> }[]
+  imports: { id: string; kind: string; name: string; state: string; parts: number; read: number; waiting: number; kept: number; started_at: number; left_at: number | null; groups: Partial<Record<Group, number>>; past?: boolean }[]
   moves: { id: string; goal: string; state: string; round: number; agent: string | null; agent_id: string | null; made_at: number; questions: number; score: number; passed: boolean; merge: boolean; done_at: number | null; left_at: number | null }[]
 }
 export type Group = 'likely' | 'open' | 'maybe'
@@ -32,7 +32,7 @@ export function ships(h: Harbour, now: number): { ships: Ship[]; more: number } 
   const boats = h.moves.filter(m => here(m.made_at, m.left_at)).sort((a, b) => a.made_at - b.made_at || (a.id < b.id ? -1 : 1))
   const out: Ship[] = large.slice(0, ANCHORS.length).map((i, berth): Ship => {
     const left = i.left_at !== null && i.left_at <= now ? i.left_at : null
-    const far = left !== null ? i.state === 'done' ? `Finished: ${i.kept} kept` : 'Stopped' : i.state === 'cleaning' ? 'Removing secrets before anything is saved' : i.state === 'reading' ? `Reading part ${Math.min(i.read + 1, i.parts)} of ${i.parts}`
+    const far = left !== null ? i.state === 'done' ? `Finished: ${i.kept} kept` : 'Stopped' : i.state === 'cleaning' ? 'Removing secrets before anything is saved' : i.past && i.state === 'reading' ? 'Being read' : i.past && i.waiting ? `${many(i.waiting, 'proposal')} found` : i.state === 'reading' ? `Reading part ${Math.min(i.read + 1, i.parts)} of ${i.parts}`
       : i.state === 'failed' ? 'It did not work' : i.waiting ? `${many(i.waiting, 'proposal')} to review` : 'Everything is reviewed'
     return { id: i.id, kind: 'import', berth, title: i.name, what: KINDS[i.kind] ?? 'A chat or notes', far, since: i.started_at, left,
       crates: left !== null ? [] : GROUPS.flatMap(([group, name]) => (i.groups[group] ? [{ group, name, many: i.groups[group]! }] : [])),
