@@ -533,12 +533,12 @@ def edit(store, viewer, card_id, version, key, given: dict) -> dict:
             w.card(card_id, **_finish(whole | fields))
             new = access.find_card(w.c, viewer, card_id)
             w.event("card_edited", viewer.actor, _about(new), card_id=card_id)
-            if (new.subject_key, new.value_key) != (row.subject_key, row.value_key):
-                _announce_clashes(w, viewer, new)
             if new.subject_key != row.subject_key:  # the person joined the old words, not the new ones
                 for match, a, b in Joined(w.c, w.team.id).rows:
                     if card_id in (a.id, b.id):
                         _undo(w, viewer, match, a, b)
+            if (new.subject_key, new.value_key) != (row.subject_key, row.value_key):
+                _announce_clashes(w, viewer, new)
         return show_one(w.c, viewer, card_id)
 
 
@@ -681,6 +681,9 @@ def join(store: Store, viewer: Viewer, card_a: str, card_b: str, same: bool, key
         joined = Joined(w.c, w.team.id)
         if not same and b.subject_key in joined.group(who, a.subject_key):
             raise Refused(409, "joined", "These subjects are joined through another one. Undo that join first.")
+        if same and joined.answered(who, a.subject_key, b.subject_key):
+            raise Refused(409, "kept_apart", "Someone said that two of these subjects are different, and this join would make them one. "
+                                             "Undo that answer first.")
         match_id = new_id()
         w.c.execute(insert(db.subject_match).values(team_id=w.team.id, id=match_id, card_a=a.id, card_b=b.id, same=same,
                                                     person_id=who, at=w.now))

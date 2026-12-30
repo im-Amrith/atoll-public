@@ -15,11 +15,13 @@ import sqlite3
 import threading
 import time
 import zipfile
+import zlib
 from contextlib import contextmanager
 from datetime import datetime
 
 from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy import and_, delete, func, insert, or_, select, update
+from sqlalchemy import and_, delete, func, insert, inspect, or_, select, update
+from sqlalchemy import text as sql
 
 from . import access, clerk, db, models, record, when
 from .access import Refused, Viewer
@@ -61,7 +63,7 @@ class _Zip:
         try:
             self.zip = zipfile.ZipFile(io.BytesIO(data))
             self.names = [i.filename for i in self.zip.infolist() if not i.is_dir()]
-        except (zipfile.BadZipFile, ValueError, OSError):
+        except (zipfile.BadZipFile, ValueError, OSError, NotImplementedError, EOFError):
             raise Refused(422, "bad_zip", "This zip file is damaged. Export it again.") from None
         if len(self.names) > MOST_FILES:
             raise Refused(413, "too_big", f"This zip holds more than {MOST_FILES:,} files. Export fewer days.")
@@ -71,18 +73,23 @@ class _Zip:
         try:
             with self.zip.open(name) as file:
                 data = file.read(self.left + 1)
-        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError, ValueError):
+        except (zipfile.BadZipFile, zlib.error, RuntimeError, OSError, EOFError, ValueError):
             raise Refused(422, "bad_zip", "This zip file is damaged or has a password. Export it again.") from None
         self.left -= len(data)
         if self.left < 0:
             raise Refused(413, "too_big", "This zip is larger than 20 MB when unpacked. Export fewer days or channels.")
         return data
 
-    def json(self, name: str):
+    def json(self, name: str) -> list:
+        """The list in a JSON file. Anything else counts as empty."""
+        data = self.read(name)
+        if data.count(b",") + data.count(b"[") + data.count(b"{") > 1_500_000:  # each takes 60 bytes or more in memory
+            raise Refused(413, "too_big", "One file in this zip holds too many things to read at once. Export fewer days.")
         try:
-            return json.loads(self.read(name))
+            found = json.loads(data)
         except (ValueError, RecursionError):
-            return None
+            return []
+        return found if isinstance(found, list) else []
 
 
 def _slack_words(text: str, names: dict[str, str]) -> str:
@@ -96,7 +103,7 @@ def _slack_words(text: str, names: dict[str, str]) -> str:
 def _slack(files: _Zip, zone) -> list[tuple[str, str]]:
     """One text for each channel, in the order people wrote it, with threads kept together."""
     names, listed = {}, next((n for n in files.names if n.rsplit("/", 1)[-1] == "users.json"), None)
-    for u in (files.json(listed) or []) if listed else []:
+    for u in files.json(listed) if listed else []:
         if isinstance(u, dict) and isinstance(u.get("id"), str):
             about = u.get("profile") if isinstance(u.get("profile"), dict) else {}
             name = str(about.get("display_name") or u.get("real_name") or about.get("real_name") or u.get("name") or "Someone")
@@ -106,7 +113,7 @@ def _slack(files: _Zip, zone) -> list[tuple[str, str]]:
         folder, _, file = name.rpartition("/")
         if not folder or not re.fullmatch(r"\d{4}-\d\d-\d\d\.json", file):
             continue
-        for m in files.json(name) or []:
+        for m in files.json(name):
             if not isinstance(m, dict) or m.get("type") != "message" or m.get("subtype") not in (None, "thread_broadcast", "me_message"):
                 continue
             try:
@@ -115,7 +122,7 @@ def _slack(files: _Zip, zone) -> list[tuple[str, str]]:
             except (ValueError, OverflowError, OSError, TypeError):
                 continue
             about = m.get("user_profile") if isinstance(m.get("user_profile"), dict) else {}
-            who = names.get(m.get("user")) or about.get("real_name") or "Former member"
+            who = names.get(str(m.get("user"))) or about.get("real_name") or "Former member"
             text = _slack_words(str(m.get("text") or ""), names).strip()
             if text:
                 channels.setdefault(folder.rsplit("/", 1)[-1], []).append((thread, at, f"[{stamp}] {str(who).replace(':', ' ')}: {text}"))
@@ -151,7 +158,10 @@ def github(repository: str, token: str | None, zone) -> list[tuple[str, str]]:
             raise Refused(424, "github_limit", "GitHub refused for now, often because of too many requests. Try again in an hour.")
         if reply.status_code != 200 or len(reply.content) > 2 * MOST_BYTES:
             raise Refused(424, "github", "GitHub did not answer properly. Try again later.")
-        found = reply.json()
+        try:
+            found = reply.json()
+        except ValueError:
+            raise Refused(424, "github", "GitHub did not answer properly. Try again later.") from None
         return [x for x in found if isinstance(x, dict)] if isinstance(found, list) else []
 
     try:
@@ -163,9 +173,12 @@ def github(repository: str, token: str | None, zone) -> list[tuple[str, str]]:
         raise Refused(424, "github", "GitHub did not answer. Try again in a minute.") from None
 
     def line(x: dict) -> tuple[str, str]:
-        at = datetime.fromisoformat(str(x.get("created_at")).replace("Z", "+00:00")).astimezone(zone)
-        who = (x.get("user") or {}).get("login") or "Former member"
-        return at.isoformat(), f"[{at.strftime('%Y-%m-%d %H:%M')}] {who}: {as_text(str(x.get('body') or '').encode())}"
+        try:
+            at = datetime.fromisoformat(str(x.get("created_at")).replace("Z", "+00:00")).astimezone(zone)
+        except (ValueError, OverflowError):
+            at = datetime.now(zone)
+        user = x.get("user") if isinstance(x.get("user"), dict) else {}
+        return at.isoformat(), f"[{at.strftime('%Y-%m-%d %H:%M')}] {user.get('login') or 'Former member'}: {as_text(str(x.get('body') or '').encode())}"
 
     threads: dict[str, list] = {}
     titles = {}
@@ -182,14 +195,26 @@ def github(repository: str, token: str | None, zone) -> list[tuple[str, str]]:
 
 def cut(text: str) -> list[str]:
     """Parts of about 6,000 characters, cut between lines, and not beside a line that talks about a secret."""
-    out = []
-    while len(text) > PART * 1.2:
-        ends = [m.end() for m in re.finditer("\n", text[:PART])][-60:]
-        calm = [e for e in ends if e > PART // 3 and not SECRETISH.search(text[max(0, e - 200):e + 200])]
-        end = calm[-1] if calm else ends[-1] if ends and ends[-1] > PART // 3 else text.rfind(" ", PART // 2, PART) + 1 or PART
-        out.append(text[:end])
-        text = text[end:]
-    return [*out, text] if text.strip() else out
+    out, at = [], 0
+    while len(text) - at > PART * 1.2:
+        end = at + _place(text[at:at + 2 * PART])
+        out.append(text[at:end])
+        at = end
+    return [*out, text[at:]] if text[at:].strip() else out
+
+
+def _place(text: str) -> int:
+    """Where to cut. Removing secrets must give the same result with and without the cut."""
+    ends = [m.end() for m in re.finditer("\n", text[:PART]) if m.end() > PART // 3][-60:]
+    for e in reversed(ends):
+        if not SECRETISH.search(text[max(0, e - 200):e + 200]):
+            return e
+    spaces = [m.end() for m in re.finditer(r"\s", text[PART // 3:])]
+    for e in [*reversed(ends), *(PART // 3 + s for s in spaces[::7])][:150]:
+        a, b = text[max(0, e - 300):e], text[e:e + 300]
+        if redact(a) + redact(b) == redact(a + b):
+            return e
+    return PART
 
 
 # What was hidden, until the review ends
@@ -210,6 +235,12 @@ def _behind(store: Store, job, part) -> dict[str, str]:
 # Starting
 
 _preparing = threading.Semaphore(1)  # one big file in memory at a time
+_queue = threading.Semaphore(4)  # who may wait for that. More would use up the server's threads
+
+
+def _plain(text: str) -> str:
+    """Without the null characters and half emojis that a database refuses."""
+    return text.replace("\0", "").encode("utf-8", "replace").decode()
 
 
 def _open_jobs(c, viewer: Viewer):
@@ -230,14 +261,19 @@ def start(store: Store, viewer: Viewer, name: str, data: bytes | None, repositor
     name = " ".join(redact(name.replace("\0", "")).split())[:120] or "Pasted text"
     if data is not None and len(data) > MOST_BYTES:
         raise Refused(413, "too_big", "That is more than 5 MB. Send a smaller part of it.")
-    if not _preparing.acquire(timeout=20):
-        raise Refused(429, "busy", "Another import is being opened. Try again in a minute.")
+    if not _queue.acquire(blocking=False):
+        raise Refused(429, "busy", "Other imports are being opened. Try again in a minute.")
+    try:
+        if not _preparing.acquire(timeout=15):
+            raise Refused(429, "busy", "Another import is being opened. Try again in a minute.")
+    finally:
+        _queue.release()
     try:
         with store.engine.connect() as c:
             zone = when.zone(c.scalar(select(db.person.c.zone).where(db.person.c.id == viewer.person_id)))
         kind, texts = ("github", github(repository.strip(), token, zone)) if data is None else unpack(name, data, zone)
         name = f"GitHub {repository.strip()}" if data is None else name
-        texts = [(source, text) for source, text in texts if text.strip()]
+        texts = [(_plain(source), clean) for source, text in texts if (clean := _plain(text)).strip()]
         if not texts:
             raise Refused(422, "empty", "There is nothing to read in this. For Slack, export the whole workspace and send the zip as it is.")
         print_ = keyed(store.secret, viewer.person_id, hashlib.sha256("\0".join(t for _, t in texts).encode("utf-8", "replace")).hexdigest())
@@ -298,6 +334,8 @@ class Reader:
                 log.warning("An import stopped: %s", type(error).__name__)
                 try:
                     _end(self.store, job_id, "failed", "Atoll could not read this. Nothing was added. Try again, or send a smaller part.")
+                    with _saver(self.store) as saver:
+                        saver.delete_thread(job_id)
                 except Exception as second:
                     log.warning("Its state could not be saved: %s", type(second).__name__)
 
@@ -356,7 +394,8 @@ def _job(store: Store, job_id: str):
 
 
 def _state(c, job_id: str) -> str | None:
-    return c.scalar(select(db.import_job.c.state).where(db.import_job.c.id == job_id))
+    """Inside a change. Holds the import still, so that nobody can stop it between this answer and what is saved next."""
+    return c.scalar(select(db.import_job.c.state).where(db.import_job.c.id == job_id).with_for_update())
 
 
 def _tell(store: Store, job) -> None:
@@ -364,7 +403,7 @@ def _tell(store: Store, job) -> None:
 
 
 def read_part(store: Store, job_id: str, number: int) -> None:
-    """Finds decisions in one part. Doing it twice gives the same result."""
+    """Finds decisions in one part. Doing it again changes nothing."""
     p, f = db.import_part.c, db.import_find.c
     with store.engine.connect() as c:
         job = c.execute(select(db.import_job).where(db.import_job.c.id == job_id)).first()
@@ -372,6 +411,8 @@ def read_part(store: Store, job_id: str, number: int) -> None:
     if job is None or job.state != "reading" or number not in near:
         return
     part, before = near[number], near.get(number - 1)
+    if part.read_at:
+        return  # read already, and the person may have kept some of it
     context = before.text if before and before.source == part.source else ""
     whole = context + part.text
     found, taken_back = clerk.read(whole, len(context))
@@ -441,7 +482,10 @@ def _graph(store: Store, reader: Reader, saver):
 
     def read(state: State) -> dict:
         began = time.perf_counter()
-        read_part(store, state["job"], state["part"])
+        try:
+            read_part(store, state["job"], state["part"])
+        except Exception as error:  # LangGraph saves error messages, and they can hold text
+            raise RuntimeError(type(error).__name__) from None
         reader.rest(time.perf_counter() - began)
         return {"part": state["part"] + 1}
 
@@ -463,6 +507,7 @@ def _run(store: Store, job_id: str, reader: Reader) -> None:
     job = _job(store, job_id)
     if job is None or job.state == "cleaning":
         if job is None and not reader.stopping:  # its person or team was removed
+            db.tidy(store.engine)
             with _saver(store) as saver:
                 saver.delete_thread(job_id)
         return
@@ -475,6 +520,7 @@ def _run(store: Store, job_id: str, reader: Reader) -> None:
                 if reader.stopping:
                     return
         elif job.state != "review":  # the person is done: the graph ends, and its checkpoints go
+            db.tidy(store.engine)
             graph = _graph(store, reader, saver)
             if graph.get_state(settings).next:
                 from langgraph.types import Command
@@ -486,7 +532,7 @@ def _end(store: Store, job_id: str, state: str, problem: str) -> None:
     """Moves an import on by itself. A person who stopped or finished it meanwhile wins."""
     j = db.import_job.c
     with db.writing(store.engine) as c:
-        job = c.execute(select(db.import_job).where(j.id == job_id)).first()
+        job = c.execute(select(db.import_job).where(j.id == job_id).with_for_update()).first()
         if job is None or job.state not in ("cleaning", "reading"):
             return
         c.execute(update(db.import_job).where(j.id == job_id).values(state=state, problem=problem))
@@ -511,7 +557,7 @@ def sweep(store: Store) -> None:
         if not c.scalar(select(func.count()).select_from(db.import_job).where(old)):
             return
     with db.writing(store.engine) as c:
-        jobs = c.execute(select(db.import_job).where(old)).all()
+        jobs = c.execute(select(db.import_job).where(old).with_for_update()).all()
         ids = [x.id for x in jobs]
         _forget(c, ids)
         c.execute(update(db.import_job).where(j.id.in_(ids)).values(delete_at=None))
@@ -534,11 +580,25 @@ def resume(store: Store) -> None:
     j = db.import_job.c
     with store.engine.connect() as c:
         jobs = c.execute(select(j.id, j.state).where(j.state.in_(("cleaning", "reading"))).order_by(j.created_at)).all()
+    _drop_flows(store, {job.id for job in jobs})
     for job in jobs:
         if job.state == "cleaning":
             _end(store, job.id, "failed", AGAIN)
         else:
             _reader(store).add(job.id)
+
+
+def _drop_flows(store: Store, active: set[str]) -> None:
+    """Checkpoints of imports that ended while the server was stopping."""
+    with store.engine.connect() as c:
+        if not inspect(c).has_table("checkpoints"):
+            return
+        there = set(c.scalars(sql("SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id NOT LIKE 'ripple-%'")))
+        there -= active | set(c.scalars(select(db.import_job.c.id).where(db.import_job.c.state == "review")))
+    if there:
+        with _saver(store) as saver:
+            for thread_id in there:
+                saver.delete_thread(thread_id)
 
 
 # The review
@@ -575,7 +635,9 @@ def shown(store: Store, viewer: Viewer, job_id: str) -> dict:
     f, p = db.import_find.c, db.import_part.c
     with db.reading(store.engine) as c:
         job = _mine(c, viewer, job_id)
-        finds = c.execute(select(db.import_find).where(f.job_id == job.id).order_by(f.part, f.place, f.id).limit(500)).all()
+        finds = [x for only in (f.state == "waiting", f.state != "waiting")
+                 for x in c.execute(select(db.import_find).where(f.job_id == job.id, only).order_by(f.part, f.place, f.id).limit(500))]
+        finds.sort(key=lambda x: (x.part, x.place, x.id))
         parts = {x.number: x for x in c.execute(select(db.import_part).where(p.job_id == job.id, p.number.in_({x.part for x in finds})))} if finds else {}
         out = []
         for x in finds:
@@ -595,6 +657,7 @@ def _source(x) -> str:
 
 def text_of(store: Store, viewer: Viewer, job_id: str, number: int) -> dict:
     """One part of the cleaned text, for the person who kept it."""
+    sweep(store)
     with store.engine.connect() as c:
         job = _mine(c, viewer, job_id)
         p = db.import_part.c
@@ -610,8 +673,10 @@ def keep(store: Store, viewer: Viewer, job_id: str, find_id: str, given: dict, s
     with store.engine.connect() as c:
         job = _mine(c, viewer, job_id)
         x = None if "\0" in find_id else c.execute(select(db.import_find).where(f.job_id == job.id, f.id == find_id)).first()
-    if x is None:
-        raise access.missing()
+        if x is None:
+            raise access.missing()
+        p = db.import_part.c
+        behind = _behind(store, job, c.execute(select(db.import_part).where(p.job_id == job.id, p.number == x.part)).first()) if _marks(x.proof) else {}
 
     def also(w, card_id: str) -> None:
         done = w.c.execute(update(db.import_find).where(f.id == find_id, f.state != "kept").values(state="kept", card_id=card_id)).rowcount
@@ -624,13 +689,21 @@ def keep(store: Store, viewer: Viewer, job_id: str, find_id: str, given: dict, s
             return record.show_one(c, viewer, x.card_id)
     # The quote and its source come from the import, not from the page, so nobody can invent proof by accident.
     proof = given.pop("proof", None)
-    given |= {"proof": proof if proof and _same_but_marks(proof, x.proof) else x.proof}
+    proof = proof if proof and _same_but_marks(proof, x.proof, behind) else x.proof
+    if len(proof) > 300:  # a word that was put back can be longer than its mark
+        proof = proof[:301].rsplit(None, 1)[0][:300]
+    given |= {"proof": proof}
     return record.add_card(store, viewer, given, shared, also=also, said=_source(x))[0]
 
 
-def _same_but_marks(a: str, quote: str) -> bool:
-    """The quote as it was, or with hidden words put back."""
-    return re.fullmatch(r"(?s)" + r".{1,200}?".join(re.escape(x) for x in MARK.split(quote)), a) is not None
+def _same_but_marks(a: str, quote: str, behind: dict[str, str] | None = None) -> bool:
+    """The quote as it was, or with exactly the words put back that were hidden there."""
+    pattern, at = "", 0
+    for m in MARK.finditer(quote):
+        real = (behind or {}).get(m[0])
+        pattern += re.escape(quote[at:m.start()]) + (f"(?:{re.escape(m[0])}|{re.escape(real)})" if real else re.escape(m[0]))
+        at = m.end()
+    return re.fullmatch(pattern + re.escape(quote[at:]), a) is not None
 
 
 def skip(store: Store, viewer: Viewer, job_id: str, find_id: str, back: bool = False) -> None:
@@ -647,6 +720,7 @@ def finish(store: Store, viewer: Viewer, job_id: str, keep_text: bool) -> None:
     """Ends the review, or stops an import that is still being read. The text goes now, unless its owner keeps it."""
     j = db.import_job.c
     with change(store, viewer.team_id, viewer) as w:
+        _state(w.c, _mine(w.c, viewer, job_id).id)  # a part that is being saved right now is saved first, and then deleted
         job = _mine(w.c, viewer, job_id)
         if job.state in ("done", "stopped", "failed") and (keep_text or not job.keep):
             return

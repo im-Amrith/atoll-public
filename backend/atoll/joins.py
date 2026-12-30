@@ -109,7 +109,8 @@ def made(c: Connection, viewer: Viewer) -> list[dict]:
     ids = {i for _, a, b in seen for i in (a.id, b.id)}
     cards = {r.id: r for r in c.execute(access.cards(viewer, db.card.c.id.in_(ids)))} if ids else {}
     names = dict(c.execute(select(db.person.c.id, db.person.c.name).where(db.person.c.team_id == viewer.team_id)).all())
-    return [{"id": row.id, "same": row.same, "by": names[row.person_id], "at": row.at,
+    return [{"id": row.id, "same": row.same, "by": names[row.person_id], "at": max(row.at, a.shared_at or 0, b.shared_at or 0),  # never earlier than both could be seen
+            
              "only_you": a.shared_at is None or b.shared_at is None,
              "a": _end(cards[a.id], names), "b": _end(cards[b.id], names)}
-            for row, a, b in sorted(seen, key=lambda x: -x[0].at)]
+            for row, a, b in sorted(seen, key=lambda x: -max(x[0].at, x[1].shared_at or 0, x[2].shared_at or 0))]

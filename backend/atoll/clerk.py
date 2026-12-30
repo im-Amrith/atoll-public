@@ -18,11 +18,12 @@ NAME_AND_TIME = re.compile(rf"^(?P<who>[^\s:][^:\n]{{0,58}}?)\s{{1,4}}(?P<clock>
 TURN = re.compile(r"(?i)^\W{0,4}(?P<who>you|user|human|me|chatgpt|gpt[\w. -]{0,10}|claude|gemini|copilot|assistant|ai|bot|model)"
                   r"(?:\s+said)?\s*\W{0,3}:\W{0,3}\s*(?P<text>.*)$")
 MACHINE = re.compile(r"(?i)^(?:chatgpt|gpt|claude|gemini|copilot|assistant|ai\b|bot\b|model)")
-HEADING = re.compile(r"^\s{0,3}(?:#{1,6}\s+(?P<a>.+?)\s*#*|\*\*(?P<b>[^*]{2,80})\*\*:?|(?P<c>[^\W\d_][^.!?।:]{1,60}))\s*:?\s*$")
+HEADING = re.compile(r"^(?:#{1,6} (?P<a>.+?) ?#*|\*\*(?P<b>[^*]{2,80})\*\*:?|(?P<c>[^\W\d_][^.!?।:]{1,60})) ?:?$")
 BULLET = re.compile(r"^\s*(?:[-*•–]|\d{1,2}[.)])\s+(?:\[(?P<box>[ xX])\]\s*)?")
 TASKS = re.compile(r"(?i)\b(?:action items?|actions|to[ -]?dos?|tasks|next steps|follow[ -]?ups?)\b|अगले काम|कार्य सूची|അടുത്ത (?:പണി|ജോലി|കാര്യ)")
 IDEAS_ONLY = re.compile(r"(?i)\b(?:ideas|parking lot|parked|brainstorm|open questions?|questions)\b")
-SENTENCE = re.compile(r"[^.!?।\n]+(?:[.!?।]+(?=\s|$)|\n|$)|[^\n]+?(?:[.!?।]+(?=\s|$)|\n|$)")
+SENTENCE = re.compile(r"[^.!?।\n]+(?:[.!?।]+(?=\s|$)|\n|$)|[^\n]+?(?:(?<![.!?।])[.!?।]+(?=\s|$)|\n|$)")
+LONGEST = 800  # nobody settles something in a longer sentence, and odd text of that kind takes long to read
 
 # Words that settle something.
 STRONG = [re.compile(p) for p in (
@@ -209,12 +210,17 @@ def _pasted(lines, names: set[int]) -> list[Said]:
     return out
 
 
+def _heading(line: str):
+    words = " ".join(line[:200].split())
+    return HEADING.match(words) if len(line) <= 200 and len(line) - len(line.lstrip()) <= 3 else None
+
+
 def _notes(lines) -> list[Said]:
     out, heading, skip = [], "", False
     for i, (at, line) in enumerate(lines):
         if not line.strip():
             continue
-        bullet, head = BULLET.match(line), HEADING.match(line)
+        bullet, head = BULLET.match(line), _heading(line)
         after = next((x for _, x in lines[i + 1:] if x.strip()), "")
         if head and not bullet and (head["a"] or head["b"] or BULLET.match(after)):
             heading = re.sub(r"^\d+[.)]\s*", "", (head["a"] or head["b"] or head["c"]).strip())
@@ -309,7 +315,7 @@ def _every(text: str, least: float = ENOUGH) -> list[Find]:
                     question, asked, topic = part, i, topic + 1
                     topic_at = i
                 continue
-            if s.machine or s.skip or len(part) < 6:
+            if s.machine or s.skip or not 6 <= len(part) <= LONGEST:
                 continue
             score = _weight(part)
             if chat and score > 0:

@@ -205,7 +205,7 @@ def remove_person(store: Store, viewer: Viewer, person_id: str) -> None:
         w.c.execute(update(db.invite).where(i.person_id == person_id, i.used_at.is_(None)).values(used_at=w.now))
         w.event("person_left", viewer.actor, person_id=person_id)
         jobs = db.import_job.c
-        gone = list(w.c.scalars(select(jobs.id).where(jobs.owner_id == person_id)))
+        gone = list(w.c.scalars(select(jobs.id).where(jobs.owner_id == person_id).with_for_update()))  # waits for a part being saved
         for table in (db.import_part, db.import_find):  # nobody else may ever see them
             w.c.execute(delete(table).where(table.c.job_id.in_(select(jobs.id).where(jobs.owner_id == person_id))))
         w.c.execute(delete(db.import_job).where(jobs.owner_id == person_id))
@@ -230,7 +230,7 @@ def delete_team(store: Store, viewer: Viewer, name: str) -> None:
         _need_owner(w, viewer)
         if name.strip() != w.team.name:
             raise Refused(422, "wrong_name", "Type the team's name exactly to delete it.")
-        gone = list(w.c.scalars(select(db.import_job.c.id).where(db.import_job.c.team_id == w.team.id)))
+        gone = list(w.c.scalars(select(db.import_job.c.id).where(db.import_job.c.team_id == w.team.id).with_for_update()))
         ripples = list(w.c.scalars(select(db.ripple.c.id).where(db.ripple.c.team_id == w.team.id)))
         for table in reversed(db.metadata.sorted_tables):
             w.c.execute(delete(table).where((table.c.id if table is db.team else table.c.team_id) == w.team.id))

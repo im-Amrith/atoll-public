@@ -194,3 +194,10 @@ def reading(engine: Engine) -> Iterator[Connection]:
 def writing(engine: Engine) -> Iterator[Connection]:
     with engine.connect().execution_options(atoll_write=True) as connection, connection.begin():
         yield connection
+
+
+def tidy(engine: Engine) -> None:
+    """After private text was deleted: SQLite still holds it in its second file until that is written back and emptied."""
+    if engine.dialect.name == "sqlite":
+        with engine.connect() as connection:
+            connection.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")

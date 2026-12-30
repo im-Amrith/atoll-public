@@ -16,7 +16,6 @@ from sqlalchemy import Connection, and_, insert, or_, select, update
 
 from . import access, db, planner, record
 from .access import Refused, Viewer
-from .imports import _saver
 from .joins import Joined
 from .subjects import _words
 
@@ -706,6 +705,11 @@ def _graph(store, saver):
     graph.add_conditional_edges("tell_next", lambda s: "confirmations" if s["state"] in ("running", "back") else END, ["confirmations", END])
     graph.add_edge("confirmations", "tell_next")
     return graph.compile(checkpointer=saver)
+
+
+def _saver(store):
+    from . import imports  # loaded late: imports.py needs record.py, which needs this file
+    return imports._saver(store)
 
 
 def _state(store, ripple_id: str) -> str:

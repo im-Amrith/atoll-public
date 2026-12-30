@@ -89,15 +89,17 @@ def _holds(kind: str, row, names: set[str], words=()) -> bool:
     counted = [ideas(m[1]) for m in re.finditer(r"\d[\d,.]*\s+((?:\w+\s*){1,2})", said)]  # "320 meals a day"
     return any(w in words for some in counted for w in some) or bool(counted or re.search(r"\d", row.value)) and not words
 
+MOST_READ = 5000
+
 
 class Topic:
     """What a question is about, compared with cards."""
 
     def __init__(self, text: str, wants: str | None = None, names: set[str] = frozenset()):
         self.wants, self.names = wants, names
-        self.words = [w for w in ideas(text) if w not in ASKED]
+        self.words = [w for w in ideas(text) if w not in ASKED][:40]  # a real question has fewer
 
-    def score(self, row, rare, joined_words=()) -> float:
+    def score(self, row, rare, near, joined_words=()) -> float:
         """How much of the question this card covers, from 0 to 1. Rare words count for more."""
         fields = [(set(ideas(getattr(row, name))), weight) for name, weight in FIELDS]
         fields[0][0].update(joined_words)
@@ -107,15 +109,15 @@ class Topic:
             value = rare(word)
             best = 0.0
             for have, weight in fields:
-                near = 1.0 if word in have else max((close(word, h) for h in have), default=0.0)
-                best = max(best, near * weight)
-                strong = strong or near >= 0.7 and weight >= 0.95 and word not in GENERIC and rare.tells(word)
+                like = 1.0 if word in have else max((v for h, v in near[word].items() if h in have), default=0.0)
+                best = max(best, like * weight)
+                strong = strong or like >= 0.7 and weight >= 0.95 and word not in GENERIC and rare.tells(word)
             got += value * best
             total += value
         score = got / total if total else 0.0
         # "Payment gateway" answers a question about payments better than "Kitchen payment terms" does.
         subject = [w for w in ideas(row.subject) if w not in GENERIC]
-        lone = sum(1 for w in subject if not any(w == x or close(w, x) for x in self.words))
+        lone = sum(1 for w in subject if not any(w == x or w in near[x] for x in self.words))
         score *= 1 - 0.06 * min(lone, 3)
         if self.wants:
             holds = _holds(self.wants, row, self.names, self.words)
@@ -139,10 +141,12 @@ def _find(c, viewer: Viewer, topic: Topic, rows) -> list[tuple[float, object]]:
 
     # "Food" is in half the cards of a lunch company, so it does not point at one of them.
     rare.tells = lambda word: held.get(word, 0) <= max(4, len(rows) // 10)
+    known = {w for r in rows for name, _ in FIELDS for w in ideas(getattr(r, name))}.union(*names.values())
+    near = {word: {h: v for h in known if h != word and (v := close(word, h))} for word in topic.words}
     out = []
     for r in rows:
         also = set().union(*(names.get(k, ()) for k in joined.group(viewer.person_id, r.subject_key)))
-        score = topic.score(r, rare, also)
+        score = topic.score(r, rare, near, also)
         if score >= MAYBE:
             out.append((score, r))
     out.sort(key=lambda x: (-round(x[0], 2), not x[1].in_force, -(x[1].changed_at or 0)))
@@ -166,7 +170,14 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
         open_, changed = bool(OPEN.search(about)), bool(CHANGED.search(about))
         topic = Topic(ASIDE.sub(" ", rest), wanted(question), {w for p in people for w in _words(p.name)[:1] if p not in named})
         rows = c.execute(access.cards(viewer, k.status != "deleted").order_by(k.in_force.desc(), k.changed_at.desc())
-                         .limit(5000)).all()
+                         .limit(MOST_READ)).all()
+        if len(rows) == MOST_READ:  # a large team: also the cards that hold a word of the question, however old
+            have = {r.id for r in rows}
+            for word in list(dict.fromkeys(w for w in _words(about) if len(w) > 1))[:15]:
+                like = access.cards(viewer, k.status != "deleted", k.search.contains(word, autoescape=True))
+                more = c.execute(like.order_by(k.in_force.desc(), k.changed_at.desc()).limit(300)).all()
+                rows += [r for r in more if r.id not in have]
+                have.update(r.id for r in more)
 
         def fits(r) -> bool:
             if span and not _between(_moment(r), span):

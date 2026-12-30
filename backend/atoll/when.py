@@ -72,9 +72,9 @@ def _shift(today: date, months: int) -> tuple[date, date]:
 def _day(year: int, month: int, day: int) -> tuple[date, date] | None:
     try:
         first = date(year, month, day)
-    except ValueError:
+        return first, first + timedelta(1)
+    except (ValueError, OverflowError):
         return None
-    return first, first + timedelta(1)
 
 
 def _unit(match: re.Match) -> str:
@@ -132,9 +132,10 @@ def _named_month(m: re.Match, today: date) -> tuple[date, date]:
 
 def _date(m: re.Match, today: date) -> tuple[date, date] | None:
     month, day = MONTH[m["m"]], int(m["d"])
-    year = int(m["y"]) if m["y"] else today.year
-    found = _day(year, month, day)
-    return _day(year - 1, month, day) if found and not m["y"] and found[0] > today else found
+    if m["y"]:
+        return _day(int(m["y"]), month, day)
+    # The last time that day was there. 29 February can be up to 8 years ago.
+    return next((x for back in range(9) if (x := _day(today.year - back, month, day)) and x[0] <= today), None)
 
 
 def _weekday(m: re.Match, today: date) -> tuple[date, date]:
@@ -156,7 +157,8 @@ ATOMS = [(re.compile(EDGE + "(?:" + pattern + ")" + END), work) for pattern, wor
     (rf"(?:the )?(?:{LAST}) {COUNT} (?:{UNITS})", lambda m, t: _some(t, _unit(m), _many(m))),
     (rf"{COUNT} (?:{UNITS}) (?:ago|back|pehle|पहले|munp|munpu|മുമ്പ്)", lambda m, t: _ago(t, _unit(m), _many(m))),
     (rf"(?:the )?week before last", lambda m, t: _whole(t, "week", 2)),
-    (rf"(?:the )?(?:{LAST}|kal) weekend|(?:over )?the weekend",
+    (rf"(?:the )?{LAST} weekend", lambda m, t: (monday(t) - timedelta(2), monday(t))),
+    (rf"(?:the )?kal weekend|(?:over )?the weekend",
      lambda m, t: (monday(t) - timedelta(2), monday(t)) if t.weekday() < 5 else (monday(t) + timedelta(5), monday(t) + timedelta(7))),
     (rf"(?:the )?{LAST} (?:{UNITS})", lambda m, t: _whole(t, _unit(m), 1)),
     (rf"{THIS} (?:{UNITS})", lambda m, t: _whole(t, _unit(m), 0)),
@@ -211,6 +213,10 @@ def read(question: str, now: int, where: ZoneInfo) -> Span | None:
         gap = re.match(r"\s*(?:to|and|till|until|-)\s+", text[stop:])
         second = _find(text[stop + gap.end():], today) if gap else None
         if second and second[1] == 0:
+            if start > second[3][0]:  # "from november to january", or "between monday and friday" on a Wednesday
+                earlier = _find(text, second[3][0])
+                if earlier and earlier[1] == begin and earlier[3][0] <= second[3][0]:
+                    start, end = earlier[3]
             stop += gap.end() + second[2]
             start, end = min(start, second[3][0]), max(end, second[3][1])
         elif word == "from":
