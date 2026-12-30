@@ -145,8 +145,8 @@ def clash_view(other: dict) -> dict:
 
 
 def brief(store: Store, viewer: Viewer) -> dict:
-    from . import ripple
-    most, changes = 30, ripple.notes_for(store, viewer)
+    from . import ripple, talk
+    most, changes, letters = 30, ripple.notes_for(store, viewer), talk.inbox(store, viewer)
     with db.reading(store.engine) as c:
         k = db.card.c
         me = next(a for a in agents(c, viewer, store.clock()) if a["id"] == viewer.agent_id)
@@ -160,7 +160,7 @@ def brief(store: Store, viewer: Viewer) -> dict:
                          .order_by(k.changed_at.desc()).limit(50)).all()
         clashing = [x for x in show(c, viewer, mine) if x["clashes"]][:10]
         return {
-            "note": NOTE, "changes_for_you": changes, "you_are": me["name"], "your_person": me["owner"], "your_task": me["task"],
+            "note": NOTE, "changes_for_you": changes, "messages_for_you": letters, **({"about_messages": talk.NOTE} if letters else {}), "you_are": me["name"], "your_person": me["owner"], "your_task": me["task"],
             "decisions": [_short(x) for x in show(c, viewer, force)],
             "more_decisions": max(0, count - len(force)),
             "not_agreed_yet": [_short(x) for x in show(c, viewer, open_)],

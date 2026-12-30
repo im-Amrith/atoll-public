@@ -9,8 +9,8 @@ import { url } from './Plants'
 import type { Being } from './story.ts'
 
 /** Which animation belongs to which pose. The animals have none for typing or reading, so those two use the closest one. */
-const PET: Record<Being['pose'], string> = { work: 'idle', read: 'head-tilt', free: 'look-around', sleep: 'sleep', needs: 'wave', told: 'look-around', settle: 'positive', aboard: 'idle', debate: 'head-tilt', leave: 'idle' }
-const PERSON: Record<Being['pose'], string> = { work: 'idle', read: 'idle', free: 'idle', sleep: 'sit', needs: 'idle', told: 'idle', settle: 'interact-right', aboard: 'idle', debate: 'idle', leave: 'idle' }
+const PET: Record<Being['pose'], string> = { work: 'idle', read: 'head-tilt', free: 'look-around', sleep: 'sleep', needs: 'wave', told: 'look-around', settle: 'positive', aboard: 'idle', debate: 'head-tilt', leave: 'idle', talk: 'positive' }
+const PERSON: Record<Being['pose'], string> = { work: 'idle', read: 'idle', free: 'idle', sleep: 'sit', needs: 'idle', told: 'idle', settle: 'interact-right', aboard: 'idle', debate: 'idle', leave: 'idle', talk: 'idle' }
 export const TONES = { told: '#f2a93b', seen: '#f2a93b', confirmed: '#3fae6a', needs: '#ef6f53', chosen: '#ffffff' }
 
 export function Character({ being, crowd, still, lit, reached }: { being: Being; crowd: RefObject<Crowd>; still: boolean; lit: boolean; reached: boolean }) {
@@ -18,9 +18,9 @@ export function Character({ being, crowd, still, lit, reached }: { being: Being;
   const body = useRef<THREE.Group>(null), ring = useRef<THREE.Mesh>(null)
   const [model, mixer, paints] = useMemo(() => {
     const model = clone(file.scene), paints: THREE.MeshStandardMaterial[] = []
-    model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; o.material = o.material.clone(); paints.push(o.material) } })
+    model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; o.material = o.material.clone(); if (being.standsFor) { o.material.transparent = true; o.material.opacity = 0.5; o.castShadow = false } paints.push(o.material) } })
     return [model, new THREE.AnimationMixer(model), paints]
-  }, [file])
+  }, [file, being.standsFor])
   const paws = useMemo(() => ['leg-front-left', 'leg-front-right', 'wing-left', 'wing-right', 'arm-left', 'arm-right'].map(n => model.getObjectByName(n)).filter(o => !!o).map((o, i) => ({ o, i, rest: o.rotation.x })), [model])
   const typing = useRef(0), beat = useRef(0)
   const current = useRef<THREE.AnimationAction | null>(null)

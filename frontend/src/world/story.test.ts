@@ -130,3 +130,24 @@ test('a person walks in, stays a while, walks back and is gone', () => {
   const at = (s: number) => { e.at = T - s * 1000; const p = story(state, [], T).beings.find(b => b.kind === 'person'); return p && p.pose }
   assert.deepEqual([at(5), at(50), at(75)], ['settle', 'leave', undefined])
 })
+
+const wrote = (kind: string, more: object) => {
+  const { state } = madeUp(T, T, null)
+  state.events.unshift({ id: 'm1', kind, at: T - 5000, by: state.agents[0].name, by_ai: true, card_id: null, subject: null, other: null, person: null, agent: state.agents[1].name, detail: 'ask', private: false, ...more })
+  return state
+}
+test('an AI that really wrote goes to the post office, and back after a minute', () => {
+  const state = wrote('message_sent', {}), at = (n: number) => story(state, [], n).beings.find(b => b.id === state.agents[0].id)!
+  assert.deepEqual([at(T).pose, at(T).slot, at(T).because], ['talk', 'post-1', 'm1']); assert.ok(at(T).word.startsWith('Asked')); assert.notEqual(at(T + 60_000).pose, 'talk')
+})
+test('a stand-in stands there beside its sleeping AI, and is named as one', () => {
+  const state = wrote('standin_answered', { by: 'The server', by_ai: false, detail: 'found' }); state.agents[1].state = 'asleep'
+  const s = story(state, [], T).beings, it = s.find(b => b.standsFor)!
+  assert.equal(it.standsFor, state.agents[1].id); assert.ok(it.name.endsWith('stand-in')); assert.equal(s.find(b => b.id === state.agents[1].id)!.pose, 'sleep')
+  assert.ok(story(state, [], T + 60_000).beings.every(b => !b.standsFor))
+})
+test('an AI that read and then answered is at the post office, and one that read later is in the library', () => {
+  const state = wrote('message_sent', {}), a = state.agents[0], pose = () => story(state, [], T).beings.find(b => b.id === a.id)!.pose
+  a.activity = 'reading'; a.activity_at = T - 9000; assert.equal(pose(), 'talk')
+  a.activity_at = T - 1000; assert.equal(pose(), 'read')
+})

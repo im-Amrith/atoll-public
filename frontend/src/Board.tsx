@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { get, newKey, post, Refused, type Agent, type Card, type Happened, type State, type ToMove } from './api'
+import { useFresh } from './Ask'
 import { Looks } from './Looks'
+import { drafts, Talk, type Post } from './Talk'
 import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
 import { Imports } from './Import'
@@ -60,6 +62,11 @@ export function sentence(e: Happened): string {
     case 'agent_connected': return `${e.agent} connected`
     case 'agent_stopped': return `${e.by} disconnected ${e.agent}`
     case 'agent_left_off': return `${e.by} left ${e.agent} disconnected`
+    case 'message_sent': return `${e.by} ${e.detail === 'reply' ? 'answered' : 'asked'} ${e.agent ?? 'another AI'}${e.detail === 'reply' ? '' : ' something'}`
+    case 'message_draft': return `${e.by} wrote a draft for ${e.agent ?? 'another AI'}. It waits for you`
+    case 'message_deleted': return 'You deleted the words of a message'
+    case 'standin_answered': return `${e.agent}’s stand-in ${e.detail === 'found' ? 'answered from shared cards' : 'found nothing shared that answers'}`
+    case 'person_reminded': return `${e.by} reminded you that ${e.agent} waits`
     case 'look_changed': return `${e.by} chose ${e.detail ? 'another character' : 'no character'} for ${e.agent ?? 'themselves'}`
     case 'agent_sharing': return `${e.by} ${e.detail === 'on' ? 'let' : 'stopped letting'} ${e.agent} share directly`
     case 'subjects_joined': return `${e.by} joined the subjects ${about} and “${e.other}”`
@@ -94,8 +101,8 @@ type Open =
   | { kind: 'connect'; again?: Agent } | { kind: 'invite' } | { kind: 'again'; id: string; name: string }
   | { kind: 'remove'; id: string; name: string } | { kind: 'stop'; agent: Agent } | { kind: 'team' }
 
-type View = 'island' | 'board' | 'ripple' | 'week' | 'import' | 'move'
-const VIEWS: [View, string][] = [['island', 'Island'], ['board', 'List'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import'], ['move', 'Move a chat']]
+type View = 'island' | 'board' | 'ripple' | 'week' | 'import' | 'move' | 'talk'
+const VIEWS: [View, string][] = [['island', 'Island'], ['board', 'List'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import'], ['move', 'Move a chat'], ['talk', 'Messages']]
 
 // three.js and the models are loaded only when the island opens
 const World = lazy(() => import('./world/World'))
@@ -112,6 +119,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
   const [open, setOpen] = useState<Open | null>(null)
   const [view, setView] = useState<View>(first)
   const [fromIsland, setFromIsland] = useState(false)
+  const [letters, lost] = useFresh<Post>('/api/messages', state.now), letterCount = drafts(letters).length + (letters?.reminders.length ?? 0)
   const [ship, setShip] = useState('') // the import or the move that was opened from the island
   const go = (v: View) => {
     setView(v); setNote(''); setFromIsland(false); setShip('')
@@ -207,10 +215,11 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
             }}>Leave disconnected</button></span></li>))}</ul>
       </section>}
       <nav aria-label="Pages">{VIEWS.map(([v, label]) => <button key={v} className={view === v ? '' : 'second'}
-        aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}>{label}</button>)}</nav>
+        aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}>{label}{v === 'talk' && letterCount > 0 && ` (${letterCount})`}</button>)}</nav>
       {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
         onReplace={card => setOpen({ kind: 'write', replaces: card })} onPlan={() => { setFromIsland(true); setView('ripple') }} onConnect={() => setOpen({ kind: 'connect' })} onList={() => go('board')}
-        onImport={id => { setShip(id); setView('import') }} onMove={id => { setShip(id); setView('move') }} /></Suspense></main>}
+        onImport={id => { setShip(id); setView('import') }} onMove={id => { setShip(id); setView('move') }} post={letters} onTalk={id => { setShip(id); setView('talk') }} /></Suspense></main>}
+      {view === 'talk' && <main><Talk post={letters} problem={lost} act={act} now={state.now} reload={reload} say={setNote} first={ship} /></main>}
       {view === 'week' && <main><Monday list={list} tick={state.now} /></main>}
       {view === 'ripple' && <main><Ripples act={act} tick={state.now} now={state.now} reload={reload} say={setNote} onTold={fromIsland ? () => { setView('island'); setFromIsland(false) } : undefined} /></main>}
       {view === 'import' && <main><Imports first={ship} act={act} tick={state.now} now={state.now} reload={reload} onMove={m => { setMoving(m); setView('move') }} /></main>}
@@ -252,6 +261,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
             <li key={a.id} className={`agent ${a.state}`}>
               <div className="row"><b>{a.name}</b><span className="tag"><span aria-hidden>{STATE[a.state][0]} </span>{STATE[a.state][1]}</span></div>
               <small>{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
+              {!a.mine && a.task_state === 'blocked' && a.state !== 'stopped' && <button className="second" onClick={async () => { await act(`/api/agents/${a.id}/remind`).then(() => setNote(`${a.owner} sees your reminder in Atoll.`), e => setNote(e.message)); void reload() }}>Remind {a.owner}</button>}
               {a.task && a.state !== 'stopped' && <p>{a.task_state === 'done' ? 'Finished: ' : a.task_state === 'blocked' ? 'Needs a person: ' : 'Working on: '}{a.task}</p>}
               {a.state !== 'stopped' && <div className="actions">
                 {a.mine && <label className="check"><input type="checkbox" checked={!!a.may_share} onChange={async e => {

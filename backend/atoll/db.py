@@ -149,6 +149,15 @@ handoff = _table("handoff", _id(), Column("owner_id", String(16), nullable=False
 handoff_answer = _table("handoff_answer", _id(), Column("handoff_id", String(16), nullable=False, index=True),
                         Column("item", String(16), nullable=False), Column("round", Integer, nullable=False))  # a question that was answered right
 
+# Messages between AIs. Their two owners can read them, a draft only the owner of the AI that wrote it. talk.py has the rule.
+message = _table("message", _id(), Column("thread", String(16), nullable=False, index=True), Column("turn", Integer, nullable=False),
+                 Column("kind", String(8), nullable=False), Column("from_agent", String(16), nullable=False, index=True), Column("to_agent", String(16), nullable=False, index=True),
+                 Column("from_person", String(16), nullable=False), Column("to_person", String(16), nullable=False), Column("text", Text, nullable=False),
+                 Column("salt", String(32), nullable=False), Column("cards", Text, nullable=False),  # what a stand-in quoted. Only IDs
+                 Column("state", String(8), nullable=False), _time("created_at", nullable=False), _time("sent_at"), _time("seen_at"))
+reminder = _table("reminder", _id(), Column("from_person", String(16), nullable=False), Column("to_person", String(16), nullable=False, index=True),
+                  Column("agent_id", String(16), nullable=False), _time("at", nullable=False), _time("seen_at"))
+
 event = _table(
     "event", Column("seq", Integer, nullable=False), _id(), Column("kind", String(24), nullable=False),
     Column("actor_kind", String(8), nullable=False), Column("actor_id", String(16), nullable=False),

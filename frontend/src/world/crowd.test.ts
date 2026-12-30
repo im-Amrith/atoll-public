@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Crowd } from './crowd.ts'
-import { along, BUILDINGS, CENTRE, floor, height, HOME, NODES, PATHS, place, posts, PROPS, RESTS, route, SIGN, SLOTS, slot, STONES, THINGS, wayOut } from './map.ts'
+import { along, BUILDINGS, CENTRE, floor, height, HOME, NODES, PATHS, place, POST, posts, PROPS, RESTS, route, SIGN, SLOTS, slot, STONES, THINGS, wayOut } from './map.ts'
 
 let seed = 7
 const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
@@ -32,6 +32,7 @@ test('no way goes through a bench, a barrel or a boat', () => {
   const near = (line: { x: number; z: number }[], room: number) => {
     for (let i = 1; i < line.length; i++) for (let t = 0; t <= 1; t += 0.1) {
       const x = line[i - 1].x + (line[i].x - line[i - 1].x) * t, z = line[i - 1].z + (line[i].z - line[i - 1].z) * t
+      for (const dx of [-1.2, 0, 1.2]) assert.ok(Math.hypot(POST.x + dx - x, POST.z - z) > room + 0.6, `the post office is too near ${x.toFixed(1)}, ${z.toFixed(1)}`)
       for (const r of RESTS) for (const p of posts(r)) assert.ok(Math.hypot(p.x - x, p.z - z) > room + 0.1, `a post at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} is too near ${x.toFixed(1)}, ${z.toFixed(1)}`)
       for (const p of PROPS) assert.ok(Math.hypot(p.x - x, p.z - z) > p.reach + room, `${p.model} at ${p.x}, ${p.z} is too near ${x.toFixed(1)}, ${z.toFixed(1)}: ${Math.hypot(p.x - x, p.z - z).toFixed(2)}`)
     }

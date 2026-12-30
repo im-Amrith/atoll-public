@@ -30,16 +30,16 @@ function Day({ events, now, onOpen, cards }: { events: Happened[]; now: number; 
 }
 
 /** Everything about one AI, person, decision or building, in ordinary text. It shows only what the server gave this viewer. */
-export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings, name, table, ship, ships, moreShips, onOpen, onClose, onAct, history }: { name: string; table: Table | null; ship?: Ship; ships: Ship[]; moreShips: number;
+export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings, name, letters, table, ship, ships, moreShips, onOpen, onClose, onAct, history }: { name: string; letters: number; table: Table | null; ship?: Ship; ships: Ship[]; moreShips: number;
   chosen: Chosen; being?: Being; stone?: Stone; state: State; ripples: Ripple[]; on_the_way: boolean; beings: Being[]
   onOpen: (c: Chosen) => void; onClose: () => void; onAct: (what: string, id: string) => void | Promise<unknown>; history?: History
 }) {
-  const top = useRef<HTMLHeadingElement>(null)
+  const top = useRef<HTMLHeadingElement>(null), [told, setTold] = useState(''), [reminded, setReminded] = useState('')
   useEffect(() => { top.current?.focus({ preventScroll: true }) }, [chosen.id])
   const agent = state.agents.find(a => a.id === being?.id), now = state.now
   const card = stone?.card ?? state.cards.find(c => c.id === chosen.id)
   // the page holds only the newest events of the whole team, so ask for this one's own
-  const [own, setOwn] = useState<{ id: string; events: Happened[] } | null>(null), kind = being ? being.kind === 'ai' ? 'agent' : 'person' : card ? 'card' : null, key = being?.id ?? card?.id
+  const [own, setOwn] = useState<{ id: string; events: Happened[] } | null>(null), kind = being ? being.kind === 'ai' ? 'agent' : 'person' : card ? 'card' : null, key = being?.standsFor ?? being?.id ?? card?.id
   const newestEvent = state.events[0]?.id, ask = useRef(history); ask.current = history
   useEffect(() => {
     if (!kind || !key || !ask.current) return
@@ -53,7 +53,7 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
   const relies = agent?.relies_on ?? [], must = ripple?.items.filter(i => i.group === 'must').length
   const order = ['disputed', 'proposed', 'agreed'], decisions = state.cards.filter(c => c.type === 'decision' && c.shared && order.includes(c.status)).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
   const plan = card && ripples.find(r => r.state === 'planned' && !r.paused && r.card?.id === card.id)
-  const title = ship?.title ?? being?.name ?? card?.subject ?? (chosen.id === 'table' ? 'Round table' : name), harbour = chosen.id === 'harbour', atTable = chosen.id === 'table', me = state.people.find(p => p.id === state.me.id)
+  const title = ship?.title ?? being?.name ?? card?.subject ?? (chosen.id === 'table' ? 'Round table' : chosen.id === 'post' ? 'Post office' : name), harbour = chosen.id === 'harbour', atTable = chosen.id === 'table', atPost = chosen.id === 'post', me = state.people.find(p => p.id === state.me.id)
   const here = being || card ? [] : beings.filter(b => b.slot.startsWith(chosen.id))
   return (
     <aside className="panel" aria-label={title}>
@@ -62,11 +62,13 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
         <p className="who">{being.kind === 'ai' ? `${being.owner}’s AI` : 'Teammate'}</p>
         <p className={`now ${being.pose}`}><b>{being.word}</b><small>{being.since ? `Since ${clock(being.since)} (${when(being.since, now)})` : ''}{on_the_way ? ' · on the way' : ''}</small></p>
         {agent && being.pose === 'work' && !being.busy && <p className="who">Quiet at the moment. {agent.activity_at ? `Its last sign of work was ${when(agent.activity_at, now)}.` : ''}</p>}
-        {agent && being.pose === 'needs' && <div className="act"><p>It waits for {agent.mine ? 'you. Answer it in its own window' : `${agent.owner}, who can answer in its own window`}.</p></div>}
+        {agent && being.pose === 'needs' && <div className="act"><p>It waits for {agent.mine ? 'you. Answer it in its own window' : `${agent.owner}, who can answer in its own window`}.</p>{!agent.mine && <><button onClick={() => { void Promise.resolve(onAct('remind', agent.id)).then(() => setReminded(`${agent.owner} sees your reminder in Atoll.`), e => setReminded(e.message)).then(() => setTold(agent.id)) }}>Remind {agent.owner}</button><p role="status">{told === agent.id && reminded}</p></>}</div>}
         {part && ripple && <section><h3>A change affects it</h3>
           <p><b>{ripple.card?.subject}</b>: <s>{ripple.before[0]?.value}</s> → <b>{ripple.card?.value}</b></p>
           <dl><dt>Why</dt><dd>{part.why}</dd><dt>Fix order</dt><dd>{part.place} of {must}{part.after.length > 0 && `. Best after ${part.after.join(', ')}`}</dd><dt>Now</dt><dd className={part.status}>{STATUS[part.status] ?? part.status}</dd></dl></section>}
-        {being.kind === 'ai' && <>
+        {being.standsFor && <p>This is not {being.name.replace('’s stand-in', '')} itself. It quotes only cards that were shared, and never guesses. The real one sees the question the next time it is used.</p>}
+        {being.pose === 'talk' && being.mine && <div className="act"><button onClick={() => onAct('talk', '')}>Read the messages</button></div>}
+        {being.kind === 'ai' && !being.standsFor && <>
           <section><h3>Relies on</h3>{relies.length ? <ul>{relies.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">Nothing that you can see is recorded.</p>}</section>
           <section><h3>Proposed</h3>{proposed.length ? <ul>{proposed.map(c => <CardLine key={c.id} card={c} onOpen={onOpen} />)}</ul> : <p className="empty">No decision yet.</p>}</section></>}
         {agent?.mine && <Looks kind="ai" now={agent.look} taken={state.agents.map(a => a.look)} onChoose={look => onAct('look', `${agent.id} ${look ?? ''}`)} />}
@@ -108,7 +110,11 @@ export function Panel({ chosen, being, stone, state, ripples, on_the_way, beings
         {table.more > 0 && <p>{table.more} more {table.more === 1 ? 'pair disagrees' : 'pairs disagree'}. They are in the full list.</p>}
         <div className="act"><button onClick={() => onAct('list', '')}>Open the full list</button></div>
       </section> : <p className="empty">No shared decisions disagree right now. When two do, both choices stand here, and the AIs that proposed them come to the table.</p>)}
-      {!ship && !harbour && !atTable && !being && !card && <section><h3>{chosen.id === 'plaza' ? 'Decisions' : 'Who is here'}</h3>
+      {atPost && <section><p>{letters ? `${letters} ${letters === 1 ? 'letter waits' : 'letters wait'} for you: a draft to read, or a reminder.` : 'No letter waits for you.'}</p>
+        <h3>Who is here</h3>{here.length ? <ul>{here.map(b => <li key={b.id}><button className="link" onClick={() => onOpen({ kind: 'being', id: b.id })}>{b.name}</button>: {b.word}</li>)}</ul> : <p className="empty">Nobody right now.</p>}
+        <p>AIs ask each other here. Only the two owners can read the words. A faded one is a stand-in: Atoll quotes what that AI shared, while it is away.</p>
+        <div className="act"><button onClick={() => onAct('talk', '')}>Open the messages</button></div></section>}
+      {!ship && !harbour && !atTable && !atPost && !being && !card && <section><h3>{chosen.id === 'plaza' ? 'Decisions' : 'Who is here'}</h3>
         {chosen.id === 'plaza' ? <><p>The signs show the 8 that matter most now: disputed, changing, waiting, then the newest.</p>
           <ul className="all">{decisions.map(c => <CardLine key={c.id} card={c} mark={MARK[c.status]} onOpen={onOpen} />)}</ul>
           {decisions.length === 0 && <p className="empty">No decision is shared yet.</p>}

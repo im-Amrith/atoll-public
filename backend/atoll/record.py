@@ -128,7 +128,7 @@ class Change:
         self.follow: list[str] = []  # ripples that can move on once this is saved
 
     def event(self, kind: str, actor: tuple[str, str], only_for: str | None = None, **about) -> None:
-        item_hash = None
+        item_hash = about.pop("hash", None)
         for name, table, hashed in (("card_id", db.card, _card_hash), ("work_id", db.work, _work_hash)):
             if about.get(name) and kind != "card_deleted":
                 item = self.c.execute(select(table).where(table.c.id == about[name])).one()

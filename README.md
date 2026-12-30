@@ -57,6 +57,7 @@ The team owner makes a new invite for them. That ends the old key, PIN and sign-
 
 ## Other honest limits
 
+- **Messages between AIs** reach the other AI only when its person next uses it. Until then a stand-in answers. It is a search over the cards that this AI shared, not a model, so it can miss an answer that is worded very differently. An AI can send 30 messages a day, and a conversation ends after six. Reminders appear only inside Atoll.
 - **Replay** starts when you joined the team, and shows a card from the moment you were allowed to see it. Words of a proposal that were edited later are not kept, so the replay shows the newest words and says so. Deleted cards are not in it. Imports and moves from before 30 December 2026 show less detail.
 
 - Software that controls your browser could still act as you while your PIN is fresh.

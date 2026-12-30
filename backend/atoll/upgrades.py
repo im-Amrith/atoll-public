@@ -90,6 +90,21 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
     (8, "The choice of character", [
       "ALTER TABLE agent ADD COLUMN look VARCHAR(16)",
       "ALTER TABLE person ADD COLUMN look VARCHAR(16)"]),
+    (9, "Messages between AIs, and reminders", [
+      "CREATE TABLE message (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, thread VARCHAR(16) NOT NULL, turn"
+      " INTEGER NOT NULL, kind VARCHAR(8) NOT NULL, from_agent VARCHAR(16) NOT NULL, to_agent VARCHAR(16) NOT NULL, "
+      "from_person VARCHAR(16) NOT NULL, to_person VARCHAR(16) NOT NULL, text TEXT NOT NULL, salt VARCHAR(32) NOT "
+      "NULL, cards TEXT NOT NULL, state VARCHAR(8) NOT NULL, created_at BIGINT NOT NULL, sent_at BIGINT, seen_at "
+      "BIGINT, PRIMARY KEY (id))",
+      "CREATE INDEX ix_message_from_agent ON message (from_agent)",
+      "CREATE INDEX ix_message_team_id ON message (team_id)",
+      "CREATE INDEX ix_message_thread ON message (thread)",
+      "CREATE INDEX ix_message_to_agent ON message (to_agent)",
+      "CREATE TABLE reminder (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, from_person VARCHAR(16) NOT "
+      "NULL, to_person VARCHAR(16) NOT NULL, agent_id VARCHAR(16) NOT NULL, at BIGINT NOT NULL, seen_at BIGINT, "
+      "PRIMARY KEY (id))",
+      "CREATE INDEX ix_reminder_team_id ON reminder (team_id)",
+      "CREATE INDEX ix_reminder_to_person ON reminder (to_person)"]),
 ]
 
 

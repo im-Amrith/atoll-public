@@ -3,7 +3,7 @@
 export type Point = { x: number; z: number }
 /** Where one character can be. The way in goes from the path node through `via`, so nobody walks through a desk. */
 export type Slot = Point & { id: string; place: Place; face: number; up: number; node: string; via: Point[]; owner?: number }
-export type Place = 'plaza' | 'library' | 'workshop' | 'free' | 'beach' | 'gate' | 'boat' | 'table'
+export type Place = 'plaza' | 'library' | 'workshop' | 'free' | 'beach' | 'gate' | 'boat' | 'table' | 'post'
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -153,6 +153,9 @@ export const RESTS: Rest[] = Array.from({ length: 12 }, (_, i) => {
 export const posts = (r: Rest): Point[] => (r.kind === 'hut' ? [[-1.25, -1.1], [1.25, -1.1], [-1.25, 1.1], [1.25, 1.1]] : [[-1.45, 0], [1.45, 0]])
   .map(([u, v]) => ({ x: r.x + u * Math.cos(r.face) + v * Math.sin(r.face), z: r.z - u * Math.sin(r.face) + v * Math.cos(r.face) }))
 
+/** The post office, where AIs that write to each other go. */
+export const POST: Point = { x: -12.6, z: 6.5 }
+
 export const SLOTS: Slot[] = [
   ...BUILDINGS.flatMap(b => THINGS[b.kind].filter(t => t.kind !== 'shelf').map((t, i): Slot => {
     const at = place(b, t.x, t.z - 1), side = t.x + 1.17
@@ -170,12 +173,13 @@ export const SLOTS: Slot[] = [
   }),
   ...BOATS.map((b, i): Slot => ({ id: `boat-${i}`, place: 'boat', x: b.x, z: b.z, face: 0.35, up: 0, node: 'pier' + i, via: [] })),
   ...[0, 1].map((i): Slot => ({ id: `table-${i}`, place: 'table', x: TABLE.x + (i ? 1.75 : -1.75), z: TABLE.z, face: i ? -Math.PI / 2 : Math.PI / 2, up: 0, node: 'east', via: [{ x: TABLE.x + (i ? 1.75 : -1.75), z: TABLE.z + 2 }] })),
+  ...[-1.5, 0, 1.5].map((x, i): Slot => ({ id: `post-${i}`, place: 'post', x: POST.x + x, z: POST.z + 1.7, face: Math.PI, up: 0, node: 'west', via: [] })),
   ...[3, 1.6, 4.4].map((x, i): Slot => ({ id: i ? `gate-${i}` : 'gate', place: 'gate', x, z: 25.2, face: Math.PI, up: 0, node: 'gate', via: [] })),
 ]
 // more lookouts beside the paths, wherever there is room
 for (const [a, b] of PATHS) if (!b.startsWith('pier') && !(a.startsWith('ring') && b.startsWith('ring'))) for (const t of [2, 5, 8]) for (const side of [-2.1, 2.1]) {
   const line = curve(a, b), p = line[t], q = line[t + 1], d = far(p, q), at = { x: p.x - ((q.z - p.z) / d) * side, z: p.z + ((q.x - p.x) / d) * side }
-  const clear = far(CENTRE, at) > RING + 1.6 && height(at.x, at.z) > 0.3 && far(BOARD, at) > 2 && BUILDINGS.every(x => far(x, at) > 6) && SLOTS.every(s => far(s, at) > 1.9) && PATHS.every(([c, e]) => curve(c, e).every(x => far(x, at) > 1.7))
+  const clear = far(CENTRE, at) > RING + 1.6 && height(at.x, at.z) > 0.3 && far(BOARD, at) > 2 && far(POST, at) > 3 && BUILDINGS.every(x => far(x, at) > 6) && SLOTS.every(s => far(s, at) > 1.9) && PATHS.every(([c, e]) => curve(c, e).every(x => far(x, at) > 1.7))
   if (clear) SLOTS.push({ id: `free-${SLOTS.filter(s => s.place === 'free').length}`, place: 'free', ...at, face: towards(at, p), up: 0, node: t < 5 ? a : b, via: [] })
 }
 /** Things outside the buildings: model, turn, size, and how far it reaches. Nobody walks through them and nothing grows there. */

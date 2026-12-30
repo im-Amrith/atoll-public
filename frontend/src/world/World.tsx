@@ -4,6 +4,7 @@ import type { Action } from '../Cards'
 import { useFresh } from '../Ask'
 import { Island } from './Island'
 import { beats, moment, onward, type Past } from './replay.ts'
+import { drafts, type Post } from '../Talk'
 import { Slider } from './Slider'
 import type { Harbour } from './ships.ts'
 import { time } from './time'
@@ -19,7 +20,8 @@ export class Safe extends Component<{ onList: () => void; children: ReactNode },
 }
 
 /** The island with the team's real state. It only draws what the server gave this viewer. */
-export default function World({ state, onAct, onReplace, onPlan, onConnect, onList, onImport, onMove }: {
+export default function World({ state, onAct, onReplace, onPlan, onConnect, onList, onImport, onMove, onTalk, post: mail }: {
+  post: Post | null; onTalk: (id: string) => void
   onImport: (id: string) => void; onMove: (id: string) => void
   state: State; onAct: (action: Action, card: Card) => void; onReplace: (card: Card) => void; onPlan: () => void; onConnect: () => void; onList: () => void
 }) {
@@ -62,13 +64,15 @@ export default function World({ state, onAct, onReplace, onPlan, onConnect, onLi
     if (what === 'look') { const [who, look] = id.split(' '); return post(who === 'me' ? '/api/me/look' : `/api/agents/${who}/look`, { look: look || null }) }
     if (what === 'list') onList()
     else if (what === 'plan') onPlan()
+    else if (what === 'talk') onTalk(id)
+    else if (what === 'remind') return post(`/api/agents/${id}/remind`)
     else if (what === 'import') onImport(id)
     else if (what === 'move') onMove(id)
     else if (card && what === 'replace') onReplace(card)
     else if (card) onAct(what as Action, card)
   }
   return <Safe onList={onList}>
-    <Island harbour={then?.harbour ?? port ?? undefined} state={then?.state ?? live} ripples={then?.ripples ?? ripples} past={!!film} jump={jump} onAct={act}
+    <Island letters={film || !mail ? 0 : mail.reminders.length + drafts(mail).length} harbour={then?.harbour ?? port ?? undefined} state={then?.state ?? live} ripples={then?.ripples ?? ripples} past={!!film} jump={jump} onAct={act}
       history={(kind, id) => get<{ events: Happened[] }>(`/api/history/${kind}/${id}`).then(x => film ? x.events.filter(e => e.at <= time.now()) : x.events)} />
     {film ? <Slider past={film.past} at={Math.round(time.now())} playing={playing} speed={speed} week={film.week} onAt={move} onPlay={play} onSpeed={n => { set(time.now(), playing ? n : 0); setSpeed(n) }} onWeek={() => void open(!film.week)} onLive={live_} />
       : null}

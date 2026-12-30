@@ -56,7 +56,7 @@ Status: **approved in advance** by the user on 30 December 2026, because it foll
 | `talk.py` | messages, drafts, stand-ins, reminders |
 | `guard.py` | trial run, overlap, budget, goal, reopening |
 | `critic.py` | reading one pull request and comparing it |
-| Upgrade 9 | `message`; on `agent`: `goal`, `budget`, `paused_at`, `paused_why`; on `card`: `reopened_at`, `reopened_by` |
+| Upgrades 9 to 11, one with each part that needs it | `message`; on `agent`: `goal`, `budget`, `paused_at`, `paused_why`; on `card`: `reopened_at`, `reopened_by` |
 | Page | `Talk.tsx`, additions to `Board.tsx`, the island's post office and its panel |
 
 ## What could go wrong

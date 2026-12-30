@@ -5,7 +5,7 @@ import { PEOPLE, PETS } from '../faces.ts'
 import { NOTHING, ships, type Harbour, type Ship } from './ships.ts'
 import { BUILDINGS, SLOTS, STONES, type Place } from './map.ts'
 
-export type Pose = 'work' | 'read' | 'free' | 'sleep' | 'needs' | 'told' | 'settle' | 'aboard' | 'debate' | 'leave'
+export type Pose = 'work' | 'read' | 'free' | 'sleep' | 'needs' | 'told' | 'settle' | 'aboard' | 'debate' | 'leave' | 'talk'
 export type Being = {
   id: string; kind: 'ai' | 'person'; name: string; owner: string; mine: boolean; model: string
   pose: Pose; place: Place; slot: string
@@ -16,6 +16,8 @@ export type Being = {
   change?: { ripple: string; order: number; status: Part['status'] }
   /** It works right now: a tool was used or a message handled in the last minutes. Only then it types. */
   busy?: boolean
+  /** Not the AI itself, but its stand-in: Atoll, quoting what that AI shared. Drawn faded. */
+  standsFor?: string
   /** The sign it turns to. */
   stone?: string
 }
@@ -30,6 +32,7 @@ export type Table = { cards: [Card, Card]; more: number }
 const READS = 90_000 // how long an AI stays in the library after it read the decisions
 const STAYS = 45_000 // how long a person stays at a sign after they agreed, objected or settled
 const LEAVES = 25_000 // and how long they then take to walk back
+const TALKS = 60_000 // how long an AI stays at the post office after it wrote, and a stand-in after it answered
 const WORKS = 3 * 60_000 // an AI types for this long after its last sign of work
 const STROLL = 40_000 // a free AI looks for another view this often
 const SETTLES: Record<string, string> = {
@@ -104,7 +107,7 @@ export function story(state: State, ripples: Ripple[], now: number, harbour: Har
   const standing = stones(state.cards, ripples)
   const open = ripples.filter(r => r.state === 'running' || r.state === 'back' && late(r) || r.state === 'done' && now - (r.done_at ?? 0) < 60_000)
 
-  const table = tables(state), gate = giver('gate')
+  const table = tables(state), gate = giver('gate'), post = giver('post')
   let more = 0
   const beings = agents.flatMap((a): Being[] => {
     const own = (e: Happened) => e.agent === a.name && e.by_ai || e.by === a.name
@@ -132,6 +135,12 @@ export function story(state: State, ripples: Ripple[], now: number, harbour: Har
     // it came with a chat that is being moved: it stays on the boat until it passes the quiz
     const boat = fleet.ships.find(s => s.aboard && s.agent === a.id)
     if (boat) here = { ...here, place: 'boat', slot: `boat-${boat.berth}`, ...(here.pose === 'sleep' || here.pose === 'needs' ? {} : { pose: 'aboard', word: boat.far, since: boat.since, because: `move:${boat.id}` }) }
+    // it really wrote to another AI, or its stand-in answered for it. The words are not here, only that it happened
+    const wrote = newest(events, e => own(e) && e.by === a.name && e.kind === 'message_sent' && now - e.at < TALKS)
+    if (wrote && (here.pose === 'work' || here.pose === 'free' || here.pose === 'read' && wrote.at >= (here.since ?? 0))) { // it reads first, then it answers
+      const at = post(1)
+      if (at) here = { pose: 'talk', place: 'post', slot: at, word: `${wrote.detail === 'reply' ? 'Answered' : 'Asked'} ${wrote.agent ?? 'another AI'}${wrote.detail === 'reply' ? '' : ' something'}`, since: wrote.at, because: wrote.id }
+    }
     // one AI can have several parts in a change. The one that is not done yet counts
     const parts = (r: Ripple) => r.items.filter(i => i.agent_id === a.id && i.group === 'must' && i.status !== 'gone' && i.status !== 'skipped')
     const ripple = open.find(r => parts(r).some(i => i.status !== 'confirmed')) ?? open.find(r => parts(r).length)
@@ -149,6 +158,13 @@ export function story(state: State, ripples: Ripple[], now: number, harbour: Har
     return [{ ...base, ...here, pose: 'told', word: `Was told that ${ripple.card?.subject ?? 'a decision'} changed`, since: part.told_at ?? ripple.opened_at, because: told?.id ?? `ripple:${ripple.id}`, change, stone }]
   })
 
+  for (const e of events) {
+    const a = e.kind === 'standin_answered' && now - e.at < TALKS ? agents.find(x => x.name === e.agent) : undefined, id = a && `${a.id}:stand-in`
+    if (!a || !id || beings.some(b => b.id === id)) continue
+    const at = post(0)
+    if (at) beings.push({ id, standsFor: a.id, kind: 'ai', name: `${a.name}’s stand-in`, owner: a.owner, mine: a.mine, model: `cube-pets/animal-${looks.get(a.id)}`, pose: 'talk', place: 'post', slot: at,
+      word: e.detail === 'found' ? `Answered from what ${a.name} shared` : `Found nothing that ${a.name} shared about it`, since: e.at, because: e.id })
+  }
   for (const p of state.people) {
     const did = newest(events, e => e.by === p.name && !e.by_ai && e.kind in SETTLES && now - e.at < STAYS + LEAVES)
     const stone = did && standing.find(s => s.id === did.card_id)

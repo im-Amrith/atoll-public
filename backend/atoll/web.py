@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, clash, db, handoff, harbour, helper, imports, joins, keys, record, replay, ripple, views
+from . import access, ask, clash, db, handoff, harbour, helper, imports, joins, keys, record, replay, ripple, talk, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -620,6 +620,36 @@ class Answers(BaseModel):
 def replay_of(person: PersonIn, store: StoreIn, hours: Literal["24", "168"] = "24") -> dict:
     """The last day or week, as this person was allowed to see it at each moment."""
     return replay.past(store, person.viewer, int(hours))
+
+
+@router.get("/messages")
+def messages(person: PersonIn, store: StoreIn) -> dict:
+    """What this person's own AIs wrote and got, their drafts, and reminders for this person."""
+    return talk.page(store, person.viewer)
+
+
+@router.post("/messages/{message_id}/send")
+def send_draft(message_id: str, person: PersonIn, store: StoreIn) -> dict:
+    talk.send_draft(store, person.viewer, message_id)
+    return {}
+
+
+@router.post("/messages/{message_id}/delete")
+def throw_away(message_id: str, person: PersonIn, store: StoreIn) -> dict:
+    talk.throw_away(store, person.viewer, message_id)
+    return {}
+
+
+@router.post("/agents/{agent_id}/remind")
+def remind(agent_id: str, person: PersonIn, store: StoreIn) -> dict:
+    talk.remind(store, person.viewer, agent_id)
+    return {}
+
+
+@router.post("/reminders/{reminder_id}/seen")
+def reminder_seen(reminder_id: str, person: PersonIn, store: StoreIn) -> dict:
+    talk.reminder_seen(store, person.viewer, reminder_id)
+    return {}
 
 
 @router.get("/harbour")
