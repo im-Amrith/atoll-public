@@ -319,4 +319,4 @@ The live demo uses Amrithesh's real AIs. The made-up demo team is clearly labell
 - **World:** a floating island with small creatures.
 - **Test accounts:** Claude Pro, Gemini Pro, and Codex on the free plan.
 
-* **Builder:** Claude Code, working from `CLAUDE.md`, `PROMPTS.md` and a copy of this plan in the project folder.
+* **Builder:** Claude Code, working from this plan and from working notes that are not part of this repository.

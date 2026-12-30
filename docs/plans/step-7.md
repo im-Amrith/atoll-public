@@ -17,7 +17,7 @@ Open the site, press **Try the demo**, and be inside a made-up team in a few sec
 ### 7a. The demo team
 
 - `POST /api/demo` makes a new team for this visitor: three people in three time zones, five AIs, about 25 cards, a disagreement about the database, work that relies on it, one person who left, and a night of history for the slider.
-- The visitor is Asha, the team owner. Agreeing works **without a PIN, only inside this copy**. This is the one exception that CLAUDE.md names.
+- The visitor is Asha, the team owner. Agreeing works **without a PIN, only inside this copy**. This is the one exception to the PIN rule.
 - **The five AIs are simulated by a small script on the server.** When the visitor tells them about a change, they see it, work, and confirm one after the other, in the planned order. They use the same functions as real AIs, so each step is a real event in that copy, and the island shows only events. Each one is labelled "Simulated".
 - A short guide in the corner offers the six moments of the demo: ask a question, look at the island, settle the disagreement, watch the change spread, move a chat, replay the night. It can be closed.
 - Shut in a demo copy: invites, keys for real AIs, imports from GitHub, checking pull requests, and the hosted model. So a visitor cannot spend credits or reach anybody.
