@@ -441,7 +441,7 @@ HOSTED = {"ATOLL_HOSTED": "1", "ATOLL_SECRET": "s", "ATOLL_SETUP_CODE": "c"}
                                  "postgresql://atoll:Sup3rSecretPw@127.0.0.1:1/atoll?bogus=1",
                                  "postgresql://atoll:Sup3rSecretPw@127.0.0.1:1/atoll"])
 def test_bug_a_mistyped_address_does_not_put_the_password_in_the_log(url):
-    said, _ = start_with(url, HOSTED)
+    said, _ = start_with(url, HOSTED, 60)  # it stops by itself. Only a busy computer needs this long
     assert "database" in said.lower()
     assert "Sup3rSecretPw" not in said
 

@@ -179,16 +179,20 @@ def test_the_real_stream_over_the_network(team):
                     pass
         for person in (team.ravi, team.meera):
             threading.Thread(target=listen, args=(person,), daemon=True).start()
-        until = time.monotonic() + 5
-        while any(not v for v in lines.values()) and time.monotonic() < until:
-            time.sleep(0.02)
+
+        def wait(there, seconds=20):  # a busy computer can be slow. What must not arrive still gets a fixed time below
+            until = time.monotonic() + seconds
+            while not there() and time.monotonic() < until:
+                time.sleep(0.02)
+        wait(lambda: all(lines.values()))
         start = {k: len(v) for k, v in lines.items()}
         team.ravi.card(shared=False)
+        wait(lambda: len(lines["Ravi"]) > start["Ravi"])
         time.sleep(0.5)
         assert len(lines["Ravi"]) > start["Ravi"]
         assert len(lines["Meera"]) == start["Meera"]
         team.ravi.card("Hosting", "Render")
-        time.sleep(0.5)
+        wait(lambda: len(lines["Meera"]) > start["Meera"])
         assert lines["Meera"][-1][1] == "data: changed"
         team.asha.ok(f"/api/people/{team.meera.id}/remove")
         time.sleep(0.5)

@@ -25,6 +25,7 @@ export type State = {
   people: { id: string; name: string; owner: boolean; left: boolean }[]
   agents: Agent[]; cards: Card[]; cards_total: number
   clashes: { card_id: string; other_id: string }[]; events: Happened[]
+  helper: { company: string; on: boolean; private: boolean } | null
 }
 
 export class Refused extends Error {

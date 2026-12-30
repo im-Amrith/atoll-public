@@ -7,6 +7,7 @@
 It never changes a card. A person's answer always wins over these rules.
 """
 
+import hashlib
 import re
 from collections import defaultdict
 from functools import lru_cache
@@ -338,9 +339,30 @@ def answers(c: Connection, team_id: str) -> dict[frozenset, object]:
     return {frozenset((r.card_a, r.card_b)): r for r in c.execute(select(db.clash_answer).where(q.team_id == team_id).order_by(q.at, q.id))}
 
 
+def pair_id(a, b) -> tuple[str, str]:
+    """One name for a pair, and the versions that a guess is about."""
+    a, b = sorted((a, b), key=lambda r: r.id)
+    return hashlib.sha256(f"{a.id} {b.id}".encode()).hexdigest()[:16], f"{a.version} {b.version}"
+
+
 def asked(c: Connection, viewer: Viewer, most: int = 5) -> list[dict]:
     """Pairs that may disagree, for a person to say. Only cards that this person can see."""
-    from .joins import Joined, _end
+    pairs = unsure(c, viewer)
+    names, said = dict(c.execute(select(db.person.c.id, db.person.c.name).where(db.person.c.team_id == viewer.team_id)).all()), guesses(c, viewer.team_id)
+    guess = lambda x: said.get(pair_id(*x))
+    pairs = [x for x in pairs if guess(x) != "fine"]  # the hosted model saw no disagreement
+    pairs.sort(key=lambda x: guess(x) != "disagree")
+    from .joins import _end
+    return [{"a": _end(a, names), "b": _end(b, names)} for a, b in pairs[:most]]
+
+
+def guesses(c: Connection, team_id: str) -> dict[tuple[str, str], str]:
+    return {(r.id, r.versions): r.said for r in c.execute(select(db.clash_guess).where(db.clash_guess.c.team_id == team_id))}
+
+
+def unsure(c: Connection, viewer: Viewer) -> list[tuple]:
+    """Every pair that the rules would ask about, the ones that matter most first."""
+    from .joins import Joined
     from .record import LIVE
     k = db.card.c
     rows = c.execute(access.cards(viewer, k.status.in_(LIVE), k.type.in_(KINDS))
@@ -370,5 +392,4 @@ def asked(c: Connection, viewer: Viewer, most: int = 5) -> list[dict]:
                 if compare(a, b, same) == "ask":
                     found.append((not (a.in_force or b.in_force), -max(a.changed_at, b.changed_at), a.id, b.id, a, b))
     found.sort(key=lambda x: x[:4])
-    names = dict(c.execute(select(db.person.c.id, db.person.c.name).where(db.person.c.team_id == viewer.team_id)).all())
-    return [{"a": _end(x[4], names), "b": _end(x[5], names)} for x in found[:most]]
+    return [(x[4], x[5]) for x in found]

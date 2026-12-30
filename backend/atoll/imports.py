@@ -23,7 +23,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import and_, delete, func, insert, inspect, or_, select, update
 from sqlalchemy import text as sql
 
-from . import access, clerk, db, models, record, when
+from . import access, clerk, db, helper, hosted, models, record, when
 from .access import Refused, Viewer
 from .record import Store, change, keyed, new_id
 from .redact import MARK, hide, redact
@@ -418,7 +418,15 @@ def read_part(store: Store, job_id: str, number: int) -> None:
     found, taken_back = clerk.read(whole, len(context))
     found += clerk.maybe(whole, len(context), [x.quote for x in found])
     helped = ""
-    for x in clerk.doubtful(whole, len(context))[:20] if models.of(store) else []:
+    viewer = Viewer(job.team_id, job.owner_id)
+    if helper.own_text(store, viewer):
+        try:
+            said = hosted.decisions(helper.of(store).asker(viewer, 40), context, part.text)
+        except hosted.Failed:
+            pass  # the plain rules are enough to go on
+        else:
+            helped, found = hosted.COMPANY, clerk.together(whole, len(context), said, found)
+    for x in clerk.doubtful(whole, len(context))[:20] if models.of(store) and not helped else []:
         said = models.settles(models.of(store), whole[max(0, x.start - 600):x.start], x.quote, whole[x.start + len(x.quote):][:300], 30)
         if said is None:
             break  # none works now. The plain rules are enough to go on

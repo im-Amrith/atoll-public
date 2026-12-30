@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { address, post, type Agent } from './api'
+import { address, post, type Agent, type State } from './api'
+import { message } from './Ask'
 import { line, TOOLS } from './connect'
 import { Copy, Dialog, Field, Form } from './ui'
 
@@ -103,5 +104,36 @@ export function ConnectDialog({ agents, again, act, reload, onClose }: {
         <Field label="A name for it" hint={`The team sees this. Leave it empty for “${tool.name}”.`} value={name} onChange={setName} max={60} />
       </Form>
     </Dialog>
+  )
+}
+
+/** The hosted model. Off until the team's owner turns it on, and it says who gets the text. */
+export function Helper({ state, act, reload, say }: { state: State; act: Act; reload: () => Promise<void>; say: (words: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  const helper = state.helper
+  if (!helper) return null
+  const { company } = helper
+  async function send(path: string, allowed: boolean) {
+    setBusy(true)
+    try {
+      await act(path, { allowed })
+    } catch (error) {
+      say(message(error))
+    }
+    await reload()
+    setBusy(false)
+  }
+  return (
+    <section aria-labelledby="h-helper">
+      <h2 id="h-helper">Help from a hosted model</h2>
+      <p>{helper.on ? '✓ On.' : '○ Off.'} It matches questions to cards in other words, finds decisions in imported chats, and compares cards that may disagree.
+        It only suggests. Atoll checks its answers, and people decide.</p>
+      <p><b>When it is on, your team’s questions and shared cards are sent to {company}</b>, a company outside Atoll. Atoll removes the secrets it recognises first, but can miss some.</p>
+      {state.me.owner
+        ? <button className="second" disabled={busy} onClick={() => send('/api/helper', !helper.on)}>{helper.on ? `Stop sending text to ${company}` : `Allow sending text to ${company}`}</button>
+        : <p><small>Only the team owner can change this.</small></p>}
+      {(helper.on || helper.private) && <label className="check"><input type="checkbox" disabled={busy} checked={helper.private} onChange={e => send('/api/helper/private', e.target.checked)} /> Also
+        send my private cards and the chats I import. Only you see this choice.</label>}
+    </section>
   )
 }

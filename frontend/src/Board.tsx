@@ -4,7 +4,7 @@ import { Ask, Monday, OnlyTheyKnow, SameSubjects } from './Ask'
 import { ActDialog, CardItem, WriteDialog, type Action } from './Cards'
 import { Imports } from './Import'
 import { DoubtList, Ripples } from './Ripple'
-import { ConnectDialog, InviteDialog, PinDialog, SureDialog } from './People'
+import { ConnectDialog, Helper, InviteDialog, PinDialog, SureDialog } from './People'
 import { Dialog } from './ui'
 
 const STATE: Record<Agent['state'], [string, string]> = {
@@ -44,6 +44,10 @@ function sentence(e: Happened): string {
     case 'invite_made': return `${e.by} made an invite`
     case 'person_joined': return `${e.person} joined`
     case 'person_returned': return `${e.person} came back with a new key`
+    case 'helper_on': return `${e.by} turned on the hosted model for the team`
+    case 'helper_off': return `${e.by} turned off the hosted model for the team`
+    case 'helper_private_on': return 'You allowed the hosted model to read your private cards and imports'
+    case 'helper_private_off': return 'You kept your private cards and imports from the hosted model'
     case 'person_left': return `${e.by} removed ${e.person}`
     case 'key_replaced': return `${e.by} cancelled ${e.person}’s old key`
     case 'agent_added': return `${e.by} added the AI ${e.agent}`
@@ -241,6 +245,7 @@ export function Board({ state, reload, offline }: { state: State; reload: () => 
               </div>
             </li>))}</ul>
         </section>
+        <Helper state={state} act={act} reload={reload} say={setNote} />
         <section aria-labelledby="h-events">
           <h2 id="h-events">What happened</h2>
           <ol className="plain events">{state.events.slice(0, 30).map(e => (

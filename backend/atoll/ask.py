@@ -7,13 +7,14 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_, select
 
-from . import access, db, models, record, when
+from . import access, db, helper, hosted, models, record, when
 from .access import Viewer
 from .joins import Joined
 from .matcher import GENERIC, close, ideas
 from .subjects import _words
 
 MOST = 50
+SENT = 20  # cards that the hosted model may choose from
 SURE, MAYBE = 0.6, 0.26
 CLOSED = ("replaced", "dropped")
 FIELDS = (("subject", 1.0), ("value", 0.95), ("text", 0.7), ("reason", 0.6), ("proof", 0.5))
@@ -128,7 +129,7 @@ class Topic:
         return score if strong else score * 0.75
 
 
-def _find(c, viewer: Viewer, topic: Topic, rows) -> list[tuple[float, object]]:
+def _find(c, viewer: Viewer, topic: Topic, rows, least: float = MAYBE) -> list[tuple[float, object]]:
     joined = Joined(c, viewer.team_id)
     names: dict[str, set[str]] = {}
     for r in rows:
@@ -150,7 +151,7 @@ def _find(c, viewer: Viewer, topic: Topic, rows) -> list[tuple[float, object]]:
     for r in rows:
         also = set().union(*(names.get(k, ()) for k in joined.group(viewer.person_id, r.subject_key)))
         score = topic.score(r, rare, near, also)
-        if score >= MAYBE:
+        if score >= least:
             out.append((score, r))
     out.sort(key=lambda x: (-round(x[0], 2), not x[1].in_force, -(x[1].changed_at or 0)))
     return out
@@ -193,7 +194,8 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
 
         sure = "recorded"
         if topic.words:
-            scored = _find(c, viewer, topic, rows)
+            every = _find(c, viewer, topic, rows, 0)
+            scored = [x for x in every if x[0] >= MAYBE]
             good = [(s, r) for s, r in scored if fits(r)]
             outside = bool(scored) and not good
             if outside:
@@ -219,8 +221,26 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
             found = sorted((r for r in rows if r.in_force), key=lambda r: -(r.agreed_at or 0))[:20]
             sure = "recorded" if found else "nothing"
         cards = record.show(c, viewer, found)
+        sent = {}
+        if topic.words and rows and helper.on(store, c, viewer):
+            likely = [r for _, r in every if fits(r)] + [r for _, r in every if not fits(r)]
+            may = {r.id for r in helper.may_send(c, viewer, likely)}
+            if all(x["id"] in may for x in cards):  # the rules' own answer is not a card that the model would never see
+                sent = {x["id"]: x for x in record.show(c, viewer, [r for r in likely if r.id in may][:SENT])}
     helped = ""
-    if sure == "unsure" and models.of(store):
+    if sent:
+        try:
+            ids, fit = hosted.pick(helper.of(store).asker(viewer), question, f"{me.name} asks on {day(now, where)}", [_told(x, where) for x in sent.values()])
+        except hosted.Failed:
+            pass
+        else:
+            helped, sure = hosted.COMPANY, {"answers": "recorded", "related": "unsure", "none": "nothing"}[fit]
+            with db.reading(store.engine) as c:  # as they are now. Someone may have changed them meanwhile
+                there = c.execute(access.cards(viewer, k.id.in_(ids), k.status != "deleted")).all() if ids else []
+                there.sort(key=lambda r: ids.index(r.id))
+                cards = record.show(c, viewer, there[:5 if sure == "recorded" else 3])
+            sure = sure if cards else "nothing"
+    if not helped and sure == "unsure" and models.of(store):
         for card in cards:
             note = f"{card['subject']}: {card['value']}. {card['text']} {card['reason']}"
             said = models.answers(models.of(store), question, note, 2)
@@ -229,6 +249,14 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
                 break
     return {"helped": helped, "sure": sure, "say": _say(sure, cards, span, topic.words, where), "cards": cards,
             "time": span.label if span else None, "names": [p.name for p in named]}
+
+
+def _told(card: dict, where) -> dict:
+    """What the model reads about one card. Not its proof or source."""
+    state = "in force" if card["in_force"] else card["status"]
+    return {"id": card["id"], "subject": card["subject"], "choice": card["value"], "text": card["text"], "reason": card["reason"], "type": card["type"],
+            "state": state + (", but disputed" if card["in_force"] and card["status"] == "disputed" else ""), "from": card["owner"],
+            "agreed_by": card["agreed_by"], "agreed_on": day(card["agreed_at"], where) if card["agreed_at"] else None}
 
 
 def _changed(c, viewer: Viewer, rows, span) -> list:

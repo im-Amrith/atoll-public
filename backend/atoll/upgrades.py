@@ -64,6 +64,15 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "NOT NULL, PRIMARY KEY (id))",
       "CREATE INDEX ix_clash_answer_card_a ON clash_answer (card_a)",
       "CREATE INDEX ix_clash_answer_team_id ON clash_answer (team_id)"]),
+    (5, "The hosted model: who allows it, and what it cost", [
+      "ALTER TABLE team ADD COLUMN helper_on BOOLEAN NOT NULL DEFAULT false",
+      "ALTER TABLE person ADD COLUMN helper_private BOOLEAN NOT NULL DEFAULT false",
+      "CREATE TABLE helper_use (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, calls INTEGER NOT NULL, "
+      "cost BIGINT NOT NULL, PRIMARY KEY (id))",
+      "CREATE INDEX ix_helper_use_team_id ON helper_use (team_id)",
+      "CREATE TABLE clash_guess (team_id VARCHAR(16) NOT NULL, id VARCHAR(16) NOT NULL, versions VARCHAR(40) NOT NULL, "
+      "said VARCHAR(8) NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (id))",
+      "CREATE INDEX ix_clash_guess_team_id ON clash_guess (team_id)"]),
 ]
 
 

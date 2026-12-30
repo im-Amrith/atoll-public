@@ -79,8 +79,10 @@ def page(store: Store, viewer: Viewer, pin_fresh: bool) -> dict:
             for clash in card["clashes"]:
                 a, b = card["id"], clash["other"]["id"]
                 pairs[frozenset((a, b))] = {"card_id": a, "other_id": b}
+        from . import helper
         return {
             "now": now, "team": {"id": team.id, "name": team.name},
+            "helper": {"company": helper.hosted.COMPANY, "on": team.helper_on, "private": me.helper_private} if helper.of(store).key else None,
             "me": {"id": me.id, "name": me.name, "owner": team.owner_id == me.id, "has_pin": me.pin_hash is not None,
                    "pin_fresh": pin_fresh},
             "people": [{"id": p.id, "name": p.name, "owner": p.id == team.owner_id, "left": p.left_at is not None}

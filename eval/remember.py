@@ -89,7 +89,7 @@ def judge(question: dict, answer: dict) -> str:
 
 
 def questions(engine, split: str, show=False, helper=None) -> dict:
-    team, out = Team(engine, json.loads((DATA / "dev" / "history.json").read_text(encoding="utf-8"))), {}
+    team, out = Team(engine, json.loads((next((DATA / split).glob("history.json"), DATA / "dev" / "history.json")).read_text(encoding="utf-8"))), {}
     asked = rows(DATA / split / "questions.jsonl")
     if helper:
         team.store.models = helper

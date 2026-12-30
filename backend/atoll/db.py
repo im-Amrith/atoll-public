@@ -29,12 +29,20 @@ def _time(name: str, **options) -> Column:
 
 
 team = _table("team", _id(), Column("name", Text, nullable=False), Column("owner_id", String(16), nullable=False),
-              _time("created_at"), Column("events", Integer, nullable=False), Column("last_hash", String(64)))
+              _time("created_at"), Column("events", Integer, nullable=False), Column("last_hash", String(64)),
+              # The owner allows that text goes to a hosted model.
+              Column("helper_on", Boolean, nullable=False, default=False, server_default=false()))
 
 person = _table("person", _id(), Column("name", Text, nullable=False), Column("key_hash", String(64), unique=True),
                 Column("pin_hash", Text), Column("pin_tries", Integer, nullable=False, default=0),
                 _time("pin_locked_until"), _time("joined_at"), _time("left_at"),
-                Column("zone", String(64)))  # such as Asia/Kolkata, for "last week"
+                Column("zone", String(64)),  # such as Asia/Kolkata, for "last week"
+                # Their private cards may go to the hosted model too.
+                Column("helper_private", Boolean, nullable=False, default=False, server_default=false()))
+
+# Calls to the hosted model and what they cost, by day. Never what was asked. The rows without a team are the server's own
+# totals. They stay when a team is deleted, so that nobody gets a new budget by making a new team.
+helper_use = _table("helper_use", _id(), Column("calls", Integer, nullable=False), Column("cost", BigInteger, nullable=False))
 
 invite = _table("invite", _id(), Column("token_hash", String(64), unique=True, nullable=False),
                 Column("name", Text, nullable=False), Column("person_id", String(16)),
@@ -102,6 +110,10 @@ ripple_part = _table("ripple_part", _id(), Column("ripple_id", String(16), nulla
 clash_answer = _table("clash_answer", _id(), Column("card_a", String(16), nullable=False, index=True),
                       Column("card_b", String(16), nullable=False), Column("disagree", Boolean, nullable=False),
                       Column("person_id", String(16), nullable=False), _time("at", nullable=False))
+
+# What the hosted model said about a pair that the rules were unsure about. Only IDs. Another version of a card asks again.
+clash_guess = _table("clash_guess", _id(), Column("versions", String(40), nullable=False), Column("said", String(8), nullable=False),
+                     _time("at", nullable=False))
 
 # Imports. Only their owner can see them. Secrets are removed before anything is saved here.
 import_job = _table("import_job", _id(), Column("owner_id", String(16), nullable=False),

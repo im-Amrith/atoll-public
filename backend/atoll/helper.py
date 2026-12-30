@@ -1,0 +1,203 @@
+"""Who may use the hosted model, for what, and how much of it.
+
+It is off until this server has a key, and then until the owner of a team turns it on for that team. A private card is
+sent only if its owner allows that. Every call is paid for from a small daily and total budget, and each person has a
+number of calls for a day. Without permission, budget or a good answer, the plain rules do the work alone.
+"""
+
+import logging
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+
+import httpx
+from sqlalchemy import delete, func, insert, select, update
+
+from . import access, clash, db, hosted
+from .access import Refused, Viewer
+
+log = logging.getLogger("uvicorn.error")
+MODEL = "gemma-4-31b-it"
+CALLS = 60  # for each person and day
+DAY, TOTAL = 1.0, 10.0  # dollars, for the whole server
+PATIENCE = 6.0
+REST = 120.0  # seconds without it, after three failures in a row
+AT_ONCE = 4
+BILLION = 1_000_000_000  # money is counted in billionths of a dollar, as whole numbers
+
+
+def _number(name: str, usual: float) -> float:
+    try:
+        return max(0.0, float(os.environ.get(name, "") or usual))
+    except ValueError:
+        return 0.0  # a limit that cannot be read allows nothing
+
+
+class Helper:
+    def __init__(self, store, web: httpx.Client | None = None):
+        named = {x.strip().lower() for x in os.environ.get("ATOLL_HOSTED_MODELS", "").split(",")}
+        self.key = os.environ.get("ADAPTION_API_KEY", "").strip() if "adaption" in named else ""
+        self.model = os.environ.get("ATOLL_ADAPTION_MODEL", "").strip() or MODEL
+        self.calls, self.day, self.total = (_number("ATOLL_HELPER_CALLS", CALLS), _number("ATOLL_HELPER_DAY_DOLLARS", DAY),
+                                            _number("ATOLL_HELPER_TOTAL_DOLLARS", TOTAL))
+        self.store, self.web, self.lock = store, web, threading.Lock()
+        self.places, self.failures, self.resting = threading.BoundedSemaphore(AT_ONCE), 0, 0.0
+        self.pool = ThreadPoolExecutor(1, thread_name_prefix="helper")
+        self.judging: set[str] = set()  # teams whose pairs are being looked at
+
+    def _reserve(self, viewer: Viewer, limit: int) -> tuple[str, str] | None:
+        """Sets the most that this call can cost aside, before it is made. None: a limit is reached."""
+        from .record import keyed
+        day = datetime.fromtimestamp(self.store.clock() / 1000, UTC).strftime("%Y-%m-%d")
+        mine, all_ = keyed(self.store.secret, "helper", viewer.person_id, day)[:16], f"all {day}"
+        u, engine = db.helper_use.c, self.store.engine
+        if engine.dialect.name == "postgresql":
+            from sqlalchemy.dialects.postgresql import insert as add
+        else:
+            from sqlalchemy.dialects.sqlite import insert as add
+        try:
+            with db.writing(engine) as c:
+                for team_id, row_id in (("", all_), (viewer.team_id, mine)):
+                    c.execute(add(db.helper_use).values(team_id=team_id, id=row_id, calls=0, cost=0).on_conflict_do_nothing())
+                room = c.execute(update(db.helper_use).where(u.id == all_, u.cost + limit <= int(self.day * BILLION))
+                                 .values(calls=u.calls + 1, cost=u.cost + limit)).rowcount
+                used = c.scalar(select(func.sum(u.cost)).where(u.team_id == ""))
+                place = c.execute(update(db.helper_use).where(u.id == mine, u.calls < int(self.calls))
+                                  .values(calls=u.calls + 1, cost=u.cost + limit)).rowcount
+                if not room or not place or int(used) > int(self.total * BILLION):
+                    raise _Full
+        except _Full:
+            return None
+        return all_, mine
+
+    def _settle(self, rows: tuple[str, str], too_much: int) -> None:
+        with db.writing(self.store.engine) as c:
+            c.execute(update(db.helper_use).where(db.helper_use.c.id.in_(rows)).values(cost=db.helper_use.c.cost - too_much))
+
+    def asker(self, viewer: Viewer, patience: float = PATIENCE):
+        """What hosted.py calls to ask the model, for one person. Raises hosted.Failed when the rules must do it alone."""
+        def ask(rules: str, words: str, shape: dict, tokens: int) -> dict:
+            if self.resting > time.monotonic():
+                raise hosted.Failed("resting")
+            if not self.places.acquire(blocking=False):
+                raise hosted.Failed("busy")
+            try:
+                limit = int(hosted.most(self.model, rules + words, tokens) * BILLION) + 1
+                rows = self._reserve(viewer, limit)
+                if rows is None:
+                    raise hosted.Failed("a limit is reached")
+                with self.lock:
+                    self.web = self.web or httpx.Client()
+                cost, why = limit / BILLION, "stopped"  # if anything goes wrong here, it counts as if it was paid in full
+                try:
+                    found, cost = hosted.call(self.web, self.key, self.model, rules, words, shape, tokens, patience)
+                    self.failures = 0
+                    return found
+                except hosted.Failed as error:
+                    cost, why = error.cost, str(error)
+                    self.failures += 1
+                    if self.failures >= 3:
+                        self.failures, self.resting = 0, time.monotonic() + REST
+                        log.warning("The hosted model failed three times (%s) and is left alone for 2 minutes.", why)
+                    raise
+                finally:
+                    self._settle(rows, limit - round(cost * BILLION))
+            finally:
+                self.places.release()
+        return ask
+
+    def close(self) -> None:
+        self.pool.shutdown(wait=False, cancel_futures=True)
+        if self.web:
+            self.web.close()
+
+
+class _Full(Exception):
+    """A limit is reached. Leaving the change this way takes back what it wrote."""
+
+
+def of(store) -> Helper:
+    if getattr(store, "helper", None) is None:
+        store.helper = Helper(store)
+    return store.helper
+
+
+def on(store, c, viewer: Viewer) -> bool:
+    """This server has the model, and the team's owner allows it."""
+    return bool(of(store).key) and bool(c.scalar(select(db.team.c.helper_on).where(db.team.c.id == viewer.team_id)))
+
+
+def may_send(c, viewer: Viewer, rows) -> list:
+    """Shared cards, and private ones only of people who allow it. A viewer's rows hold no private cards of others."""
+    p = db.person.c
+    allowed = set(c.scalars(select(p.id).where(p.team_id == viewer.team_id, p.helper_private.is_(True))))
+    return [r for r in rows if r.shared_at is not None or r.owner_id in allowed]
+
+
+def allow(store, viewer: Viewer, on_: bool) -> None:
+    """The team's owner lets text go to the hosted model, or stops it."""
+    from .record import change
+    with change(store, viewer.team_id, viewer) as w:
+        if w.team.owner_id != viewer.person_id:
+            raise Refused(403, "not_owner", "Only the team owner can do this.")
+        if on_ and not of(store).key:
+            raise Refused(409, "no_helper", "This server has no hosted model. Nothing was changed.")
+        if w.team.helper_on != on_:
+            w.c.execute(update(db.team).where(db.team.c.id == w.team.id).values(helper_on=on_))
+            w.event("helper_on" if on_ else "helper_off", viewer.actor)
+
+
+def allow_private(store, viewer: Viewer, on_: bool) -> None:
+    """A person lets their own private cards and imports go there too. Nobody else is told."""
+    from .record import change
+    with change(store, viewer.team_id, viewer) as w:
+        p = db.person.c
+        if w.c.scalar(select(p.helper_private).where(p.id == viewer.person_id)) != on_:
+            w.c.execute(update(db.person).where(p.id == viewer.person_id).values(helper_private=on_))
+            w.event("helper_private_on" if on_ else "helper_private_off", viewer.actor, viewer.person_id)
+
+
+def own_text(store, viewer: Viewer) -> bool:
+    """May the text that this person imports go there? It is private, so both the team's owner and the person must allow it."""
+    with store.engine.connect() as c:
+        return on(store, c, viewer) and bool(c.scalar(select(db.person.c.helper_private).where(db.person.c.id == viewer.person_id)))
+
+
+def judge_later(store, viewer: Viewer, most: int = 8) -> None:
+    """Asks about pairs that the rules are unsure about, without making anybody wait. A person still decides."""
+    with db.reading(store.engine) as c:
+        if not on(store, c, viewer):
+            return
+        known = clash.guesses(c, viewer.team_id)
+        pairs = [(a, b) for a, b in clash.unsure(c, viewer) if clash.pair_id(a, b) not in known and len(may_send(c, viewer, [a, b])) == 2][:most]
+    helper = of(store)
+    with helper.lock:
+        if not pairs or viewer.team_id in helper.judging:
+            return
+        helper.judging.add(viewer.team_id)
+
+    def work() -> None:
+        try:
+            ask, some = helper.asker(viewer, 20), False
+            for a, b in pairs:
+                try:
+                    said = hosted.judge(ask, *({k: getattr(x, k) for k in ("type", "subject", "value", "text")} for x in (a, b)))
+                except hosted.Failed:
+                    break
+                row_id, versions = clash.pair_id(a, b)
+                g = db.clash_guess.c
+                with db.writing(store.engine) as c:
+                    if c.scalar(select(func.count()).select_from(db.card).where(access.visible_cards(viewer), db.card.c.id.in_((a.id, b.id)))) == 2:
+                        c.execute(delete(db.clash_guess).where(g.id == row_id))
+                        c.execute(insert(db.clash_guess).values(team_id=viewer.team_id, id=row_id, versions=versions, said=said, at=store.clock()))
+                        some = True
+            if some:
+                store.live.tell(viewer.team_id, [viewer.person_id])
+        except Exception as error:  # never more than a missing guess
+            log.warning("Pairs could not be judged: %s", type(error).__name__)
+        finally:
+            with helper.lock:
+                helper.judging.discard(viewer.team_id)
+    helper.pool.submit(work)

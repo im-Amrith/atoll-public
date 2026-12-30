@@ -93,6 +93,8 @@ Measured on 30 December 2026 on one Windows 11 laptop. Full numbers are in `eval
 | Proposals that are not decisions | 4 of 8 | 20 of 43 | 0 of 2 |
 | Same subject suggested | 9 of 50 | 10 of 50 | 0 of 50 |
 
+**Simple word search got more questions right than Atoll's rules, 10 against 7. But it also gave 23 confident wrong answers, against 1 from Atoll.** Atoll keeps the careful rules, because a wrong answer that sounds sure sends an AI off to do the wrong work. A hosted model that may do better than both is being tested.
+
 **These are far below the plan's targets** of 90% for questions and 85% for chats. Atoll is careful, not clever: it rarely gives a wrong answer, and often says that it is not sure. Of the 24 decisions found, 13 came as "Likely" with 1 wrong beside them. The rest are under "Maybe", where most are wrong and a person skips them. An AI that asks through `find_decision` also gets the list of subjects, so that it can match other words itself. How much that helps was not measured.
 
 Models that were tried on practice data and not used: Laya (one more right answer of 30, no more decisions, 2 GB of memory) and two small word-meaning models (more wrong pairs than right ones). Jev and Adaption were never called.
@@ -123,7 +125,7 @@ The plan's targets were 90% found and under 5% false alarms, so this is far belo
 | `get_brief`, SQLite / Postgres | 13 / 28 ms | 15 / 31 ms | 34 / 40 ms |
 | `find_decision`, SQLite / Postgres | 8 / 14 ms | 26 / 32 ms | 173 / 166 ms |
 
-**On a small server.** This laptop, held to 0.1 CPU and 512 MB like the free host, with Postgres beside it. The real host is not measured yet.
+**On a small server.** This laptop, held to 0.1 CPU and 512 MB like the free host, with Postgres beside it. The real host is in the next table.
 
 | Two runs on the same day | Typical | Slowest |
 | --- | --- | --- |
@@ -137,6 +139,21 @@ The plan's targets were 90% found and under 5% false alarms, so this is far belo
 
 The second run was about twice as fast, probably because the laptop was on mains power, and on battery the first time. Expect the slower numbers. The PIN check is slow on purpose, runs apart from everything else, and at most 20 requests may wait for it, so it cannot take every place on the server.
 
+**On the live site.** Render's free plan with Neon, measured from this laptop in India on 30 December 2026, so the network is included. 15 calls each, 5 for the PIN.
+
+| | Typical | Slowest |
+| --- | --- | --- |
+| Health check | 105 ms | 237 ms |
+| Page data | 200 ms | 234 ms |
+| Ask a question | 171 ms | 205 ms |
+| Ripples | 259 ms | 595 ms |
+| PIN check | 400 ms | 414 ms |
+| `get_brief`, from an AI | 392 ms | 509 ms |
+| `find_decision`, from an AI | 204 ms | 252 ms |
+| Hook | 132 ms | 155 ms |
+
+After a sleep, the first answer took 22.5 s, measured once. A new version was online 38 s after the push, with no gap that a check every few seconds could see. Most memory used: 112 MB of 512. The team was small, with a handful of cards.
+
 One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured from Node and not inside a real session. The hook at the start of a Claude Code session is slower, because it has to start PowerShell.
 
 ## Tested, and not tested
@@ -148,7 +165,7 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 | Codex and Antigravity | **Not tested.** Their setup was tried against stand-ins, and follows their documentation |
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
 | Databases | Every database test runs on SQLite and on Postgres 18 |
-| Hosting | **Not tested.** It has run only on one laptop, without https. Docker cannot run here, so the Dockerfile was never built |
+| Hosting | Live on Render with Neon since 30 December 2026. Checked there with a made-up team: sign-in, PIN, agreeing, an import, a full ripple, live updates, a scripted AI, hooks, and that a half-finished ripple survived a restart. The team was then deleted |
 
 ## Tests
 

@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import access, ask, clash, db, imports, joins, keys, record, ripple, views
+from . import access, ask, clash, db, helper, imports, joins, keys, record, ripple, views
 from .access import Refused, Viewer
 from .record import Store
 
@@ -414,6 +414,7 @@ def undo_join(match_id: str, person: PersonIn, store: StoreIn) -> dict:
 @router.get("/doubts")
 def doubts(person: PersonIn, store: StoreIn) -> dict:
     """What only a person can say: do these two disagree, and does this rely on that?"""
+    helper.judge_later(store, person.viewer)
     with db.reading(store.engine) as c:
         return {"disagree": clash.asked(c, person.viewer), "links": record.suggested_links(c, person.viewer)}
 
@@ -563,6 +564,22 @@ def invite_again(person_id: str, person: PinnedIn, store: StoreIn, key: Key) -> 
 @router.post("/people/{person_id}/remove")
 def remove_person(person_id: str, person: PinnedIn, store: StoreIn) -> dict:
     keys.remove_person(store, person.viewer, person_id)
+    return {}
+
+
+class Allow(BaseModel):
+    allowed: bool
+
+
+@router.post("/helper")
+def allow_helper(person: PinnedIn, body: Allow, store: StoreIn) -> dict:
+    helper.allow(store, person.viewer, body.allowed)
+    return {}
+
+
+@router.post("/helper/private")
+def allow_helper_private(person: PinnedIn, body: Allow, store: StoreIn) -> dict:
+    helper.allow_private(store, person.viewer, body.allowed)
     return {}
 
 

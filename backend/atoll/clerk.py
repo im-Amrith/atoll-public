@@ -355,6 +355,21 @@ def find(text: str) -> list[Find]:
     return read(text)[0]
 
 
+def together(text: str, start_at: int, told: list[dict], ours: list[Find]) -> list[Find]:
+    """What the hosted model found, with who said it and when. What only the rules found comes as "maybe"."""
+    talk, out = said(text), []
+    for x in told:
+        start = start_at + x["start"]
+        by = next((s for s in reversed(talk) if s.start <= start), None)
+        reason = _choice(x["quote"])[1]
+        out.append(Find(x["subject"], x["value"], x["quote"], by.who if by else "", by.at if by else "", start, 1.0, reason=reason))
+    apart = lambda f: all(f.start + len(f.quote) <= x.start or x.start + len(x.quote) <= f.start for x in out)
+    rest = [f for f in ours if apart(f) and "maybe" not in f.flags]
+    for f in rest:
+        f.flags.append("maybe")
+    return sorted(out + rest, key=lambda f: f.start)
+
+
 def doubtful(text: str, start_at: int = 0) -> list[Find]:
     """Sentences that may settle something, but not clearly enough for plain rules. Only a model looks at them."""
     return [f for f in _every(text, MAYBE) if f.score < ENOUGH and f.start >= start_at]
