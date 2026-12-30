@@ -18,6 +18,7 @@ export function Move({ act, tick, cards, me, from, onUsed }: { act: Act; tick: n
   const [problem, setProblem] = useState('')
   const [goal, setGoal] = useState(from?.goal ?? '')
   const [next, setNext] = useState(from?.next_step ?? '')
+  const [summary, setSummary] = useState(from?.summary ?? '')
   const [chosen, setChosen] = useState<Set<string>>(new Set(from?.cards))
   const [code, setCode] = useState('')
   const [open, setOpen] = useState<[Brief, Brief][]>([])
@@ -41,12 +42,13 @@ export function Move({ act, tick, cards, me, from, onUsed }: { act: Act; tick: n
         </div>}
         {!code && (live.length === 0 ? <p className="empty">There are no cards yet. Import the old chat first.</p>
           : <Form button={picked.length ? `Make a starter pack from ${picked.length} ${picked.length === 1 ? 'card' : 'cards'}` : 'Make the starter pack'} onSend={async () => {
-            const made = await act<{ code: string }>('/api/handoffs', { goal, next_step: next, cards: picked.map(c => c.id), open: open.map(([a, b]) => [a.id, b.id]) })
-            setCode(made.code); setGoal(''); setNext(''); setChosen(new Set()); setOpen([]); onUsed(); await load()
+            const made = await act<{ code: string }>('/api/handoffs', { goal, next_step: next, cards: picked.map(c => c.id), open: open.map(([a, b]) => [a.id, b.id]), summary })
+            setCode(made.code); setGoal(''); setNext(''); setSummary(''); setChosen(new Set()); setOpen([]); onUsed(); await load()
           }}>
             {from && <p>These are words from the chat you imported. Change them until they are right.</p>}
             <Field label="What is the goal?" value={goal} onChange={setGoal} max={300} required />
             <Field label="What should happen next?" value={next} onChange={setNext} max={300} required />
+            {from?.summary && <Field label="Summary by Adaption’s model" hint="It may be wrong. Read it, change it, or empty it. The pack says that the cards come first." value={summary} onChange={setSummary} max={2000} long />}
             <NoPasswords />
             <fieldset className="choose"><legend>Which cards go along?</legend>
               <button type="button" className="second" onClick={() => setChosen(new Set(live.filter(c => c.owner === me).map(c => c.id)))}>Choose all of mine</button>

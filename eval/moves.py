@@ -1,6 +1,7 @@
 """Measures moving a chat. marking: does the code see which answers are right?
 
     python eval/moves.py marking [--show]        practice data only
+    python eval/moves.py once                    unseen chats, one time only. Writes totals to results.json
     python eval/moves.py compare [--show]        practice data only. A new chat answers from the full chat, a summary or our pack. Costs credits
 """
 
@@ -62,7 +63,9 @@ def compare(ask, split: str, show: bool = False) -> dict:
 
     def one(chat):
         lead = f"Goal: {chat['goal']}\nNext: {chat['next_step']}\n"
-        ours = pack.words(pack.build(chat["goal"], chat["next_step"], _cards(ask, chat), {}))
+        made = pack.build(chat["goal"], chat["next_step"], _cards(ask, chat), {})
+        made.summary = hosted.summary(ask, chat["text"])
+        ours = pack.words(made)
         checked = [_card(n, d["subject"], d["value"], d["evidence"], d["reason"]) for n, d in enumerate(chat["decisions"])]
         checked += [_card(90 + n, o, "", o, "", "question") for n, o in enumerate(chat["open"])]
         n = len(ours.split())
@@ -99,9 +102,34 @@ def compare(ask, split: str, show: bool = False) -> dict:
     return {"chats": len(done), "questions": sum(len(c["questions"]) for c in rows(split)), **{k: dict(v) for k, v in total.items()}}
 
 
+def once(split: str = "held_out_7") -> None:
+    """Chats that nobody has looked at. Only totals, and only one time."""
+    import subprocess
+    import time
+
+    import hosted as paid
+    import run
+
+    from atoll import helper, hosted
+    file = ROOT / "eval" / "results.json"
+    results = json.loads(file.read_text(encoding="utf-8"))
+    if "moving_a_chat" in results:
+        raise SystemExit("This was measured already. The set is spent. Write a new one for a new measurement.")
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    ask = paid.Asker(helper.MODEL, "unseen moves, once")
+    found = compare(ask, split)
+    results = json.loads(file.read_text(encoding="utf-8")) | {"moving_a_chat": {
+        "date": time.strftime("%Y-%m-%d %H:%M"), "machine": run.machine(), "commit": commit, "model": helper.MODEL, "company": hosted.COMPANY,
+        "calls": ask.about(), "answers": found, "marking_without_the_model": marking(split)}}
+    file.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(results["moving_a_chat"], indent=1))
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    if sys.argv[1:2] == ["compare"]:
+    if sys.argv[1:] == ["once"]:
+        once()
+    elif sys.argv[1:2] == ["compare"]:
         import hosted as paid
 
         from atoll import helper

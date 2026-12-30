@@ -504,6 +504,10 @@ def _graph(store: Store, reader: Reader, saver):
         return {"part": state["part"] + 1}
 
     def ask(state: State) -> dict:
+        try:
+            _summarise(store, state["job"])
+        except Exception as error:
+            log.warning("An import has no summary: %s", type(error).__name__)
         _end(store, state["job"], "review", "")
         interrupt("review")  # waits here, for days if needed
         return {}
@@ -542,6 +546,22 @@ def _run(store: Store, job_id: str, reader: Reader) -> None:
             saver.delete_thread(job_id)
 
 
+def _summarise(store: Store, job_id: str) -> None:
+    """For moving this chat later. Only with the hosted model and both permissions, and it goes when the text goes."""
+    job, p = _job(store, job_id), db.import_part.c
+    if job is None or not helper.own_text(store, viewer := Viewer(job.team_id, job.owner_id)):
+        return
+    with store.engine.connect() as c:
+        text = "\n".join(c.scalars(select(p.text).where(p.job_id == job_id).order_by(p.number)))
+    try:
+        said = redact(hosted.summary(helper.of(store).asker(viewer, 40), text))[:2000]
+    except hosted.Failed:
+        return
+    with db.writing(store.engine) as c:
+        if _state(c, job_id) == "reading":
+            c.execute(update(db.import_job).where(db.import_job.c.id == job_id).values(summary=said, used_model=hosted.COMPANY))
+
+
 def _end(store: Store, job_id: str, state: str, problem: str) -> None:
     """Moves an import on by itself. A person who stopped or finished it meanwhile wins."""
     j = db.import_job.c
@@ -557,6 +577,7 @@ def _end(store: Store, job_id: str, state: str, problem: str) -> None:
 
 def _forget(c, job_ids: list[str], keep_text: bool = False) -> None:
     c.execute(delete(db.import_find).where(db.import_find.c.job_id.in_(job_ids)))
+    c.execute(update(db.import_job).where(db.import_job.c.id.in_(job_ids)).values(summary=""))
     if keep_text:
         c.execute(update(db.import_part).where(db.import_part.c.job_id.in_(job_ids)).values(hidden=""))
     else:
@@ -730,11 +751,11 @@ def skip(store: Store, viewer: Viewer, job_id: str, find_id: str, back: bool = F
             raise access.missing()
 
 
-def _to_move(c, job_id: str) -> dict:
-    p, f = db.import_part.c, db.import_find.c
+def _to_move(c, job) -> dict:
+    p, f, job_id = db.import_part.c, db.import_find.c, job.id
     texts = c.scalars(select(p.text).where(p.job_id == job_id).order_by(p.number)).all()
     cards = c.scalars(select(f.card_id).where(f.job_id == job_id, f.state == "kept", f.card_id.is_not(None)).order_by(f.part, f.place)).all()
-    return {"goal": clerk.ends(texts[0])[0], "next_step": clerk.ends(texts[-1])[1], "cards": cards} if texts and cards else {}
+    return {"goal": clerk.ends(texts[0])[0], "next_step": clerk.ends(texts[-1])[1], "cards": cards, "summary": job.summary} if texts and cards else {}
 
 
 def finish(store: Store, viewer: Viewer, job_id: str, keep_text: bool) -> dict:
@@ -747,7 +768,7 @@ def finish(store: Store, viewer: Viewer, job_id: str, keep_text: bool) -> dict:
         if job.state in ("done", "stopped", "failed") and (keep_text or not job.keep):
             return {}
         stopped = job.state in ("cleaning", "reading")
-        start_from = {} if stopped or job.finished_at else _to_move(w.c, job.id)
+        start_from = {} if stopped or job.finished_at else _to_move(w.c, job)
         keep_text = keep_text and not stopped
         _forget(w.c, [job.id], keep_text)
         w.c.execute(update(db.import_job).where(j.id == job.id).values(

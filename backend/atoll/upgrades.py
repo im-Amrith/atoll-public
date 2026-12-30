@@ -82,6 +82,11 @@ UPGRADES: list[tuple[int, str, list[str]]] = [
       "item VARCHAR(16) NOT NULL, round INTEGER NOT NULL, PRIMARY KEY (id))",
       "CREATE INDEX ix_handoff_answer_handoff_id ON handoff_answer (handoff_id)",
       "CREATE INDEX ix_handoff_answer_team_id ON handoff_answer (team_id)"]),
+    (7, "Pairs the hosted model was asked about, and a summary for moving a chat", [
+      "ALTER TABLE clash_guess ADD COLUMN card_a VARCHAR(16)",
+      "ALTER TABLE clash_guess ADD COLUMN card_b VARCHAR(16)",
+      "ALTER TABLE import_job ADD COLUMN summary TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE handoff ADD COLUMN summary TEXT NOT NULL DEFAULT ''"]),
 ]
 
 

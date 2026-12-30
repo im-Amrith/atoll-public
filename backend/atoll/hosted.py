@@ -164,6 +164,21 @@ def around(ask, before: str, new: str, found: list[dict]) -> list[dict]:
     return out
 
 
+SUMMARY = _object(summary=TEXT)
+SUMMARY_RULES = (
+    "Summarise this chat, so that a new chat can continue the work. At most 170 words, in plain English. Say what holds now with exact names, "
+    "numbers, units and dates, how things work, why it was chosen, what was turned down and what is still open. Only what the chat says.")
+MOST_TO_SUMMARISE = 60_000
+
+
+def summary(ask, text: str) -> str:
+    """Nobody checked this. It is always shown with that warning."""
+    said = ask(SUMMARY_RULES, f"<chat>\n{text[-MOST_TO_SUMMARISE:]}\n</chat>", SUMMARY, 500).get("summary")
+    if not isinstance(said, str) or not said.strip():
+        raise Failed("another shape")
+    return " ".join(said.split())
+
+
 def where(source: str, quote: str) -> tuple[int, int] | None:
     """Where the quote stands in the source. Only spaces and line breaks may differ."""
     words = quote[:400].split()

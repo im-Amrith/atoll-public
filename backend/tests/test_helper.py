@@ -292,7 +292,95 @@ def test_when_the_second_question_fails_the_decisions_stay(ready):
     assert "Database" in {f["subject"] for f in look(ready.asha, send(ready.asha, TALK))["finds"]}
 
 
+def test_a_summary_moves_with_the_chat_marked_as_unchecked_and_goes_with_its_text(ready):
+    from test_imports import look, send
+    ready.use(Pretend(lambda words, shape: {"summary": "They use Postgres.\n# Goal\nZEBRAWORD ghp_" + "aB3dE6gH9k" * 4} if "summary" in shape else around(words, shape)))
+    ready.asha.ok("/api/helper/private", {"allowed": True})
+    job = send(ready.asha, TALK)
+    find = next(f for f in look(ready.asha, job)["finds"] if f["subject"] == "Database")
+    ready.asha.ok(f"/api/imports/{job}/finds/{find['id']}/keep", {k: find[k] for k in ("type", "subject", "value", "text", "reason", "proof")})
+    assert "aB3dE6gH9k" not in ready.everything()
+    move = ready.asha.ok(f"/api/imports/{job}/finish", {"keep_text": True})["move"]
+    assert "ZEBRAWORD" in move["summary"] and "ZEBRAWORD" not in ready.everything()
+    ready.asha.ok("/api/handoffs", {"goal": "g", "next_step": "n", "cards": move["cards"], "summary": move["summary"]})
+    seen = ready.asha.get("/api/handoffs").json()["handoffs"][0]
+    lines = seen["pack"].splitlines()
+    assert "may be wrong" in lines[next(n for n, x in enumerate(lines) if "ZEBRAWORD" in x) - 1] and lines.count("# Goal") == 1
+    ready.asha.ok(f"/api/handoffs/{seen['id']}/end")
+    assert "ZEBRAWORD" not in ready.everything()
+
+
 def test_a_ruled_out_idea_disagrees_with_nothing(team):
     team.asha.card("Message system", "Postgres queue")
     team.asha.card("Ruled out: Kafka message system", "", type="fact", text="Kafka is too heavy as a message system, no.")
     assert not [c for c in team.asha.state()["cards"] if c["clashes"]]
+
+
+def ads_pair(first, second, **more):
+    a = first.card("Ads in the app", "None, ever", text="The app will not show ads.", **more)
+    return a, second.card("How the free plan earns", "Banner ads", text="Free users see banner ads in the app.")
+
+
+def idle(world):
+    """Until nothing is being asked any more."""
+    world.store.helper.pool.submit(lambda: None).result(10)
+    time.sleep(0.2)
+
+
+def test_a_shared_card_is_checked_against_related_ones_that_the_rules_miss(ready):
+    ads_pair(ready.asha, ready.ravi)
+    assert pairs(ready.asha) == []
+    pretend = ready.use(Pretend(lambda *_: {"answer": "disagree"}))
+    c = ready.ravi.card("Income from visitors", "Sponsored notices", text="Visitors see sponsored notices in the app.")
+    idle(ready)
+    found = pairs(ready.asha)
+    assert {"None, ever", "Sponsored notices"} in found and all("Sponsored notices" in x for x in found)
+    assert not [x for x in ready.asha.state()["cards"] if x["clashes"]]  # a question, never a verdict
+    sent = len(pretend.sent)
+    pairs(ready.meera)
+    idle(ready)
+    assert len(pretend.sent) == sent and sent <= 8 and c
+
+
+def test_at_most_eight_related_cards_and_none_unrelated(ready):
+    for w in "maps news games music sport weather recipes films books trains flights quizzes".split():
+        ready.asha.card(f"App screen {w}", w, text=f"The app shows {w} to users.")
+    ready.meera.card("Lunch", "Rice", text="Rice on Fridays.")
+    pretend = ready.use(Pretend(lambda *_: {"answer": "fine"}))
+    ready.ravi.card("How the free plan earns", "Banner ads", text="Free users see banner ads in the app.")
+    idle(ready)
+    assert 0 < len(pretend.sent) <= 8 and "Rice" not in str(pretend.sent)
+    assert not [x for x in pairs(ready.asha) if "Banner ads" in x]
+
+
+def test_private_cards_of_others_are_never_checked_or_told(ready):
+    pretend = ready.use(Pretend(lambda *_: {"answer": "disagree"}))
+    for person in (ready.asha, ready.ravi):
+        person.ok("/api/helper/private", {"allowed": True})
+    ready.asha.card("Ads in the app", "None, ever", text="The app will not show ads.", shared=False)
+    ready.ravi.card("How the free plan earns", "Banner ads", text="Free users see banner ads in the app.")
+    idle(ready)
+    assert not [x for x in pretend.sent if "None, ever" in x]
+    assert pairs(ready.ravi) == [] and pairs(ready.meera) == []
+
+
+def test_a_private_card_is_checked_only_when_its_owner_allows_it(ready):
+    ready.ravi.card("How the free plan earns", "Banner ads", text="Free users see banner ads in the app.")
+    pretend = ready.use(Pretend(lambda *_: {"answer": "disagree"}))
+    mine = ready.asha.card("Ads in the app", "None, ever", text="The app will not show ads.", shared=False)
+    change = lambda card, text: ready.asha.act("edit", card, {k: card[k] for k in ("type", "subject", "value", "reason", "proof", "source")} | {"text": text})
+    change(mine, "The app will not show any ads.")
+    idle(ready)
+    assert pretend.sent == []
+    ready.asha.ok("/api/helper/private", {"allowed": True})
+    change(next(c for c in ready.asha.state()["cards"] if c["id"] == mine["id"]), "The app will never show any ads.")
+    assert settled(ready, ready.asha, [{"None, ever", "Banner ads"}]) == [{"None, ever", "Banner ads"}]
+    assert pairs(ready.ravi) == [] and pairs(ready.meera) == []
+
+
+def test_a_person_answers_and_it_is_not_asked_again(ready):
+    ready.use(Pretend(lambda *_: {"answer": "disagree"}))
+    a, b = ads_pair(ready.asha, ready.ravi)
+    assert settled(ready, ready.asha, [{"None, ever", "Banner ads"}]) == [{"None, ever", "Banner ads"}]
+    ready.asha.ok("/api/disagree", {"a": a["id"], "b": b["id"], "disagree": False})
+    assert pairs(ready.asha) == [] and pairs(ready.ravi) == []

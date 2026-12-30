@@ -17,10 +17,11 @@ DAY = 86_400_000
 ROUNDS = 3
 
 
-def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list[str], key: str, open_: list[tuple[str, str]] = ()) -> dict:
+def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list[str], key: str, open_: list[tuple[str, str]] = (), summary: str = "") -> dict:
     """The code is shown once. Only its hash is saved."""
     from .keys import _new
     goal, next_step, code = tidy("goal", goal, 300), tidy("next step", next_step, 300), _new("m")
+    summary = tidy("summary", summary, 2000)
     if not goal or not next_step:
         raise Refused(422, "empty", "Write the goal and the next step first.")
     ids = list(dict.fromkeys(card_ids))
@@ -32,7 +33,7 @@ def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list
         made = new_id()
         once(w, viewer.person_id, key, "handoff", made)
         w.c.execute(insert(db.handoff).values(team_id=viewer.team_id, id=made, owner_id=viewer.person_id, code_hash=digest(code), goal=goal,
-                                              next_step=next_step, cards=json.dumps({"cards": ids, "open": [list(x) for x in open_]}), state="open", round=1, questions=0, created_at=w.now))
+                                              next_step=next_step, cards=json.dumps({"cards": ids, "open": [list(x) for x in open_]}), state="open", round=1, questions=0, created_at=w.now, summary=summary))
         w.event("handoff_made", viewer.actor, only_for=viewer.person_id)
     return {"id": made, "code": code}
 
@@ -66,7 +67,9 @@ def _pack(c, viewer: Viewer, row) -> pack.Pack:
         if force and not card["in_force"]:
             instead[card["id"]] = force
     force = {r.id: r for r in c.execute(access.cards(viewer, k.id.in_(instead.values())))} if instead else {}
-    return pack.build(row.goal, row.next_step, [rows[i] for i in ids if i in rows], {a: force[b] for a, b in instead.items() if b in force}, still_open)
+    made = pack.build(row.goal, row.next_step, [rows[i] for i in ids if i in rows], {a: force[b] for a, b in instead.items() if b in force}, still_open)
+    made.summary = row.summary
+    return made
 
 
 def _right(c, handoff_id: str) -> dict[str, int]:
@@ -178,7 +181,7 @@ def end(store: Store, viewer: Viewer, handoff_id: str) -> None:
     with change(store, viewer.team_id, viewer) as w:
         row = _mine(w.c, viewer, handoff_id)
         if row.state != "ended":
-            w.c.execute(update(db.handoff).where(db.handoff.c.id == row.id).values(state="ended", goal="", next_step="", cards="{}"))
+            w.c.execute(update(db.handoff).where(db.handoff.c.id == row.id).values(state="ended", goal="", next_step="", summary="", cards="{}"))
             w.event("handoff_ended", viewer.actor, only_for=viewer.person_id)
 
 

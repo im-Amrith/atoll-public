@@ -183,20 +183,7 @@ def judge_later(store, viewer: Viewer, most: int = 8) -> None:
 
     def work() -> None:
         try:
-            ask, some = helper.asker(viewer, 20), False
-            for a, b in pairs:
-                try:
-                    said = hosted.judge(ask, *({k: getattr(x, k) for k in ("type", "subject", "value", "text")} for x in (a, b)))
-                except hosted.Failed:
-                    break
-                row_id, versions = clash.pair_id(a, b)
-                g = db.clash_guess.c
-                with db.writing(store.engine) as c:
-                    if c.scalar(select(func.count()).select_from(db.card).where(access.visible_cards(viewer), db.card.c.id.in_((a.id, b.id)))) == 2:
-                        c.execute(delete(db.clash_guess).where(g.id == row_id))
-                        c.execute(insert(db.clash_guess).values(team_id=viewer.team_id, id=row_id, versions=versions, said=said, at=store.clock()))
-                        some = True
-            if some:
+            if _judge(store, viewer, pairs):
                 store.live.tell(viewer.team_id, [viewer.person_id])
         except Exception as error:  # never more than a missing guess
             log.warning("Pairs could not be judged: %s", type(error).__name__)
@@ -204,3 +191,42 @@ def judge_later(store, viewer: Viewer, most: int = 8) -> None:
             with helper.lock:
                 helper.judging.discard(viewer.team_id)
     helper.pool.submit(work)
+
+
+def _judge(store, viewer: Viewer, pairs: list[tuple]) -> set[str | None]:
+    """Asks about each pair and keeps the answer. Gives back who should hear of it: None is the whole team."""
+    ask, hear, g = of(store).asker(viewer, 20), set(), db.clash_guess.c
+    for a, b in pairs:
+        try:
+            said = hosted.judge(ask, *({k: getattr(x, k) for k in ("type", "subject", "value", "text")} for x in (a, b)))
+        except hosted.Failed:
+            break
+        row_id, versions = clash.pair_id(a, b)
+        with db.writing(store.engine) as c:
+            if c.scalar(select(func.count()).select_from(db.card).where(access.visible_cards(viewer), db.card.c.id.in_((a.id, b.id)))) == 2:
+                c.execute(delete(db.clash_guess).where(g.id == row_id))
+                c.execute(insert(db.clash_guess).values(team_id=viewer.team_id, id=row_id, versions=versions, said=said, at=store.clock(),
+                                                        card_a=a.id, card_b=b.id))
+                hear.add(None if a.shared_at is not None and b.shared_at is not None else viewer.person_id)
+    return hear
+
+
+def check_related(store, viewer: Viewer, card_ids: list[str]) -> None:
+    """A card was shared or changed. Asks about the 8 nearest cards of which the rules say nothing, so that a person can be asked."""
+    if not of(store).key:
+        return
+
+    def work() -> None:
+        try:
+            for card_id in card_ids:
+                with db.reading(store.engine) as c:
+                    if not on(store, c, viewer):
+                        return
+                    known = clash.guesses(c, viewer.team_id)
+                    pairs = [x for x in clash.related(c, viewer, card_id) if clash.pair_id(*x) not in known and len(may_send(c, viewer, x)) == 2]
+                hear = _judge(store, viewer, pairs)
+                if hear:
+                    store.live.tell(viewer.team_id, hear)
+        except Exception as error:  # never more than a missing question
+            log.warning("Related cards could not be checked: %s", type(error).__name__)
+    of(store).pool.submit(work)

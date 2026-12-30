@@ -25,6 +25,7 @@ class Pack:
     old: list[tuple] = field(default_factory=list)  # (the chat's card, the team's decision in its place)
     left_out: int = 0
     open: list[tuple] = field(default_factory=list)  # two chats say different things, and the person has not chosen
+    summary: str = ""  # written by a model
 
 
 @dataclass
@@ -85,6 +86,8 @@ def words(pack: Pack) -> str:
             for a, b in pack.open]
     if pack.left_out:
         out.append(f"- {pack.left_out} more are not in this pack. Ask Atoll for them.")
+    if pack.summary:
+        out += ["", "# Summary by a model, which may be wrong", "Where it differs from the list above, the list is right. " + _line(pack.summary)]
     return "\n".join([*out, "", "# Next step", "Next: " + _line(pack.next_step)])
 
 

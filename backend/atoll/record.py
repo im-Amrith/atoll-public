@@ -124,6 +124,7 @@ class Change:
         self.c, self.team, self.now, self.secret = c, team, now, secret
         self.count, self.last_hash = team.events, team.last_hash or ""
         self.audience: set[str | None] = set()
+        self.changed: list[str] = []  # cards that were shared, or got other words
         self.follow: list[str] = []  # ripples that can move on once this is saved
 
     def event(self, kind: str, actor: tuple[str, str], only_for: str | None = None, **about) -> None:
@@ -141,6 +142,8 @@ class Change:
         self.last_hash = row["hash"] = _event_hash(row)
         self.c.execute(insert(db.event).values(row))
         self.audience.add(only_for)
+        if kind in ("card_shared", "card_edited"):
+            self.changed.append(about["card_id"])
 
     def save(self) -> None:
         if self.count != self.team.events:
@@ -169,6 +172,9 @@ def change(store: Store, team_id: str, viewer: Viewer | None = None) -> Iterator
         w.save()
     if w.audience:
         store.live.tell(team_id, w.audience)
+    if w.changed and viewer:
+        from . import helper
+        helper.check_related(store, viewer, list(dict.fromkeys(w.changed)))
     for ripple_id in dict.fromkeys(w.follow):
         ripple.follow(store, ripple_id)
 

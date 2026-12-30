@@ -113,7 +113,7 @@ clash_answer = _table("clash_answer", _id(), Column("card_a", String(16), nullab
 
 # What the hosted model said about a pair that the rules were unsure about. Only IDs. Another version of a card asks again.
 clash_guess = _table("clash_guess", _id(), Column("versions", String(40), nullable=False), Column("said", String(8), nullable=False),
-                     _time("at", nullable=False))
+                     _time("at", nullable=False), Column("card_a", String(16)), Column("card_b", String(16)))
 
 # Imports. Only their owner can see them. Secrets are removed before anything is saved here.
 import_job = _table("import_job", _id(), Column("owner_id", String(16), nullable=False),
@@ -121,7 +121,8 @@ import_job = _table("import_job", _id(), Column("owner_id", String(16), nullable
                     Column("fingerprint", String(64), nullable=False), Column("state", String(10), nullable=False),
                     Column("keep", Boolean, nullable=False), Column("parts", Integer, nullable=False),
                     Column("problem", Text, nullable=False), Column("kept", Integer, nullable=False), Column("used_model", String(40), nullable=False),
-                    _time("created_at", nullable=False), _time("delete_at"), _time("finished_at"))
+                    _time("created_at", nullable=False), _time("delete_at"), _time("finished_at"),
+                    Column("summary", Text, nullable=False, default="", server_default=""))  # goes with the text
 import_part = _table("import_part", _id(), Column("job_id", String(16), nullable=False, index=True),
                      Column("number", Integer, nullable=False), Column("text", Text, nullable=False),
                      Column("source", Text, nullable=False),
@@ -142,7 +143,7 @@ handoff = _table("handoff", _id(), Column("owner_id", String(16), nullable=False
                  Column("code_hash", String(64), unique=True, nullable=False), Column("goal", Text, nullable=False), Column("next_step", Text, nullable=False),
                  Column("cards", Text, nullable=False),  # their IDs
                  Column("state", String(10), nullable=False), Column("round", Integer, nullable=False), Column("questions", Integer, nullable=False),
-                 _time("created_at", nullable=False))
+                 _time("created_at", nullable=False), Column("summary", Text, nullable=False, default="", server_default=""))
 handoff_answer = _table("handoff_answer", _id(), Column("handoff_id", String(16), nullable=False, index=True),
                         Column("item", String(16), nullable=False), Column("round", Integer, nullable=False))  # a question that was answered right
 

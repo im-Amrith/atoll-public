@@ -8,8 +8,9 @@ It never changes a card. A person's answer always wins over these rules.
 """
 
 import hashlib
+import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import lru_cache
 
 from sqlalchemy import Connection, select
@@ -351,7 +352,7 @@ def asked(c: Connection, viewer: Viewer, most: int = 5) -> list[dict]:
     names, said = dict(c.execute(select(db.person.c.id, db.person.c.name).where(db.person.c.team_id == viewer.team_id)).all()), guesses(c, viewer.team_id)
     guess = lambda x: said.get(pair_id(*x))
     pairs = [x for x in pairs if guess(x) != "fine"]  # the hosted model saw no disagreement
-    pairs.sort(key=lambda x: guess(x) != "disagree")
+    pairs = guessed(c, viewer) + sorted(pairs, key=lambda x: guess(x) != "disagree")
     from .joins import _end
     return [{"a": _end(a, names), "b": _end(b, names)} for a, b in pairs[:most]]
 
@@ -360,20 +361,79 @@ def guesses(c: Connection, team_id: str) -> dict[tuple[str, str], str]:
     return {(r.id, r.versions): r.said for r in c.execute(select(db.clash_guess).where(db.clash_guess.c.team_id == team_id))}
 
 
+class _Open:
+    """Which pairs a person has not dealt with yet, and what the rules say about them."""
+
+    def __init__(self, c: Connection, viewer: Viewer):
+        from .joins import Joined
+        self.who, self.joined, self.said = viewer.person_id, Joined(c, viewer.team_id), answers(c, viewer.team_id)
+        self.links = {frozenset((x.from_id, x.to_card)) for x in c.execute(select(db.link).where(
+            db.link.c.team_id == viewer.team_id, db.link.c.kind.in_(("replaces", "relies_on"))))}
+
+    def compare(self, a, b) -> str | None:
+        """None: a person said something about it already, or is asked another question first."""
+        pair = frozenset((a.id, b.id))
+        if pair in self.said or pair in self.links:
+            return None
+        same = b.subject_key in self.joined.group(self.who, a.subject_key)
+        if not same and self.joined.answered(self.who, a.subject_key, b.subject_key):
+            return None  # someone said that these are different subjects
+        if not same and alike(a.subject, b.subject) >= SUGGEST and "limit" not in (a.type, b.type):
+            return None  # "Is this the same subject?" is asked first, and answers this
+        return compare(a, b, same)
+
+
+def related(c: Connection, viewer: Viewer, card_id: str, most: int = 8) -> list[tuple]:
+    """The cards nearest to this one of which the rules say nothing. Rare words that both use count most."""
+    from .record import LIVE
+    k = db.card.c
+    rows = c.execute(access.cards(viewer, k.status.in_(LIVE), k.type.in_(KINDS)).order_by(k.in_force.desc(), k.changed_at.desc()).limit(600)).all()
+    about = {r.id: set(ideas(f"{r.subject} {r.text} {r.value}")) for r in rows}
+    one = next((r for r in rows if r.id == card_id), None)
+    if one is None:
+        return []
+    many = Counter(w for x in about.values() for w in x)
+    weigh = lambda some: sum(math.log(1 + len(rows) / many[w]) for w in some)
+    left, near_ = _Open(c, viewer), []
+    for r in rows:
+        shared = about[r.id] & about[one.id]
+        if shared and r.id != one.id:
+            near_.append((alike(one.subject, r.subject) + weigh(shared) / max(0.01, min(weigh(about[r.id]), weigh(about[one.id]))), r.id, r))
+    out = []
+    for _, _, r in sorted(near_, key=lambda x: (-x[0], x[1])):
+        if len(out) == most:
+            break
+        if left.compare(one, r) == "":
+            out.append((one, r))
+    return out
+
+
+def guessed(c: Connection, viewer: Viewer) -> list[tuple]:
+    """Pairs of which the rules say nothing, but the hosted model saw a disagreement. Only while both cards are as they were."""
+    from .record import LIVE
+    g, k = db.clash_guess.c, db.card.c
+    found = c.execute(select(db.clash_guess).where(g.team_id == viewer.team_id, g.said == "disagree", g.card_a.is_not(None))
+                      .order_by(g.at.desc()).limit(200)).all()
+    if not found:
+        return []
+    ids = {i for x in found for i in (x.card_a, x.card_b)}
+    rows = {r.id: r for r in c.execute(access.cards(viewer, k.id.in_(ids), k.status.in_(LIVE)))}
+    pairs = [(rows[x.card_a], rows[x.card_b], x.versions) for x in found if x.card_a in rows and x.card_b in rows]
+    left = _Open(c, viewer)
+    return [(a, b) for a, b, versions in pairs if pair_id(a, b)[1] == versions and left.compare(a, b) == ""]
+
+
 def unsure(c: Connection, viewer: Viewer) -> list[tuple]:
     """Every pair that the rules would ask about, the ones that matter most first."""
-    from .joins import Joined
     from .record import LIVE
     k = db.card.c
     rows = c.execute(access.cards(viewer, k.status.in_(LIVE), k.type.in_(KINDS))
                      .order_by(k.in_force.desc(), k.changed_at.desc()).limit(600)).all()
-    joined, said = Joined(c, viewer.team_id), answers(c, viewer.team_id)
+    left = _Open(c, viewer)
     by_word = defaultdict(list)
     for r in rows:
         for word in set(ideas(r.subject)) | set(ideas(r.text)):
             by_word[word].append(r)
-    links = {frozenset((x.from_id, x.to_card)) for x in c.execute(select(db.link).where(
-        db.link.c.team_id == viewer.team_id, db.link.c.kind.in_(("replaces", "relies_on"))))}
     tried, found = set(), []
     for some in by_word.values():
         if len(some) > 40:
@@ -381,15 +441,10 @@ def unsure(c: Connection, viewer: Viewer) -> list[tuple]:
         for i, a in enumerate(some):
             for b in some[i + 1:]:
                 pair = frozenset((a.id, b.id))
-                if pair in tried or pair in said or pair in links:
+                if pair in tried:
                     continue
                 tried.add(pair)
-                same = b.subject_key in joined.group(viewer.person_id, a.subject_key)
-                if not same and joined.answered(viewer.person_id, a.subject_key, b.subject_key):
-                    continue  # someone said that these are different subjects
-                if not same and alike(a.subject, b.subject) >= SUGGEST and "limit" not in (a.type, b.type):
-                    continue  # "Is this the same subject?" is asked first, and answers this
-                if compare(a, b, same) == "ask":
+                if left.compare(a, b) == "ask":
                     found.append((not (a.in_force or b.in_force), -max(a.changed_at, b.changed_at), a.id, b.id, a, b))
     found.sort(key=lambda x: x[:4])
     return [(x[4], x[5]) for x in found]
