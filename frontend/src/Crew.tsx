@@ -95,7 +95,7 @@ export function CrewBoard({ act, say, reload }: { act: Act; say: (words: string)
   const newest = crew.runs.filter(r => r.ripple === crew.runs[0].ripple)
   return <section aria-labelledby="h-crew" className="crew">
     <h2 id="h-crew">What the agents did</h2>
-    <p>{crew.on ? <>Each agent keeps one small made-up file. A real AI model ({crew.model}) reads, plans and writes, with the same Atoll tools as any other AI. The Critic checks every file, and no agent can confirm work that failed. Nothing they write is ever run.</>
+    <p>{crew.on ? <>Each agent keeps one small made-up file. A real AI model ({crew.model}) reads, plans and writes, with the same Atoll tools as any other AI. The Critic checks every file. No agent can confirm work that failed the check, or that plain code cannot check. Nothing they write is ever run.</>
       : <><b>No AI model works here now.</b> {crew.why_off} A script finishes the work, and it is labelled “Simulated”.</>}</p>
     {newest.length ? <div className="works">{[...newest].reverse().map(r => <Work key={r.id} run={r} act={act} say={say} reload={reload} />)}</div>
       : <div className="works">{crew.files.map(f => <article key={f.id} className="work"><h3>{f.agent}<small>{f.name}</small></h3><p className="empty">Nothing to do yet. It keeps {f.about}.</p>

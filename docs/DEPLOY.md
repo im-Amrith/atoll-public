@@ -76,7 +76,7 @@ Only that team can use the token. Every other team reads public repositories wit
 
 ## The demo
 
-It is always on, and needs no setting. Each visitor gets a copy for 2 hours. At most 30 copies run at once, and one address can start 10 an hour. If `ADAPTION_API_KEY` and `ATOLL_HOSTED_MODELS` are set, the model is on in every copy, with limits of its own: 20 calls for a copy and 1 dollar a day for all copies. To change them, add `ATOLL_DEMO_CALLS` or `ATOLL_DEMO_DAY_DOLLARS`. With 0 dollars the rules answer. The limits of real teams are not touched.
+It is always on, and needs no setting. Each visitor gets a copy for 2 hours. At most 30 copies run at once, and one address can start 10 an hour. If `ADAPTION_API_KEY` and `ATOLL_HOSTED_MODELS` are set, the model is on in every copy, with limits of its own: 20 calls for a copy and 1 dollar a day for all copies. To change them, add `ATOLL_DEMO_CALLS` or `ATOLL_DEMO_DAY_DOLLARS`. The three real agents of a copy have 30 calls of their own, from the same dollar a day. Change that with `ATOLL_CREW_CALLS`. With 0 a script does their work and says “Simulated”. With 0 dollars the rules answer. The limits of real teams are not touched.
 
 ## If something goes wrong
 

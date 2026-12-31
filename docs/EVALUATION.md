@@ -17,6 +17,45 @@ How it was done: separate AI agents wrote the unseen examples before each measur
 | No hidden instruction, leaked key or crash succeeds | Every written attack in the tests fails. But 2 of 60 secrets were not recognised on the newest set, and 16 of 60 on the one before | ✕ **Not met** for secrets |
 | 30 characters at 60 frames a second | 61, on the author's laptop | ✓ Met |
 
+## The failure drill: real agents while things break
+
+Measured on 31 December 2026 with `eval/crew.py`. Each of 20 made-up changes ran in its own demo copy, on a real server process with Postgres and the real hosted model. In every one we broke something: once, several times, or all the time. A separate AI agent wrote the changes and the answer key, and the Critic never sees that key.
+
+| | First drill | **After the fixes, 20 new changes** |
+| --- | --- | --- |
+| Faults that hit | 75 | 79 |
+| Changes finished without a person | 10 | **9** |
+| Changes with a part handed to a person | 10 | **11** |
+| Stuck, or a damaged log | 0 | **0** |
+| Files that agents confirmed | 31 | 23 |
+| **Wrongly confirmed** | **8** | **0** |
+| Versions that the Critic refused | 27 | 25 |
+| Time for a change, middle and longest | 56 s, 155 s | 47 s, 160 s |
+| Model calls and cost, all 20 together | 221, $0.06 | 186, $0.05 |
+
+"Finished alone", with no fault and no retry, is 0 by design: every change was broken on purpose. In the second drill 15 single files were right at the first try.
+
+**The first drill failed our goal of 0.** The Critic's model passed backup commands that do not exist, a copy of a live SQLite file, and a refund time that changed from days to hours under programs that read days. By our reading, five of the eight were truly wrong, two had lost whom to write to, and in one the key was too strict. So the rule was turned around: **an agent may confirm only what plain code can check for certain, and everything else goes to a person.** That set was then spent, and a new agent wrote 20 new changes.
+
+| What we broke, second drill | Changes | Finished without a person | To a person | Wrongly confirmed |
+| --- | --- | --- | --- | --- |
+| Calls that never answer | 4 | 2 | 2 | 0 |
+| "Too many requests" | 4 | 2 | 2 | 0 |
+| Cut, odd or spoiled answers | 4 | 2 | 2 | 0 |
+| The server killed in the middle | 3 | 2 | 1 | 0 |
+| Lost connection to the model | 3 | 1 | 2 | 0 |
+| Lost connection to the database | 2 | 0 | 2 | 0 |
+
+**Read this with care:**
+
+- The price of 0 is that more goes to a person: every change to PayPal, Mollie, SQLite, DynamoDB, CockroachDB or SQL Server did. Atoll works alone with Postgres, MySQL, MariaDB, lengths of time and help texts.
+- We practised on six other changes and fixed what we saw before each drill. 20 changes are few, so 0 of 23 does not prove that a wrong one can never pass.
+- We also read all 23 confirmed files. One guide still calls the new backup file a "folder", and two help texts lost the words "move one of them". The key did not count these.
+- Nobody ran the code. The table's rule that stops a double booking stands in a comment, and a person must add it to the database.
+- When the model never answered, the script had no text for these unseen changes, so it handed them to a person instead of inventing one. For the demo's own change it finishes the work, labelled "Simulated".
+
+**Why Gemma 31B for the crew:** the smaller 26B model often wrote blanks without end when it had to return a whole file. The 31B model does that less often, and Atoll now cuts such an answer short and asks again.
+
 ## Privacy and hostile text
 
 These are ordinary tests in `backend/tests`. Each runs on SQLite and on Postgres, and all pass. They are attacks we thought of, not proof that none is left.
@@ -215,7 +254,9 @@ One hook takes about 5 ms with Atoll running and 1 ms with it stopped, measured 
 | Codex and Antigravity | **Not tested.** Their setup was tried against stand-ins, and follows their documentation |
 | Browser | Chrome at 1280 and 390 px, clicked through by a script. No other browser, phone or screen reader |
 | Hosted model | Measured with real calls on made-up data. Its switch, limits and failures are tested against a pretend server. On the live site it was checked on 31 December 2026 in a Test team, now deleted: a question in other words (1.4 s), a question with nothing recorded, a risky step (0.6 s), a harmless step, a disagreement in other words and a short import. All were right, but these are a few checks, not a measurement |
-| Demo | On the live site, 31 December 2026: a new copy took 0.4 to 0.8 s. From the first click to the end of the change, a script needed 28 s alone and about 40 s with two visitors at once. The free server has a tenth of a processor, so with many visitors at once it will be slower. That was not measured. The four questions of the guide were right with the model on, before and after the change on this laptop, and with it off on every day of the week. Forged address headers did not get around the limit of 10 copies an hour. The other people and AIs in it are a script |
+| Demo | On the live site, 31 December 2026: a new copy took 0.4 to 0.8 s. From the first click to the end of the change, a script needed 28 s alone and about 40 s with two visitors at once. The free server has a tenth of a processor, so with many visitors at once it will be slower. That was not measured. The four questions of the guide were right with the model on, before and after the change on this laptop, and with it off on every day of the week. Forged address headers did not get around the limit of 10 copies an hour. The people and two AIs in it are a script. That was measured before the real agents came |
+| The demo's real agents | The drill above. On this laptop the demo's own change took 13 to 40 s without faults. In Chrome at 1280 and 390 px |
+| Your own AI in a demo copy | The real Claude Code (2.1.358), connected with the line from the page: it read the reason, proposed a decision, asked another agent and got its answer, in 49 s. After the copy ended its key was refused. No other AI tool was tried |
 | Moving and merging chats | Clicked through in Chrome with a scripted AI, on this laptop, and moving also on the live site. **Not tested** with a real AI tool |
 | Island | Mouse, keyboard, touch and reduced motion, by a script in Chrome, one real change with two people and three scripted AIs, and one import and one moved chat coming by ship. Another person sees no sign of those ships. Replay: a test keeps what the page showed two people after each action, and the slider must show exactly that. 30 characters ran at 61 frames a second on the author's laptop (Intel Iris Xe). No other person has tried it |
 | Databases | Every database test runs on SQLite and on Postgres 18 |

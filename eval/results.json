@@ -1151,7 +1151,7 @@
       "wrongly_changed": 4
     }
   },
-  "crew_drill": {
+  "crew_drill_first_run_before_the_fixes": {
     "date": "2026-12-30 23:57 UTC",
     "changes": 20,
     "faults_that_hit": 75,
@@ -1361,6 +1361,218 @@
       }
     ],
     "set": "held_out_12",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6"
+  },
+  "crew_drill": {
+    "date": "2026-12-31 00:26 UTC",
+    "changes": 20,
+    "faults_that_hit": 79,
+    "finished alone": 0,
+    "finished after a retry": 9,
+    "finished by the script, labelled simulated": 0,
+    "handed to a person": 11,
+    "stuck": 0,
+    "wrongly confirmed": 0,
+    "logs_intact": 20,
+    "files": {
+      "alone": 15,
+      "retry": 8,
+      "script": 0,
+      "person": 18,
+      "stuck": 0,
+      "not told": 0
+    },
+    "versions_the_critic_refused": 25,
+    "seconds": {
+      "middle": 47.4,
+      "longest": 159.5,
+      "all": 918.5
+    },
+    "model_calls": 186,
+    "dollars": 0.0462,
+    "each": [
+      {
+        "fault": "timeout",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 8.3,
+        "calls": 8,
+        "cost": 0.00083
+      },
+      {
+        "fault": "too_many",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 57.4,
+        "calls": 11,
+        "cost": 0.001423
+      },
+      {
+        "fault": "broken",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 7.4,
+        "calls": 4,
+        "cost": 0.000311
+      },
+      {
+        "fault": "restart",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 11.0,
+        "calls": 3,
+        "cost": 0.000283
+      },
+      {
+        "fault": "lost_model",
+        "hit": 1,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 7.9,
+        "calls": 6,
+        "cost": 0.00057
+      },
+      {
+        "fault": "timeout",
+        "hit": 2,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 47.4,
+        "calls": 11,
+        "cost": 0.003386
+      },
+      {
+        "fault": "too_many",
+        "hit": 3,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 48.4,
+        "calls": 10,
+        "cost": 0.000755
+      },
+      {
+        "fault": "sabotage",
+        "hit": 2,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 37.5,
+        "calls": 14,
+        "cost": 0.002483
+      },
+      {
+        "fault": "restart",
+        "hit": 1,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 66.8,
+        "calls": 4,
+        "cost": 0.001627
+      },
+      {
+        "fault": "lost_database",
+        "hit": 1,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 23.6,
+        "calls": 11,
+        "cost": 0.002121
+      },
+      {
+        "fault": "timeout",
+        "hit": 4,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 59.5,
+        "calls": 12,
+        "cost": 0.003918
+      },
+      {
+        "fault": "too_many",
+        "hit": 6,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 67.8,
+        "calls": 16,
+        "cost": 0.001413
+      },
+      {
+        "fault": "broken",
+        "hit": 4,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 6.5,
+        "calls": 6,
+        "cost": 0.001809
+      },
+      {
+        "fault": "restart",
+        "hit": 2,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 103.7,
+        "calls": 6,
+        "cost": 0.002123
+      },
+      {
+        "fault": "lost_model",
+        "hit": 3,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 8.7,
+        "calls": 10,
+        "cost": 0.002933
+      },
+      {
+        "fault": "timeout",
+        "hit": 4,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 77.9,
+        "calls": 4,
+        "cost": 0.003299
+      },
+      {
+        "fault": "too_many",
+        "hit": 15,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 159.5,
+        "calls": 15,
+        "cost": -0.000161
+      },
+      {
+        "fault": "sabotage",
+        "hit": 14,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 57.0,
+        "calls": 14,
+        "cost": 0.00322
+      },
+      {
+        "fault": "lost_database",
+        "hit": 3,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 31.3,
+        "calls": 11,
+        "cost": 0.000813
+      },
+      {
+        "fault": "lost_model",
+        "hit": 10,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 30.9,
+        "calls": 10,
+        "cost": 0.009634
+      }
+    ],
+    "set": "held_out_13",
     "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6"
   }
 }

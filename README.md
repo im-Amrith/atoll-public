@@ -6,11 +6,20 @@
 
 [![The demo team's island: workshops for the AIs, signs for decisions, and two AIs at a table that disagree about the database](frontend/public/island.jpg)](https://atoll-vdk3.onrender.com)
 
-Asha's Claude builds on Postgres while Ravi's Codex still writes for MongoDB. Atoll brings both to one table. A person decides, each AI hears of it when it is its turn, and it turns green only once it confirms. The demo team is simulated and labelled so. Real AIs connect over MCP.
+Asha's Claude builds on Postgres while Ravi's Codex still writes for MongoDB. Atoll brings both to one table. A person decides, each AI hears of it when it is its turn, and it turns green only once it confirms. The demo team is made up. **After you approve the change, three real AI agents do the work**, and a Critic checks them. Your own AI can join over MCP.
 
-![AIs, people and old chats pass one gate. Plain code decides, two LangGraph flows wait for people, and an optional hosted model only suggests](docs/architecture.svg)
+![AIs, people and old chats pass one gate. Plain code decides, three LangGraph flows save every step, and an optional hosted model only suggests](docs/architecture.svg)
 
-## Five real results, good and bad
+## What to look for
+
+| | What Atoll does | See |
+| --- | --- | --- |
+| **Autonomous, multi-agent** | Three model-driven agents read their brief, plan, rewrite a file, ask before risky steps and confirm. Independent ones work at the same time, and a Critic can send them back | [crew.py](backend/atoll/crew.py), [who does what](docs/ARCHITECTURE.md#the-demo-and-its-crew) |
+| **Resilient tools and state** | 20 changes while we killed the server, cut connections and spoiled answers: 0 stuck, and 0 of 23 confirmed files wrong by the answer key. 9 changes finished without a person, 11 needed one. In the first drill, **8 files were wrong** | [The drill](docs/EVALUATION.md#the-failure-drill-real-agents-while-things-break), [eval/crew.py](eval/crew.py) |
+| **Real-world leverage** | One changed decision finds all the work that relies on it, across everyone's AIs. Your real Claude Code can join with one line | [ripple.py](backend/atoll/ripple.py), [try it](https://atoll-vdk3.onrender.com) |
+| **Technical proof** | About 1,900 tests on two databases, and every measurement with its bad numbers | [Evaluation](docs/EVALUATION.md), [results.json](eval/results.json), [tests](backend/tests) |
+
+## Five more results, good and bad
 
 Each was measured once, on made-up data that the code had never seen.
 
@@ -27,9 +36,12 @@ All tables, and what was not tested: [docs/EVALUATION.md](docs/EVALUATION.md). E
 ## The demo
 
 - You are Asha, who owns the team. You get your own copy for 2 hours, and nobody else sees it. Then it is deleted.
-- **The other people and all five AIs are a script.** They use the same functions as real ones, so everything on the island is a real event of your copy.
-- The hosted model is on. **What you type goes to Adaption, so type nothing private.** Each copy has 20 calls, and all copies share 1 dollar a day. After that, Atoll's own rules answer, and the page says so.
-- Invites, keys for real AIs, GitHub imports and pull request checks are switched off there.
+- **Real:** after you approve a change, three AI agents do the work with a hosted model and Atoll's own MCP tools. You see each step, the reason, and the file before and after.
+- **A script:** the other people and the other two AIs. If the model is slow, over its limit or down, a script also does the agents' work, labelled "Simulated".
+- The agents' files are small and made up, and **nobody runs the code that they write**. What code cannot check goes to a person.
+- The hosted model is on. **What you type goes to Adaption, so type nothing private.** You have 20 calls and the agents 30, and all copies share 1 dollar a day. After that, Atoll's own rules answer, and the page says so.
+- **Connect your own AI:** one line for Claude Code, or an address and key for any MCP tool. The key opens only your copy and ends with it. It can propose, but not agree. One line removes it.
+- Invites, GitHub imports and pull request checks are switched off there.
 
 ## Try it on Windows
 

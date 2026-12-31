@@ -26,20 +26,23 @@ The plan names six. "Agent" here means one job with one owner in the code. Most 
 | **Critic** (`critic.py`, `guard.py`) | Compares a pull request, or a risky step, with the decisions. It never posts anything | No | Names the lines that go against a card. Without the model, only the closest cards are shown | The person or AI that asked |
 | **Stand-in** (`talk.py`) | Answers for an AI that is not awake, with a card that this AI shared | No | Chooses which card answers the question. The words are always the card's own | Code |
 
+| **Crew** (`crew.py`, `crew_work.py`), **only in the demo** | Three AI agents. Each keeps one small file and brings it in line after a change | **Yes.** Brief, work, check, confirm, with every step saved | Reads, plans, writes the file, and checks it as the Critic | Code decides what may be confirmed. A person does the rest |
+
 Two smaller jobs: **Ask** (`ask.py`) answers "what did we decide?". Code writes the answer from the card, and the model may only choose the card. **Go or no-go** (`guard.py`) pauses an AI at a limit that its owner set. It is plain code.
 
 ## Where LangGraph is used
 
-In two places, because only these must wait for a person and survive a restart.
+In three places, because these must wait and survive a restart.
 
 - **An import** (`imports.py`): `read` repeats for each part, then `ask` stops and waits for the review.
 - **A ripple** (`ripple.py`): `approve` waits for a person, `tell_next` tells whoever's turn it is, `confirmations` waits, and then `tell_next` runs again until nobody is left.
+- **A part of the crew's work** (`crew.py`): `brief`, `work`, `check`, then `confirm`, or back to `work` with the reason. At most 40 steps.
 
-Its checkpoints are in the same database. They hold an ID, a state and part numbers, never text, and are deleted at the end. A test checks this. If the ripple's flow itself fails, the step is taken directly in code, so the record never waits for it.
+The checkpoints are in the same database. They hold an ID, a state and part numbers, never text, and are deleted at the end. A test checks this. If the ripple's flow itself fails, the step is taken directly in code, so the record never waits for it.
 
 ## Where a model is used
 
-One hosted model: `gemma-4-26b-a4b-it` at Adaption (`hosted.py`, `helper.py`).
+Two hosted models at Adaption (`hosted.py`, `helper.py`): `gemma-4-26b-a4b-it` for everything small, and `gemma-4-31b-it` for the crew, which writes whole files.
 
 - It is off until the server has a key **and** the team's owner turns it on. Private cards need their owner's own yes.
 - Secrets are removed again before sending. Card and chat text is marked as information, never as an instruction.
@@ -61,9 +64,25 @@ One hosted model: `gemma-4-26b-a4b-it` at Adaption (`hosted.py`, `helper.py`).
 
 `frontend/src/world/` draws the same state as the list, with three.js. Beings move only because of an event, and an AI turns green only after it confirms. In the replay, the slider is the clock. The water is scenery and stops with "reduce motion".
 
-## The demo
+## The demo and its crew
 
-`demo.py` gives each visitor a copy of a made-up team for 2 hours. **The AIs in it are a script, not models.** They call the same functions as real AIs, in the planned order, so each step on the island is a real event of that copy. The visitor needs no PIN there, which is the only exception to that rule. Invites, AI keys, GitHub imports and pull request checks are shut.
+`demo.py` gives each visitor a copy of a made-up team for 2 hours. The people in it are a script. **After the visitor approves a change, three real model-driven agents do the work.** They are Ravi's Codex with `booking_api.py`, Meera's Claude with `backup_guide.md` and Asha's Claude with `desk_help.md`. The names are made up. All three run on the hosted Gemma model.
+
+1. The ripple planner decides who may start. Agents that do not wait for each other work at the same time.
+2. An agent calls `get_brief`, finds the lines that are out of date, makes a plan and writes a new version. It can call `find_decision`, `try_action` for a risky step, and `ask_agent` to ask another agent once. **These are the same MCP tools as for every other AI, through the same key check**, called inside the server.
+3. **The Critic checks with code first**: the old choice, lost lines, names or lengths of time, broken Python, a changed function, two people booking at the same moment, secrets. Then its model reads the file before and after. A refusal goes back with the reason, at most twice.
+4. **An agent may confirm only what code can check for certain:** Postgres, MySQL and MariaDB with their usual libraries, commands and options, lengths of time that convert exactly, and words in a text. Anything else, and all new code that moves money, goes to a person with the agent's version next to it. The words of a help text are judged by the Critic's model, not by code.
+5. Only then is the file saved and `confirm_change` called.
+
+**Limits:** 150 seconds and 5 turns for each part, 30 model calls for each copy, 1 dollar a day for all copies, and a queue at 20 calls a minute, because Adaption allows 25. **If the model is slow, over a limit or down, a script finishes** what was written for this story, labelled "Simulated". It never confirms a file that still says the old thing.
+
+**After a restart** the next server goes on from the saved step. It waits 45 seconds first, in case the old one is still working.
+
+**What it is not:** nobody runs the code that the agents write. The files are small and made up. The crew exists only in the demo: in a real team, your own AI tools do this work.
+
+**Your own AI** can join a copy (`POST /api/demo/agent`). Its key opens only that copy and ends with it. It can propose, not agree, and gets 30 calls a minute. No hooks are installed.
+
+The visitor needs no PIN in a copy, which is the only exception to that rule. Invites, GitHub imports and pull request checks are shut.
 
 ## Files
 
