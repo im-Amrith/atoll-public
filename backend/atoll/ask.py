@@ -14,15 +14,16 @@ from .matcher import GENERIC, close, ideas
 from .subjects import _words
 
 MOST = 50
-SENT = 20  # cards that the hosted model may choose from
+SENT = 20  # cards that the hosted model may choose from in a large team
+ALL = 100  # with so many cards or fewer, it gets all that this person may see. In 13 of 15 misses the right card was not among the 20
 SURE, MAYBE = 0.6, 0.26
 CLOSED = ("replaced", "dropped")
 FIELDS = (("subject", 1.0), ("value", 0.95), ("text", 0.7), ("reason", 0.6), ("proof", 0.5))
 # Words that ask for a kind of card, not for a subject.
-OPEN = re.compile(r"(?i)\b(?:still open|open|pending|undecided|unresolved|not (?:yet )?(?:agreed|decided)|waiting|only proposed|baaki|baki)\b|बाकी|ബാക്കി")
+OPEN = re.compile(r"(?i)\b(?:still open|open|pending|undecided|unresolved|(?:just|only|still) proposals|not (?:yet )?(?:agreed|decided)|waiting|only proposed|baaki|baki)\b|बाकी|ബാക്കി")
 CHANGED = re.compile(r"(?i)\b(?:changed?|changes|replaced?|dropped|reversed|switched|badla|badle)\b|बदल|മാറ്റ|മാറി")
 OWNS = re.compile(r"(?i)\b(?:owns?|owned|owner|belongs? to)\b")
-AGREED = re.compile(r"(?i)\b(?:agreed?|approved?|sign(?:ed)? off(?: on)?|okayed|ok'?d)\b")
+AGREED = re.compile(r"(?i)\b(?:agreed?|approved?|sign(?:ed)? off(?: on)?|okayed|ok'?d)\b|सहमत|मंज़ूर|സമ്മതിച്ച|അംഗീകരിച്ച")
 # Said about a kind of card or a moment. Taken out before looking for the subject.
 ASIDE = re.compile(r"(?i)\b(?:waiting for (?:a|the|an) (?:yes|answer|approval|ok|decision)|only proposed|proposed|sign(?:ed)? off(?: on)?|"
                    r"(?:before|after|when|since) (?:he|she|they|[\w]+) (?:left|quit|joined|went)|yes or no|so far|as of now|in all|in total)\b")
@@ -192,7 +193,7 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
                     return False
             return True
 
-        sure = "recorded"
+        sure, plain = "recorded", False
         if topic.words:
             every = _find(c, viewer, topic, rows, 0)
             scored = [x for x in every if x[0] >= MAYBE]
@@ -218,15 +219,17 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
             found.sort(key=lambda r: _moment(r) or 0)
             total, found, sure = len(found), found[:MOST], "recorded" if found else "nothing"
         else:
+            plain = True
             found = sorted((r for r in rows if r.in_force), key=lambda r: -(r.agreed_at or 0))[:20]
             sure = "recorded" if found else "nothing"
         cards = record.show(c, viewer, found)
         sent = {}
-        if topic.words and rows and helper.on(store, c, viewer):
-            likely = [r for _, r in every if fits(r)] + [r for _, r in every if not fits(r)]
+        fitting = {r.id for r in rows if fits(r)} if span or named else set()
+        if (topic.words or plain and len(rows) <= ALL and about.strip()) and rows and helper.on(store, c, viewer):
+            likely = [r for _, r in every if fits(r)] + [r for _, r in every if not fits(r)] if topic.words else rows
             may = {r.id for r in helper.may_send(c, viewer, likely)}
             if all(x["id"] in may for x in cards):  # the rules' own answer is not a card that the model would never see
-                sent = {x["id"]: x for x in record.show(c, viewer, [r for r in likely if r.id in may][:SENT])}
+                sent = {x["id"]: x for x in record.show(c, viewer, [r for r in likely if r.id in may][:ALL if len(rows) <= ALL else SENT])}
     helped = ""
     if sent:
         try:
@@ -234,11 +237,13 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
         except hosted.Failed:
             pass
         else:
+            if len(ids) > 1 and fitting & set(ids):  # "agreed by Rehana in November" is for code to check
+                ids = [i for i in ids if i in fitting]
             helped, sure = hosted.COMPANY, {"answers": "recorded", "related": "unsure", "none": "nothing"}[fit]
             with db.reading(store.engine) as c:  # as they are now. Someone may have changed them meanwhile
                 there = c.execute(access.cards(viewer, k.id.in_(ids), k.status != "deleted")).all() if ids else []
                 there.sort(key=lambda r: (not _says(question, r.value), ids.index(r.id)))  # "Why MongoDB?" is about MongoDB, not about what replaced it
-                cards = record.show(c, viewer, there[:5 if sure == "recorded" else 3])
+                cards = record.show(c, viewer, there[:MOST if len(ids) > 5 else 5 if sure == "recorded" else 3])
             sure = sure if cards else "nothing"
     if not helped and sure == "unsure" and models.of(store):
         for card in cards:

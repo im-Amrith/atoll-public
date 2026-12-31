@@ -12,14 +12,15 @@ from . import access, db, helper, hosted, pack
 from .access import Refused, Viewer, digest
 from .joins import Joined
 from .record import Store, change, new_id, once, show, tidy
+from .redact import redact
 
 DAY = 86_400_000
 ROUNDS = 3
 
 
 def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list[str], key: str, open_: list[tuple[str, str]] = (), summary: str = "",
-         merged: bool = False) -> dict:
-    """The code is shown once. Only its hash is saved."""
+         merged: bool = False, chats: list[str] = ()) -> dict:
+    """The code is shown once. Only its hash is saved. chats: kept imports in which the new AI may look something up."""
     from .keys import _new
     goal, next_step, code = tidy("goal", goal, 300), tidy("next step", next_step, 300), _new("m")
     summary = tidy("summary", summary, 2000)
@@ -31,10 +32,13 @@ def make(store: Store, viewer: Viewer, goal: str, next_step: str, card_ids: list
     with change(store, viewer.team_id, viewer) as w:
         for card_id in dict.fromkeys([*ids, *(i for pair in open_ for i in pair)]):
             access.find_card(w.c, viewer, card_id)
+        chats = list(dict.fromkeys(chats))
+        if len(_kept_chats(w.c, viewer, chats)) != len(chats):
+            raise access.missing()
         made = new_id()
         once(w, viewer.person_id, key, "handoff", made)
         w.c.execute(insert(db.handoff).values(team_id=viewer.team_id, id=made, owner_id=viewer.person_id, code_hash=digest(code), goal=goal,
-                                              next_step=next_step, cards=json.dumps({"cards": ids, "open": [list(x) for x in open_], "merged": merged}), state="open", round=1, questions=0, created_at=w.now, summary=summary))
+                                              next_step=next_step, cards=json.dumps({"cards": ids, "open": [list(x) for x in open_], "merged": merged, "chats": chats}), state="open", round=1, questions=0, created_at=w.now, summary=summary))
         w.event("handoff_made", viewer.actor, only_for=viewer.person_id, other_id=made)
     return {"id": made, "code": code}
 
@@ -73,6 +77,17 @@ def _pack(c, viewer: Viewer, row) -> pack.Pack:
     instead = {a: b for a, b in instead.items() if b in force}
     made = pack.build(row.goal, row.next_step, [rows[i] for i in ids if i in rows and (i not in gone or i in instead)], {a: force[b] for a, b in instead.items()}, still_open)
     made.ended = [rows[i] for i in ids if i in gone and i not in instead]
+    chats = _kept_chats(c, viewer, kept.get("chats", []))
+    made.lookup = bool(chats)
+    if chats:  # decisions that came from the same chat, were not chosen for the pack, and changed since
+        rest = {r.id: r for r in c.execute(access.cards(viewer, k.owner_id == viewer.person_id, k.id.not_in(ids), k.status.in_(("dropped", "replaced")))
+                                           .order_by(k.changed_at.desc()).limit(200)) if len(r.proof) >= 12}
+        text = _old_chat(c, viewer, row) if rest else ""
+        rest = {i: r for i, r in rest.items() if r.proof in text}
+        now = _after(c, viewer, set(rest))
+        there = {r.id: r for r in c.execute(access.cards(viewer, k.id.in_(now.values())))} if now else {}
+        made.old += [(rest[a], there[b]) for a, b in now.items() if b in there]
+        made.ended += [r for i, r in rest.items() if i not in now]
     made.summary = row.summary
     return made
 
@@ -138,6 +153,50 @@ def take(store: Store, viewer: Viewer, code: str, known: str | None = None) -> d
                "next": "Read the pack. Then call answer_quiz with this handoff, this round and your answers by question ID, from what you now know."}
     _tell(store, viewer)
     return out
+
+
+def _kept_chats(c, viewer: Viewer, job_ids: list[str]) -> list[str]:
+    """Those of this person's own imports whose text they still keep."""
+    j = db.import_job.c
+    return list(c.scalars(select(j.id).where(j.id.in_(job_ids), j.team_id == viewer.team_id, j.owner_id == viewer.person_id,
+                                             j.keep.is_(True), j.state == "done").order_by(j.created_at, j.id))) if job_ids else []
+
+
+def _old_chat(c, viewer: Viewer, row) -> str:
+    """The text of the old chat, if its owner let this move look in it, and only while they keep it."""
+    p = db.import_part.c
+    return "\n".join(x for job in _kept_chats(c, viewer, json.loads(row.cards).get("chats", []))
+                     for x in c.scalars(select(p.text).where(p.job_id == job, p.team_id == viewer.team_id).order_by(p.number)))
+
+
+def look_up(store: Store, viewer: Viewer, handoff_id: str, question: str) -> dict:
+    """The new AI asks for something that is not in its pack. It gets the old chat's own words, or hears that it is not there."""
+    question = tidy("question", question, 600)
+    if not question:
+        raise Refused(422, "empty", "Ask a question first.")
+    with db.reading(store.engine) as c:
+        row = _mine(c, viewer, handoff_id)
+        if row.state not in ("running", "done") or row.created_at < store.clock() - 7 * DAY:
+            raise Refused(409, "over", "This move has ended. Its chat can no longer be looked up.")
+        text, changed = redact(_old_chat(c, viewer, row)), pack.changes(_pack(c, viewer, row))
+    if not text:
+        raise Refused(404, "no_text", "The old chat's text is not kept in Atoll, so it cannot be looked up. Ask your person.")
+    quotes, how = None, "words"
+    if helper.own_text(store, viewer):
+        try:
+            quotes, how = hosted.look(helper.of(store).asker(viewer), text, question), hosted.COMPANY
+        except hosted.Failed:
+            pass
+    if quotes is None:
+        quotes = pack.search(text, question)
+    with db.reading(store.engine) as c:  # the owner may have deleted the text or ended the move while the model was reading
+        row = _mine(c, viewer, handoff_id)
+        if row.state not in ("running", "done") or redact(_old_chat(c, viewer, row)) != text:
+            raise Refused(404, "no_text", "The old chat's text was deleted or changed a moment ago. Ask your person.")
+    return {"found": bool(quotes), "quotes": [redact(x) for x in quotes], "changed_since": changed, "note": pack.NOTE,
+            "message": ("These are the old chat's own words. " + ("They only share words with your question, so check that they answer it. " if how == "words" else "")
+                        if quotes else "Not found in the old chat. Do not guess. Ask your person. ")
+            + ("The team changed some things since then: see changed_since. It comes before the old words." if changed else "")}
 
 
 def answer(store: Store, viewer: Viewer, handoff_id: str, number: int, answers: dict[str, str]) -> dict:

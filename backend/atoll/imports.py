@@ -799,6 +799,8 @@ def finish(store: Store, viewer: Viewer, job_id: str, keep_text: bool) -> dict:
         stopped = job.state in ("cleaning", "reading")
         start_from = {} if stopped or job.finished_at else _to_move(w.c, job)
         keep_text = keep_text and not stopped
+        if start_from and keep_text:
+            start_from["chat"] = job.id
         _forget(w.c, [job.id], keep_text)
         w.c.execute(update(db.import_job).where(j.id == job.id).values(
             state="stopped" if stopped else "done", keep=keep_text, delete_at=None, finished_at=job.finished_at or w.now))

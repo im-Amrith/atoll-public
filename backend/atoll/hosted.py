@@ -86,11 +86,11 @@ def _inside(value) -> str:
 
 PICK = _object(cards={"type": "array", "items": TEXT}, fit={"type": "string", "enum": ["answers", "related", "none"]})
 PICK_RULES = (
-    "A team keeps cards about what it decided. You get a question and up to 20 cards. Say which cards answer it, by their IDs. "
+    "A team keeps cards about what it decided. You get a question and their cards. Say which cards answer it, by their IDs. "
     "The question may use other words or another language than the card. "
     'fit is "answers" only if someone who reads those cards learns exactly what the question asks for, about the same thing, place and time. '
     'It is "related" if a card is about the same matter but does not say it. It is "none" if no card is about it. '
-    "Give the one best card first. Add others only if the question asks for several things. "
+    "Give the one best card first. Add others only if the question asks for several things. If it asks for a list, give every card that belongs in it. "
     "Prefer a card that is in force over one that was replaced or dropped, unless the question asks about the past. "
     "A card that is only proposed or disputed answers a question about it too: the reader sees its state. Never guess.")
 
@@ -99,7 +99,7 @@ def pick(ask, question: str, about: str, cards: list[dict]) -> tuple[list[str], 
     """(the IDs of the cards that answer, how well they fit). ask(rules, words, shape, tokens) makes the call."""
     short = {f"k{n}": card["id"] for n, card in enumerate(cards, 1)}
     lines = "\n".join(_inside({"id": s} | {k: v for k, v in card.items() if k != "id" and v}) for s, card in zip(short, cards))
-    said = ask(PICK_RULES, f"<question>{_inside(question)}</question>\n<about>{_inside(about)}</about>\n<cards>\n{lines}\n</cards>", PICK, 200)
+    said = ask(PICK_RULES, f"<question>{_inside(question)}</question>\n<about>{_inside(about)}</about>\n<cards>\n{lines}\n</cards>", PICK, 400)
     ids = said.get("cards")
     if said.get("fit") not in ("answers", "related", "none") or not isinstance(ids, list):
         raise Failed("another shape")
@@ -186,6 +186,27 @@ def summary(ask, text: str) -> str:
         raise Failed("another shape")
     said = " ".join(said.split())
     return said if len(said) <= LONGEST_SUMMARY else said[:LONGEST_SUMMARY].rsplit(". ", 1)[0][:LONGEST_SUMMARY - 1] + "."
+
+
+LOOKED = _object(quotes={"type": "array", "items": TEXT})
+LOOK_RULES = (
+    "Someone continues the work of an old chat and asks one question about it. Copy from <chat> the lines that answer it, letter for letter, at most 4. "
+    "If the matter came up more than once, copy the last thing they said about it too, because that is what holds. "
+    "If the question names another thing, place or person than the chat does, or the chat does not say it, give an empty list. Never guess.")
+
+
+def look(ask, text: str, question: str) -> list[str]:
+    """The lines of an old chat that answer a question. Only what is in it, word for word. An empty list: it does not say."""
+    from .pack import lines, search
+    if len(text) > MOST_TO_SUMMARISE:
+        text = "\n".join(search(text, question, 60))
+    said = ask(LOOK_RULES, f"<question>{_inside(question)}</question>\n<chat>\n{text}\n</chat>", LOOKED, 700).get("quotes")
+    if not isinstance(said, list):
+        raise Failed("another shape")
+    every = lines(text)
+    found = {n for x in said[:8] if isinstance(x, str) and len(" ".join(x.split())) > 2
+             for n, line in enumerate(every) if " ".join(x.split()) in " ".join(line.split()) or len(line) > 20 and " ".join(line.split()) in " ".join(x.split())}
+    return [every[n] for n in sorted(found)][-6:]
 
 
 def where(source: str, quote: str) -> tuple[int, int] | None:

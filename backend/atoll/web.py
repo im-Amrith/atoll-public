@@ -722,6 +722,7 @@ class Move(BaseModel):
     open: Annotated[list[tuple[Id, Id]], Field(max_length=50)] = []
     summary: Text = ""
     merged: bool = False
+    chats: Annotated[list[Id], Field(max_length=10)] = []
 
 
 class Sides(BaseModel):
@@ -816,7 +817,7 @@ def handoffs(person: PersonIn, store: StoreIn) -> dict:
 
 @router.post("/handoffs")
 def make_handoff(person: PersonIn, body: Move, store: StoreIn, key: Key) -> dict:
-    return handoff.make(store, person.viewer, body.goal, body.next_step, body.cards, key, body.open, body.summary, body.merged)
+    return handoff.make(store, person.viewer, body.goal, body.next_step, body.cards, key, body.open, body.summary, body.merged, body.chats)
 
 
 @router.post("/handoffs/compare")

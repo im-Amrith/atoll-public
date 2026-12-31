@@ -22,8 +22,8 @@ import httpx  # noqa: E402
 from atoll import hosted  # noqa: E402
 
 LEDGER, KEPT = ROOT / ".cache" / "adaption_ledger", ROOT / ".cache" / "adaption_calls"
-MOST = 50.0  # dollars, for everything before training
-PACE = 2.6  # seconds between two calls. The free plan allows 25 calls a minute for the whole account, so run one of these at a time
+MOST = 5.0  # dollars, for this round of improvements
+PACE = 4.0  # seconds between two calls. The free plan allows 25 a minute for the whole account, and the live demo needs its share
 STARTED = round(time.time())
 lock = threading.Lock()
 
@@ -40,9 +40,26 @@ def spent() -> float:
     return sum(json.loads(x)["cost"] for f in LEDGER.glob("*.jsonl") for x in f.read_text().splitlines())
 
 
+def _place() -> float:
+    """Seconds until this call may start. All programs that run at the same time share the places."""
+    file, gate = ROOT / ".cache" / "next_call", ROOT / ".cache" / "next_call.lock"
+    while True:
+        try:
+            os.close(os.open(gate, os.O_CREAT | os.O_EXCL))
+            break
+        except (FileExistsError, PermissionError):
+            time.sleep(.02)
+    try:
+        now = time.time()
+        at_ = max(float(file.read_text()) + PACE if file.exists() else 0.0, now)
+        file.write_text(str(at_))
+        return at_ - now
+    finally:
+        gate.unlink()
+
+
 class Asker:
     """Makes the calls, writes down what each cost, and stops at the limit."""
-    next = 0.0  # when the next call may start, for all askers together
 
     def __init__(self, model: str, what: str):
         self.model, self.what, self.web, self.key = model, what, httpx.Client(), key()
@@ -58,10 +75,9 @@ class Asker:
         for turn in range(4):
             with lock:
                 if spent() > MOST:
-                    raise SystemExit("The limit of 50 dollars is reached.")
-                Asker.next = max(Asker.next + PACE, time.monotonic())
-                wait = Asker.next - time.monotonic()
-            time.sleep(wait if wait > 0 else 0)
+                    raise SystemExit("The limit of 5 dollars is reached.")
+                wait = _place()
+            time.sleep(wait)
             began, cost, said = time.perf_counter(), 0.0, None
             try:
                 said, cost = hosted.call(self.web, self.key, self.model, rules, words, shape, tokens, 60)

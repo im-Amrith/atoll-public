@@ -23,6 +23,7 @@ export function Move({ act, tick, cards, me, from, onUsed, first, demo }: { demo
   const [code, setCode] = useState('')
   const [open, setOpen] = useState<[Brief, Brief][]>([])
   const [merged, setMerged] = useState(false)
+  const [look, setLook] = useState(true)
   const seen = useRef(false)
   useEffect(() => { // from the island: go to the move that was clicked
     const at = !seen.current && first && document.getElementById('move-' + first)
@@ -48,13 +49,15 @@ export function Move({ act, tick, cards, me, from, onUsed, first, demo }: { demo
         </div>}
         {!code && (live.length === 0 ? <p className="empty">There are no cards yet. Import the old chat first.</p>
           : <Form button={picked.length ? `Make a starter pack from ${picked.length} ${picked.length === 1 ? 'card' : 'cards'}` : 'Make the starter pack'} onSend={async () => {
-            const made = await act<{ code: string }>('/api/handoffs', { goal, next_step: next, cards: picked.map(c => c.id), open: open.map(([a, b]) => [a.id, b.id]), summary, merged })
+            const made = await act<{ code: string }>('/api/handoffs', { goal, next_step: next, cards: picked.map(c => c.id), open: open.map(([a, b]) => [a.id, b.id]), summary, merged, chats: from?.chat && look ? [from.chat] : [] })
             setCode(made.code); setGoal(''); setNext(''); setSummary(''); setChosen(new Set()); setOpen([]); setMerged(false); onUsed(); await load()
           }}>
             {from && <p>These are words from the chat you imported. Change them until they are right.</p>}
             <Field label="What is the goal?" value={goal} onChange={setGoal} max={300} required />
             <Field label="What should happen next?" value={next} onChange={setNext} max={300} required />
             {from?.summary && <Field label="Summary by Adaption’s model" hint="It may be wrong. Read it, change it, or empty it. The pack says that the cards come first." value={summary} onChange={setSummary} max={2000} long />}
+            {from?.chat && <label className="check"><input type="checkbox" checked={look} onChange={e => setLook(e.target.checked)} />
+              <span>Let the new AI look things up in the old chat <small>It gets short exact quotes. This ends when you delete the text you kept, end this move, or after 7 days.</small></span></label>}
             <NoPasswords />
             <fieldset className="choose"><legend>Which cards go along?</legend>
               <button type="button" className="second" onClick={() => setChosen(new Set(live.filter(c => c.owner === me).map(c => c.id)))}>Choose all of mine</button>
