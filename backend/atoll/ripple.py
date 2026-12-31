@@ -454,6 +454,19 @@ def _keeper(c: Connection, p) -> tuple[str | None, str]:
     return agent or None, owner
 
 
+def _keepers(c: Connection, team_id: str):
+    """The same answer as _keeper, for many parts of one team, with three questions in all. Only inside one reading."""
+    a, q = db.agent.c, db.person.c
+    left = set(c.scalars(select(q.id).where(q.team_id == team_id, q.left_at.is_not(None))))
+    works = set(c.scalars(select(a.id).where(a.team_id == team_id, a.stopped_at.is_(None))))
+    owner = c.scalar(select(db.team.c.owner_id).where(db.team.c.id == team_id))
+
+    def keeper(p) -> tuple[str | None, str]:
+        gone = p.person_id in left
+        return p.agent_id if p.agent_id in works and not gone else None, owner if gone and not p.only_for else p.person_id
+    return keeper
+
+
 def confirm(store, viewer: Viewer, part_id: str, result: str = "changed") -> dict:
     """An AI, or the person who looks after a part without one, says that it caught up."""
     with record.change(store, viewer.team_id, viewer) as w:
@@ -688,7 +701,7 @@ def listed(c: Connection, viewer: Viewer, most: int = 12, taken: bool = False) -
     rows = c.execute(select(db.ripple).where(r.team_id == viewer.team_id, r.state.in_((*OPEN, "done", "taken")) if taken else r.state != "taken")
                      .order_by(r.state.in_(OPEN).desc(), r.opened_at.desc()).limit(most)).all()
     ais, people = _people(c, viewer.team_id)
-    out = []
+    keeper, out = _keepers(c, viewer.team_id), []
     for row in rows:
         changed, seen = _changed(c, row), ""
         cards = {x.id: x for x in c.execute(access.cards(viewer, k.id.in_([row.card_id, *changed])))}
@@ -707,7 +720,7 @@ def listed(c: Connection, viewer: Viewer, most: int = 12, taken: bool = False) -
             items, untouched = [], row.untouched or 0
         names = _describe(c, viewer, {i for p in parts for i in (p.item_id, p.via, *json.loads(p.after)) if i})
         for p in parts:
-            agent, person = (p.agent_id, p.person_id) if taken else _keeper(c, p)  # the past keeps who was told then
+            agent, person = (p.agent_id, p.person_id) if taken else keeper(p)  # the past keeps who was told then
             items.append(names.get(p.item_id, {"name": "A deleted card", "type": "card"}) | {
                 "id": p.item_id, "part": p.id, "group": "must" if p.place or p.note else p.grp, "why": _reason(p.why, names.get(p.via, {}).get("name")),
                 "because": p.why, "place": p.place, "after": [names[i]["name"] for i in json.loads(p.after) if i in names], "circle": bool(p.circle),

@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 from test_attack_8 import HELP, MYSQL, PY, WRONG, passes
+from test_crew import ready, visitor  # noqa: F401
 from test_crew_work import read, swap
+from test_demo import stage  # noqa: F401
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "eval"))
 import try_api  # noqa: E402
@@ -85,3 +87,24 @@ def test_a_help_text_keeps_what_people_do():
 def test_a_method_that_does_not_exist_is_refused(before, after):
     """A real agent wrote .all() for the demo's own change, and both checks let it through."""
     assert not passes(PY, swap(PY, (before, after), after=True), "Postgres")
+
+
+def test_the_quick_keeper_says_the_same_as_the_slow_one(ready):
+    """The page asks for all parts at once, because one question for each part was too slow on the free server."""
+    from types import SimpleNamespace as Part
+
+    from atoll import db, ripple
+    from sqlalchemy import select, update
+    asha = visitor(ready)
+    team = asha.state()["team"]["id"]
+    with ready.engine.begin() as c:
+        people = list(c.scalars(select(db.person.c.id).where(db.person.c.team_id == team)))
+        agents = list(c.scalars(select(db.agent.c.id).where(db.agent.c.team_id == team)))
+        c.execute(update(db.person).where(db.person.c.id == people[-1]).values(left_at=1))
+        c.execute(update(db.agent).where(db.agent.c.id == agents[0]).values(stopped_at=1))
+        quick = ripple._keepers(c, team)
+        for person in people:
+            for agent in (None, "gone", *agents):
+                for only in (None, person):
+                    p = Part(team_id=team, person_id=person, agent_id=agent, only_for=only)
+                    assert quick(p) == ripple._keeper(c, p)

@@ -26,13 +26,14 @@ function Pages() {
   const [view, setView] = useState<'loading' | 'out' | 'in'>('loading')
   const [problem, setProblem] = useState('')
   const [fresh, setFresh] = useState('') // a new personal key, shown once
-  const newest = useRef(0)
+  const newest = useRef(0), took = useRef(0) // how long the last look took, in milliseconds
   const loading = useRef<Promise<void> | null>(null), again = useRef<Promise<void> | null>(null)
 
   const load = useCallback(async () => {
-    const mine = ++newest.current
+    const mine = ++newest.current, start = Date.now()
     try {
       const next = await get<State>('/api/state')
+      took.current = Date.now() - start
       if (mine !== newest.current) return // a later request already answered
       setState(next)
       hadDemo(!!next.demo)
@@ -64,7 +65,7 @@ function Pages() {
   useEffect(() => {
     if (view !== 'in') return
     let wait = 0
-    const soon = () => { clearTimeout(wait); wait = window.setTimeout(() => void reload(), calm) }
+    const soon = () => { clearTimeout(wait); wait = window.setTimeout(() => void reload(), Math.max(calm, Math.min(6000, 2 * took.current))) } // a busy server is asked less often
     let live: EventSource, again = 0
     function connect() {
       live = new EventSource('/api/live')
