@@ -101,7 +101,7 @@ function Review({ id, act, tick, reload, onBack }: { id: string; act: Act; tick:
       {skipped.length > 0 && <details><summary>Skipped ({skipped.length})</summary><ul className="plain">{skipped.map(f => (
         <li key={f.id}>“{f.proof}” <button className="link" onClick={() => act(`/api/imports/${id}/finds/${f.id}/skip?back=true`).then(again, again)}>Bring back</button></li>))}</ul></details>}
       {job.state === 'review' && <Form button="Finish this review" onSend={async () => { onBack((await act<{ move: Partial<ToMove> }>(`/api/imports/${id}/finish`, { keep_text: keep })).move) }}>
-        <p>{keep ? 'Atoll keeps the text, without the secrets it found. Only you can read it.' : 'Finishing deletes the imported text and everything you did not keep.'}
+        <p>{keep ? 'Atoll keeps the text, without the secrets it found. Only you can read it, and an AI only if you let it look something up when you move this chat.' : 'Finishing deletes the imported text and everything you did not keep.'}
           {!keep && job.delete_at && ` Without that, it is deleted on ${new Date(job.delete_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.`}</p>
         <label className="check"><input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} /> Keep the imported text</label></Form>}
       {busy(job) && <Form button="Stop and delete it" tone="stop" onSend={async () => { await act(`/api/imports/${id}/finish`); onBack() }} />}
