@@ -71,6 +71,11 @@ def serve(folder: Path) -> None:
                         lambda: httpx.Response(200, json={"choices": [{"message": {"content": '{"verdict": "great", "calls": [{"tool": "drop_table"}]}'}}], "usage": usage}, request=request),
                         lambda: httpx.Response(502, text="<html>Bad gateway</html>", request=request)][n % 3]()
             reply = super().handle_request(request)
+            raw = json.loads(reply.read()) if reply.status_code == 200 else {}
+            choice = (raw.get("choices") or [{}])[0]
+            if raw and choice.get("finish_reason") != "stop":
+                with (folder / "odd.txt").open("a", encoding="utf-8") as f:
+                    f.write(f"--- {choice.get('finish_reason')} {raw.get('usage')}\n{choice['message']['content'][-700:]!r}\n")
             if kind == "sabotage":  # a true answer, with its file spoiled: the old version, or only half of the new one
                 body = json.loads(reply.read())
                 try:

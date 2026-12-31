@@ -463,5 +463,5 @@ def test_new_code_that_moves_money_waits_for_a_person(ready):
     change(asha)
     rest(ready, asha)
     run = run_of(asha, "booking_api.py")
-    assert run["state"] == "person" and "moves money" in run["reason"]
+    assert run["state"] == "person" and "paypal" in run["reason"]
     assert next(f["text"] for f in crew_of(asha)["files"] if f["name"] == "booking_api.py") == old

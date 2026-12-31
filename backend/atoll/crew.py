@@ -261,9 +261,9 @@ class Crew:
         h, bad, beat = helper.of(self.store), 0, time.monotonic()
         ask = h.asker(x.viewer, PATIENCE, crew=True)
 
-        def counted(*words):
+        def counted(rules, words, *rest):
             self.calls[x.id] = self.calls.get(x.id, 0) + 1
-            return ask(*words)
+            return ask(rules, words + ("\n<note>Your last answer was not usable JSON. Write it on one line, without empty lines.</note>" if bad else ""), *rest)
         while True:
             if self.stopping.is_set():
                 raise Closing
@@ -290,7 +290,7 @@ class Crew:
                     self.stopping.wait(min(3, error.wait or 3))
                     continue
                 bad += 1
-                log.info("The crew's model gave no usable answer: %s", why)
+                log.warning("The crew's model gave no usable answer: %s", why)
                 self.step(x, "model_failed", "The AI model did not answer properly." if bad < 3 else "The AI model failed three times.", ok=False)
                 if bad >= 3:
                     raise Off("The AI model failed three times.") from None
@@ -336,7 +336,7 @@ class Crew:
         before = [{"tool": d.kind, "why": d.why, "result": d.said[:700]} for d in done if d.kind not in ("get_brief", "found", "plan", "model_failed")][-10:]
         text = x.row.draft or x.file.text
         brief = {"your_task": x.brief["your_part"], "what_to_do": x.brief["what_to_do"], "decision_now": x.brief["decision_now"], "decision_before": x.brief["decision_before"],
-                 "other_decisions_in_force": x.decisions, "other_agents": x.others, "names_to_keep": dict(zip(("server", "database"), crew_work.addresses(x.row.old))),
+                 "other_decisions_in_force": x.decisions, "other_agents": x.others, "names_to_keep": dict(zip(("server", "database"), crew_work.addresses(x.row.old))) | {"user": "none, leave it out"},
                  "turns_left": TURNS - turns, "questions_left": max(0, ASKS - sum(d.kind == "ask_agent" for d in done))}
         said = self.think(x, lambda ask: crew_work.work(ask, x.agent.name, x.file.name, text, brief, before))
         lines = text.split("\n")
@@ -419,10 +419,12 @@ class Crew:
             found.append("Atoll said to ask a person before the risky step, and the new file does not say that a person must agree first.")
         if found:
             return self._no(x, "critic_code", found)
-        if line := crew_work.moves_money(x.file.name, old, new):
-            self.step(x, "critic_code", "New code that moves money always goes to a person.", line, False)
-            self.end(x.id, "person", f"{x.file.name} has new code that moves money: “{line}”. Nobody has run it, and Atoll cannot prove that it is right, so no AI may confirm it. "
-                     "A person has to write or check this part. The file stays as it was.")
+        why = crew_work.cannot_check(x.file.name, old, new, before, now)
+        if why and crew_work.product(now) and "moves money" not in why:  # a database that Atoll knows, so the agent can do it in a way that can be checked
+            return self._no(x, "critic_code", [why + " Use the plain commands and the usual library, without extras."])
+        if why:
+            self.step(x, "critic_code", "No AI may confirm what code cannot check. This goes to a person.", why, False)
+            self.end(x.id, "person", f"{why} So no AI may confirm this version of {x.file.name}. Look at it below. The file itself stays as it was, until a person changes it.")
             record.activity(self.store, x.agent, "waiting")
             return "end"
         self.step(x, "critic_code", "Plain code looked for the old choice, lost parts and broken code.", "Nothing found.")

@@ -29,8 +29,8 @@ WORK_RULES = (
     "calls: the tools you use now, in order. why: the reason in at most 12 words, for people who watch.\n"
     "edit_file: put the whole new file in new_file, one line after the other, without line numbers, and leave text empty. Leave new_file empty if you do not edit now. Change every line that depends on the old decision: names, commands, code, imports, comments and "
     "what the text says about how things behave. The new choice may work differently, so do not just swap the name: use its own usual commands and code, which you know, and make sure "
-    "that what the decision promises really happens, also when two people act at the same moment. Looking whether something is there and then adding it are two steps, and SELECT … FOR UPDATE locks no row that does not exist yet. Let the database refuse the second one in one step, such as INSERT … ON CONFLICT (columns) DO NOTHING, and say in a comment which rule the table needs. Never write a password or a user name. Use the names in names_to_keep exactly, also those of tables and folders in your file, and give the server and the database in every command that needs them. Keep every other line, heading, function name and "
-    "parameter exactly as it is. Do not mention the old choice any more.\n"
+    "that what the decision promises really happens, also when two people act at the same moment. Looking whether something is there and then adding it are two steps, and SELECT … FOR UPDATE locks no row that does not exist yet. Let the database refuse the second one in one step, such as INSERT … ON CONFLICT (columns) DO NOTHING in Postgres or INSERT IGNORE in MySQL, and say in a comment which rule the table needs. Never write a password or a user name, so no -U, -u or user=. Use the names in names_to_keep exactly, also those of tables and folders in your file, and give the server and the database in every command that needs them. Keep every other line, heading, function name, constant with its unit, and "
+    "parameter exactly as it is, and keep who to call or write to when something goes wrong. Do not mention the old choice any more.\n"
     "find_decision: text is a question about what the team decided. "
     "ask_agent: to is the name of another agent, text is one question that only that agent can answer. Use it when your file says that another agent keeps something you need, such as an address, and then edit in your next turn. "
     "Never ask for commands or code that you know yourself, and never when questions_left is 0. "
@@ -56,6 +56,7 @@ CHECK_RULES = (
     "<new_file> should be in line with <now>, and must otherwise say and do the same as <old_file>. "
     "Look for: something that still depends on the old choice, code or commands that cannot work with the new choice, a step or a fact that was lost or invented, "
     "a change that the decision does not ask for, and code or text that does not really do what <now> promises. problems: each with a short quote from the new file and the reason in at most 20 words. "
+    'Text that tells people what to do or whom to write to if something goes wrong all the same is right, also when it should not happen any more. '
     'Leave out matters of taste and things that were already so in the old file. verdict: "fail" only if there is a real problem, else "pass".')
 
 WARNED = " Atoll asked for one addition: the new file says that a person must agree before a step that is hard to undo. That is right and not a problem."
@@ -123,7 +124,10 @@ def verdict(ask, rules: str, words: str) -> list[str]:
 
 
 def check_file(ask, before: list, now: list, old: str, new: str, warned: bool = False) -> list[str]:
-    return verdict(ask, CHECK_RULES + (WARNED if warned else ""), f"<before>{_inside(before)}</before>\n<now>{_inside(now)}</now>\n<old_file>\n{_inside(old)}\n</old_file>\n<new_file>\n{_inside(new)}\n</new_file>")
+    found = verdict(ask, CHECK_RULES + (WARNED if warned else ""), f"<before>{_inside(before)}</before>\n<now>{_inside(now)}</now>\n<old_file>\n{_inside(old)}\n</old_file>\n<new_file>\n{_inside(new)}\n</new_file>")
+    # code insists that these names stay, so a line that names them is no reason to refuse. The two parts of the Critic must not contradict each other
+    keep = _people(old)
+    return [x for x in found if not any(re.search(rf"^“[^”]*\b{re.escape(n)}\b", x) for n in keep)]
 
 
 def check_card(ask, before: list, now: list, card: dict) -> list[str]:
@@ -166,6 +170,12 @@ def addresses(text: str) -> list[str]:
     return list(dict.fromkeys(x for row in found for x in row if x))
 
 
+def _people(text: str) -> list[str]:
+    """Names of people and places: words with a capital letter inside a sentence, outside of commands and headings."""
+    plain = re.sub(r"`[^`]*`", " ", "\n".join(x for x in text.split("\n") if not x.startswith(("#", "**"))))
+    return list(dict.fromkeys(re.findall(r"(?<=[a-z,] )([A-Z][a-z]{2,})\b", plain)))
+
+
 def check_with_code(name: str, old: str, new: str, before: str, now: str) -> list[str]:
     """Reasons why this file cannot be in line. before and now are the values of the decision. Never proves that it is right."""
     out, stale, fresh = [], marks(before, now), marks(now, before)
@@ -196,6 +206,10 @@ def check_with_code(name: str, old: str, new: str, before: str, now: str) -> lis
             return [*out, f"The file is not valid Python: {getattr(error, 'msg', 'error')} in line {getattr(error, 'lineno', '?')}."]
         if missing := [f"{n}({', '.join(a)})" for n, a in _shape(ast.parse(old)) if (n, a) not in _shape(tree)]:
             out.append("Other programs call these functions, and they are gone or changed: " + ", ".join(missing) + ".")
+        def constants(x):
+            return {t.id for n in x.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name) and t.id.isupper()}
+        if gone := constants(ast.parse(old)) - constants(tree):
+            out.append(f"Other programs may read {sorted(gone)[0]}. Keep this name and its unit, and change only its value.")
         out += _names(tree) + _races(old, new)
     else:
         same = [x for x in old.split("\n") if x.strip() and not any(m.search(x) for m in stale)]
@@ -209,6 +223,14 @@ def check_with_code(name: str, old: str, new: str, before: str, now: str) -> lis
                     lost.append(x)
         if lost:  # a line may get other words. Whether they are right is for the Critic's model
             out.append("A line that has nothing to do with the change is lost: “" + lost[0][:80] + "”.")
+        if names := [x for x in _people(old) if not any(m.search(x) for m in stale) and not re.search(rf"\b{re.escape(x)}\b", new)]:
+            out.append(f"{names[0]} is no longer in the file. Keep what the file tells people to do, also when it should happen less often now.")
+        numbers = [h for x in same for h in lengths(x)]
+        if [h for h in numbers if h not in lengths(new)]:
+            out.append("A length of time that has nothing to do with the change is gone or different.")
+        if was and (need := [h for h in lengths(now) if h not in lengths(new)]):
+            out.append(f"The new length of time is not in the file: {need[0]} hours, from “{now}”.")
+
         def heads(text):
             return [x for x in text.split("\n") if x.startswith(("#", "**"))]
         if len(heads(new)) < len(heads(old)):  # one may change its words, when the change is about it
@@ -216,13 +238,103 @@ def check_with_code(name: str, old: str, new: str, before: str, now: str) -> lis
     return out
 
 
-def moves_money(name: str, old: str, new: str) -> str:
-    """A new line of code that pays, charges or refunds. Nobody runs the code, and neither a rule nor a model can prove that such a call is right."""
-    if not name.endswith(".py"):
+# What an agent may confirm at all. In the first drill the Critic's model passed commands that do not exist. So an agent confirms only what the
+# code below can check for certain. Everything else is not refused, but goes to a person together with the agent's version.
+
+_OPTIONS_PG = {"-h", "-d", "-f", "-F", "-p", "-c", "-Fc", "-Fd", "-Ft", "-Fp", "--host", "--dbname", "--file", "--format", "--port", "--clean", "--if-exists", "--no-owner", "--create", "--single-transaction"}
+_OPTIONS_MY = {"-h", "-P", "-e", "--host", "--port", "--databases", "--single-transaction", "--result-file", "--add-drop-table", "--database", "-D"}
+_KNOWN = {  # a database that runs on a server of one's own, its drivers and its commands
+    "postgres": ({"psycopg", "psycopg2"}, {x: _OPTIONS_PG for x in ("pg_dump", "pg_restore", "psql")}),
+    "mysql": ({"mysql", "pymysql", "MySQLdb"}, {x: _OPTIONS_MY for x in ("mysqldump", "mysql")}),
+    "mariadb": ({"mariadb", "mysql", "pymysql"}, {x: _OPTIONS_MY for x in ("mariadb-dump", "mariadb", "mysqldump", "mysql")}),
+}
+_PLAIN = {"contextlib", "datetime", "os", "uuid", "typing"}
+_HOURS = {"hour": 1, "day": 24, "week": 168}
+_WORDS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen".split())} | {"twenty": 20, "twenty-one": 21, "thirty": 30, "forty-eight": 48, "sixty": 60, "ninety": 90}
+_LENGTH = re.compile(rf"\b(\d+|{'|'.join(sorted(_WORDS, key=len, reverse=True))})[\s-]+(hour|day|week)s?\b", re.I)
+
+
+def lengths(text: str) -> list[int]:
+    """Every length of time in a text, in hours: "14 days", "two weeks"."""
+    return [(int(n) if n.isdigit() else _WORDS[n.lower()]) * _HOURS[unit.lower()] for n, unit in _LENGTH.findall(text)]
+
+
+def product(value: str) -> str:
+    """The plain name of a database that this file knows, or "". "Supabase (hosted Postgres)" is not plain: its address is another one."""
+    m = re.fullmatch(r"\s*(postgres(?:ql)?|mysql|mariadb)(?:\s+(?:version\s+)?\d+(?:\.\d+)?)?\s*\.?\s*", value, re.I)
+    return m.group(1).lower().replace("postgresql", "postgres") if m else ""
+
+
+def cannot_check(name: str, old: str, new: str, before: str, now: str) -> str:
+    """Why no code can say that this version is right, or ""."""
+    if new == old:
+        return "" if not any(m.search(old) for m in marks(before, now)) else "The file still says the old thing."
+    known = _KNOWN.get(product(now))
+    if name.endswith(".py"):
+        return _code(ast.parse(old), ast.parse(new), known, now)
+    for span in re.findall(r"`([^`\n]+)`", new):
+        if f"`{span}`" in old or _same_command(span, old):
+            continue
+        for part in re.split(r"\s*(?:\||&&|;)\s*", span):
+            words = re.sub(r"[<>]+\s*\S+", " ", part).split()
+            if not words or known is None or words[0] not in known[1]:
+                return f"Atoll does not know the command “{part[:80]}”, so it cannot check it."
+            if odd := [w for w in words[1:] if w.startswith("-") and w.split("=")[0] not in known[1][words[0]]]:
+                return f"Atoll does not know the option {odd[0][:40]} of {words[0]}, so it cannot check it."
+    dump, load = re.search(r"pg_dump[^`]*", new), "pg_restore" in new
+    if dump and load != bool(re.search(r"-F\s*[cdt]\b|--format[= ]\s*[cdt]", dump.group(0))):
+        return "The backup and the command that loads it again do not fit together: pg_restore needs a copy that was made with -Fc or -Fd, and psql needs plain text."
+    return ""
+
+
+def _same_command(span: str, old: str) -> bool:
+    """The same command with another path, such as /backups/DATE_TIME for /backups/DATE."""
+    def bare(x):
+        return re.sub(r"/backups/\S+", "/backups/", x)
+    return bare(span) in {bare(x) for x in re.findall(r"`([^`\n]+)`", old)}
+
+
+def _code(old: ast.Module, new: ast.Module, known, now: str) -> str:
+    def constants(tree):
+        return {t.id: ast.unparse(x.value) for x in tree.body if isinstance(x, ast.Assign) for t in x.targets if isinstance(t, ast.Name) and t.id.isupper()}
+
+    def rest(tree):  # everything but the constants and the words in between
+        class Bare(ast.NodeTransformer):
+            def visit_Expr(self, x):
+                return None if isinstance(x.value, ast.Constant) else self.generic_visit(x)
+        kept = [x for x in tree.body if not (isinstance(x, ast.Assign) and all(isinstance(t, ast.Name) and t.id.isupper() for t in x.targets))]
+        return [ast.unparse(Bare().visit(ast.parse(ast.unparse(x)))) for x in kept if not (isinstance(x, ast.Expr) and isinstance(x.value, ast.Constant))]
+    was, are = constants(old), constants(new)
+    for name, value in are.items():
+        if was.get(name) == value:
+            continue
+        unit = re.search(r"(HOUR|DAY|WEEK)S?$", name)
+        hours = lengths(now)
+        if name not in was or not unit or not value.isdigit() or len(set(hours)) != 1 or int(value) * _HOURS[unit.group(1).lower()] != hours[0]:
+            return f"Atoll cannot check that {name} = {value[:40]} means “{now[:60]}”."
+    a, b = rest(old), rest(new)
+    if a == b:
         return ""
-    was = {x.strip() for x in old.split("\n")}
-    return next((x.strip()[:120] for x in new.split("\n") if x.strip() not in was and not re.match(r"\s*(#|def |return\b[^(]*$)", x)
-                 and re.search(r"\w*(refund|charge|payout|payment|transfer|capture)\w*[\w.]*\s*\(|\.(pay|send_money)\(", x, re.I)), "")
+    if known is None:
+        return "This change needs new code, and Atoll has no way to check that it is right. Nobody has run it."
+    modules = {(y.name if isinstance(x, ast.Import) else x.module or "").split(".")[0] for x in ast.walk(new) if isinstance(x, (ast.Import, ast.ImportFrom)) for y in x.names}
+    had = {(y.name if isinstance(x, ast.Import) else x.module or "").split(".")[0] for x in ast.walk(old) if isinstance(x, (ast.Import, ast.ImportFrom)) for y in x.names}
+    if odd := modules - had - known[0] - _PLAIN:
+        return f"Atoll does not know the library {sorted(odd)[0]}, so it cannot check the code that uses it."
+    if money := _money(old, new):
+        return f"It has new code that moves money: “{money}”. That always goes to a person."
+    return ""
+
+
+_MONEY = re.compile(r"refund|charge|payout|payment|transfer|capture|\bpay\b", re.I)
+
+
+def _money(old: ast.Module, new: ast.Module) -> str:
+    """A new call that pays, charges or refunds."""
+    def calls(tree):
+        return [ast.unparse(x) for x in ast.walk(tree) if isinstance(x, ast.Call) and _MONEY.search(ast.unparse(x.func))]
+    was = calls(old)
+    return next((x[:120] for x in calls(new) if x not in was), "")
 
 
 def asks_first(old: str, new: str) -> bool:
@@ -234,7 +346,7 @@ def asks_first(old: str, new: str) -> bool:
 _LOOK = re.compile(r"\bSELECT\b|\bfind(?:_one)?\(|\bget_item\(|\bquery\(")
 _ADD = re.compile(r"\bINSERT\b|\binsert(?:_one)?\(|\bput_item\(")
 _ONE_STEP = re.compile(r"ON CONFLICT\s*(?:\(|ON CONSTRAINT)|ON DUPLICATE KEY|INSERT IGNORE|SERIALIZABLE|LOCK TABLE|advisory_\w*lock|GET_LOCK|BEGIN (?:IMMEDIATE|EXCLUSIVE)"
-                       r"|UniqueViolation|UniqueConstraint\w*|IntegrityError|DuplicateKey\w*|ConditionExpression|attribute_not_exists", re.I)
+                       r"|UniqueViolation|UniqueConstraint\w*|\b1062\b|\b23505\b|ER_DUP_ENTRY|IntegrityError|DuplicateKey\w*|ConditionExpression|attribute_not_exists", re.I)
 
 
 def _races(old: str, new: str) -> list[str]:
@@ -244,7 +356,7 @@ def _races(old: str, new: str) -> list[str]:
         return {x.name: re.sub(r"#[^\n\"']*$", "", ast.get_source_segment(text, x) or "", flags=re.M) for x in ast.walk(ast.parse(text)) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef))}
     was = parts(old)
     return [f"In {name}() two people at the same moment can both add the same thing. SELECT … FOR UPDATE does not stop that. Let the database refuse the second one in the same step, "
-            "for example INSERT … ON CONFLICT (the columns) DO NOTHING, and look at how many rows it added."
+            "for example INSERT … ON CONFLICT (the columns) DO NOTHING in Postgres, or INSERT IGNORE in MySQL and MariaDB, and return whether it added a row. Do not look with SELECT before."
             for name, text in parts(new).items() if text != was.get(name) and _ADD.search(text) and not _ONE_STEP.search(text)
             and (_LOOK.search(text) or _LOOK.search(was.get(name, "")) and _ADD.search(was.get(name, "")))]
 

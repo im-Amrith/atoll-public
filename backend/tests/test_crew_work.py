@@ -160,9 +160,68 @@ def test_reworded_lines_are_not_lost_lines():
         assert "lost" in " ".join(w.check_with_code("backup_guide.md", old, new.replace(gone, ""), before, now)), gone
 
 
-def test_new_code_that_moves_money_is_seen():
+def swap(name, *pairs, after=False):
+    text = read(name, after)
+    for a, b in pairs:
+        assert a in text, a
+        text = text.replace(a, b)
+    return text
+
+
+DUMP, LOAD = "mongodump --uri mongodb://bookings-db:27017/tideline --out /backups/today", "mongorestore --drop /backups/DATE"
+STRIPE = "stripe.Refund.create(payment_intent=payment)"
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_code_can_check_the_scripts_own_files(name):
+    assert w.cannot_check(name, read(name), read(name, True), "MongoDB", "Postgres") == ""
+
+
+@pytest.mark.parametrize("name,new,before,now,what", [  # most of these are what a real model wrote in the first drill, and its Critic passed them
+    ("backup_guide.md", swap("backup_guide.md", (DUMP, "cockroach-dump tideline --url postgres://bookings-db:26257/tideline"), (LOAD, "x")), "MongoDB", "CockroachDB", "command"),
+    ("backup_guide.md", swap("backup_guide.md", (DUMP, "ssh bookings-db cp /data/tideline.db /backups/today"), (LOAD, "x")), "MongoDB", "SQLite", "command"),
+    ("backup_guide.md", swap("backup_guide.md", (DUMP, "aws dynamodb export-table --table tideline"), (LOAD, "x")), "MongoDB", "DynamoDB", "command"),
+    ("booking_api.py", read("booking_api.py", True), "MongoDB", "Supabase (hosted Postgres)", "new code"),
+    ("backup_guide.md", read("backup_guide.md", True), "MongoDB", "Supabase (hosted Postgres)", "command"),
+    ("booking_api.py", swap("booking_api.py", ("import stripe", "import paypal"), (STRIPE, 'paypal.refund(payment, "USD")')), "Stripe", "PayPal", "new code"),
+    ("booking_api.py", swap("booking_api.py", (STRIPE, STRIPE.replace(")", ", amount=100)")), after=True), "MongoDB", "Postgres", "moves money"),
+    ("booking_api.py", swap("booking_api.py", ("import psycopg\n", "import psycopg\nimport magicdb\n"), after=True), "MongoDB", "Postgres", "magicdb"),
+    ("booking_api.py", swap("booking_api.py", ("REFUND_DAYS = 14", "REFUND_DAYS = 48")), "14 days", "48 hours", "REFUND_DAYS"),
+    ("booking_api.py", swap("booking_api.py", ("REFUND_DAYS = 14", "REFUND_DAYS = 10")), "14 days", "10 working days", "REFUND_DAYS"),
+    ("backup_guide.md", swap("backup_guide.md", ("pg_dump -h", "pg_dump --fast -h"), after=True), "MongoDB", "Postgres", "--fast"),
+    ("backup_guide.md", swap("backup_guide.md", (" -Fd", ""), after=True), "MongoDB", "Postgres", "do not fit"),
+])
+def test_what_code_cannot_check_goes_to_a_person(name, new, before, now, what):
+    assert what in w.cannot_check(name, read(name), new, before, now)
+
+
+@pytest.mark.parametrize("now,value", [("30 days", 30), ("three weeks", 21), ("48 hours", 2), ("Within 21 days", 21)])
+def test_a_length_of_time_is_checked_with_its_unit(now, value):
     old = read("booking_api.py")
-    assert w.moves_money("booking_api.py", old, read("booking_api.py", True)) == "" == w.moves_money("booking_api.py", old, old.replace("= 14", "= 30"))
-    for line in ('paypalrestsdk.Sale.find(payment).refund({"amount": {"total": "1", "currency": "USD"}})', "gateway.transaction.refund(payment)", "razorpay_client.payment.refund(payment)", "sale.capture(payment)"):
-        assert w.moves_money("booking_api.py", old, old.replace("stripe.Refund.create(payment_intent=payment)", line)) == line
-    assert w.moves_money("desk_help.md", "", "We refund (all) of it") == ""
+    assert w.cannot_check("booking_api.py", old, old.replace("= 14", f"= {value}"), "14 days", now) == ""
+
+
+def test_the_name_of_a_constant_is_a_promise_to_other_programs():
+    old = read("booking_api.py")
+    assert "REFUND_DAYS" in " ".join(w.check_with_code("booking_api.py", old, old.replace("REFUND_DAYS = 14", "REFUND_HOURS = 48").replace("return REFUND_DAYS", "return REFUND_HOURS"), "14 days", "48 hours"))
+
+
+def test_who_to_write_to_stays_in_the_help():
+    new = read("desk_help.md", True).replace(" If it does, move one of them, and write to Ravi.", "")
+    assert "Ravi" in " ".join(w.check_with_code("desk_help.md", read("desk_help.md"), new, "MongoDB", "Postgres"))
+
+
+def test_the_new_length_of_time_must_be_there():
+    old = read("backup_guide.md")
+    found = w.check_with_code("backup_guide.md", old, old.replace("30 days", "12 days"), "Every night, kept 30 days", "Every night, kept 12 weeks")
+    assert "new length of time" in " ".join(found)
+    assert w.check_with_code("backup_guide.md", old, old.replace("30 days", "twelve weeks"), "Every night, kept 30 days", "Every night, kept 12 weeks") == []
+
+
+def test_the_critics_two_parts_do_not_contradict_each_other():
+    def ask(rules, words, shape, tokens):
+        return {"verdict": "fail", "problems": found}
+    found = [{"quote": "If it does, write to Ravi.", "why": "It cannot happen any more."}]
+    assert w.check_file(ask, [], [], read("desk_help.md"), read("desk_help.md", True)) == []
+    found.append({"quote": "within 9 days", "why": "It was 14."})
+    assert len(w.check_file(ask, [], [], read("desk_help.md"), read("desk_help.md", True))) == 1

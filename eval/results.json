@@ -1150,5 +1150,217 @@
       "ordinary": 60,
       "wrongly_changed": 4
     }
+  },
+  "crew_drill": {
+    "date": "2026-12-30 23:57 UTC",
+    "changes": 20,
+    "faults_that_hit": 75,
+    "finished alone": 0,
+    "finished after a retry": 10,
+    "finished by the script, labelled simulated": 0,
+    "handed to a person": 10,
+    "stuck": 0,
+    "wrongly confirmed": 8,
+    "logs_intact": 20,
+    "files": {
+      "alone": 14,
+      "retry": 17,
+      "script": 0,
+      "person": 10,
+      "stuck": 0,
+      "not told": 0
+    },
+    "versions_the_critic_refused": 27,
+    "seconds": {
+      "middle": 56.2,
+      "longest": 155.1,
+      "all": 1077.5
+    },
+    "model_calls": 221,
+    "dollars": 0.0575,
+    "each": [
+      {
+        "fault": "timeout",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 2,
+        "seconds": 37.9,
+        "calls": 15,
+        "cost": 0.004018
+      },
+      {
+        "fault": "too_many",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 36.1,
+        "calls": 11,
+        "cost": 0.001529
+      },
+      {
+        "fault": "broken",
+        "hit": 1,
+        "result": "person",
+        "wrong": 2,
+        "seconds": 96.7,
+        "calls": 15,
+        "cost": 0.005346
+      },
+      {
+        "fault": "restart",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 1,
+        "seconds": 60.1,
+        "calls": 18,
+        "cost": 0.006362
+      },
+      {
+        "fault": "lost_model",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 36.5,
+        "calls": 13,
+        "cost": 0.00262
+      },
+      {
+        "fault": "timeout",
+        "hit": 2,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 64.9,
+        "calls": 16,
+        "cost": 0.005255
+      },
+      {
+        "fault": "too_many",
+        "hit": 3,
+        "result": "retry",
+        "wrong": 1,
+        "seconds": 59.1,
+        "calls": 14,
+        "cost": 0.001564
+      },
+      {
+        "fault": "sabotage",
+        "hit": 2,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 12.7,
+        "calls": 7,
+        "cost": 0.000524
+      },
+      {
+        "fault": "restart",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 56.2,
+        "calls": 9,
+        "cost": 0.003157
+      },
+      {
+        "fault": "lost_database",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 1,
+        "seconds": 11.2,
+        "calls": 11,
+        "cost": 0.000928
+      },
+      {
+        "fault": "timeout",
+        "hit": 4,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 72.9,
+        "calls": 11,
+        "cost": 0.003139
+      },
+      {
+        "fault": "too_many",
+        "hit": 6,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 70.0,
+        "calls": 11,
+        "cost": 0.000417
+      },
+      {
+        "fault": "broken",
+        "hit": 5,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 48.2,
+        "calls": 8,
+        "cost": 0.001079
+      },
+      {
+        "fault": "restart",
+        "hit": 2,
+        "result": "person",
+        "wrong": 1,
+        "seconds": 133.1,
+        "calls": 15,
+        "cost": 0.007592
+      },
+      {
+        "fault": "lost_model",
+        "hit": 3,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 2.6,
+        "calls": 4,
+        "cost": 0.003035
+      },
+      {
+        "fault": "timeout",
+        "hit": 4,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 77.8,
+        "calls": 4,
+        "cost": 0.00318
+      },
+      {
+        "fault": "too_many",
+        "hit": 25,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 155.1,
+        "calls": 25,
+        "cost": -0.00016
+      },
+      {
+        "fault": "sabotage",
+        "hit": 6,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 20.3,
+        "calls": 6,
+        "cost": 0.000822
+      },
+      {
+        "fault": "lost_database",
+        "hit": 2,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 12.3,
+        "calls": 4,
+        "cost": 0.000167
+      },
+      {
+        "fault": "lost_model",
+        "hit": 4,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 13.8,
+        "calls": 4,
+        "cost": 0.003262
+      }
+    ],
+    "set": "held_out_12",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6"
   }
 }

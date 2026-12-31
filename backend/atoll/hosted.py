@@ -44,6 +44,7 @@ def call(web: httpx.Client, key: str, model: str, rules: str, words: str, shape:
     """(the answer, its cost in dollars). Anything else than JSON is a Failed."""
     words = redact(words)
     body = {"model": model, "temperature": 0, "max_tokens": tokens, "reasoning_effort": "none",
+            "stop": ["\n \n \n \n", "\n  \n  \n  \n", "\n\n\n\n", " " * 60],  # Gemma sometimes writes blanks without end. Inside its JSON a line end is written as \\n
             "messages": [{"role": "system", "content": rules + " " + NOTE}, {"role": "user", "content": words}],
             "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": shape}}}
     limit = most(model, words, tokens)
