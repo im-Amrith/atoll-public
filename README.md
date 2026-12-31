@@ -17,7 +17,7 @@ Asha's Claude builds on Postgres while Ravi's Codex still writes for MongoDB. At
 | **Autonomous, multi-agent** | Three model-driven agents read their brief, plan, rewrite a file, ask before risky steps and confirm. Independent ones work at the same time, and a Critic can send them back | [crew.py](backend/atoll/crew.py), [who does what](docs/ARCHITECTURE.md#the-demo-and-its-crew) |
 | **Resilient tools and state** | Four drills of 20 changes each, while we killed the server, cut connections and spoiled answers: none stuck. Files wrongly confirmed: **8, 0, 4 and 1**. We aimed for 0 and do not reach it every time. In the last drill 10 changes finished without a person, 10 needed one | [The drill](docs/EVALUATION.md#the-failure-drill-real-agents-while-things-break), [eval/crew.py](eval/crew.py) |
 | **Real-world leverage** | One changed decision finds all the work that relies on it, across everyone's AIs. Your real Claude Code can join with one line | [ripple.py](backend/atoll/ripple.py), [try it](https://atoll-vdk3.onrender.com) |
-| **Technical proof** | 1,982 tests passed on 31 December 2026, most of them on two databases, and every measurement with its bad numbers | [Evaluation](docs/EVALUATION.md), [results.json](eval/results.json), [tests](backend/tests) |
+| **Technical proof** | 1,990 tests passed on 31 December 2026, most of them on two databases, and every measurement with its bad numbers | [Evaluation](docs/EVALUATION.md), [results.json](eval/results.json), [tests](backend/tests) |
 
 ## Five more results, good and bad
 
