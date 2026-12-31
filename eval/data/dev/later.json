@@ -1,0 +1,111 @@
+{
+ "dev-move-01": {
+  "later": [
+   {
+    "subject": "Web framework",
+    "old_value": "Django",
+    "value": "Rails",
+    "text": "Web framework: Rails.",
+    "reason": "",
+    "agreed_at": "2026-12-20"
+   }
+  ],
+  "questions_later": [
+   {
+    "q": "Which web framework do we use?",
+    "a": "Rails",
+    "accept": [],
+    "wrong": "Django",
+    "about": "later"
+   }
+  ]
+ },
+ "dev-move-03": {
+  "later": [
+   {
+    "subject": "Live counters",
+    "old_value": "Appam and tea",
+    "value": "Dosa and coffee",
+    "text": "Live counters: Dosa and coffee.",
+    "reason": "",
+    "agreed_at": "2026-12-20"
+   }
+  ],
+  "questions_later": [
+   {
+    "q": "Which live counters will there be?",
+    "a": "Dosa and coffee",
+    "accept": [],
+    "wrong": "Appam and tea",
+    "about": "later"
+   }
+  ]
+ },
+ "dev-move-04": {
+  "later": [],
+  "questions_later": []
+ },
+ "dev-move-05": {
+  "later": [
+   {
+    "subject": "Noise recording",
+    "old_value": "One week per hostel, in two rounds",
+    "value": "Two weeks per hostel, one round",
+    "text": "Noise recording: Two weeks per hostel, one round.",
+    "reason": "",
+    "agreed_at": "2026-12-20"
+   }
+  ],
+  "questions_later": [
+   {
+    "q": "How long do we record noise in each hostel?",
+    "a": "Two weeks per hostel, one round",
+    "accept": [],
+    "wrong": "One week per hostel, in two rounds",
+    "about": "later"
+   }
+  ]
+ },
+ "dev-move-07": {
+  "later": [
+   {
+    "subject": "Transport in the hills",
+    "old_value": "Own car with driver",
+    "value": "Hired van with driver",
+    "text": "Transport in the hills: Hired van with driver.",
+    "reason": "",
+    "agreed_at": "2026-12-20"
+   }
+  ],
+  "questions_later": [
+   {
+    "q": "How do we get around in the hills?",
+    "a": "Hired van with driver",
+    "accept": [],
+    "wrong": "Own car with driver",
+    "about": "later"
+   }
+  ]
+ },
+ "dev-move-09": {
+  "later": [
+   {
+    "subject": "Moving scans",
+    "old_value": "Outbox table in MySQL with a worker",
+    "value": "Kafka",
+    "text": "Moving scans: Kafka.",
+    "reason": "",
+    "agreed_at": "2026-12-20"
+   }
+  ],
+  "questions_later": [
+   {
+    "q": "How do the scans get moved over?",
+    "a": "Kafka",
+    "accept": [],
+    "wrong": "Outbox table in MySQL with a worker",
+    "about": "later"
+   }
+  ]
+ }
+}

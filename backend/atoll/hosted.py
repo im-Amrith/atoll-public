@@ -95,16 +95,28 @@ PICK_RULES = (
     "A card that is only proposed or disputed answers a question about it too: the reader sees its state. Never guess.")
 
 
-def pick(ask, question: str, about: str, cards: list[dict]) -> tuple[list[str], str]:
+def pick(ask, question: str, about: str, cards: list[dict], rules: str = PICK_RULES, shape: dict = PICK) -> tuple[list[str], str]:
     """(the IDs of the cards that answer, how well they fit). ask(rules, words, shape, tokens) makes the call."""
     short = {f"k{n}": card["id"] for n, card in enumerate(cards, 1)}
     lines = "\n".join(_inside({"id": s} | {k: v for k, v in card.items() if k != "id" and v}) for s, card in zip(short, cards))
-    said = ask(PICK_RULES, f"<question>{_inside(question)}</question>\n<about>{_inside(about)}</about>\n<cards>\n{lines}\n</cards>", PICK, 400)
+    said = ask(rules, f"<question>{_inside(question)}</question>\n<about>{_inside(about)}</about>\n<cards>\n{lines}\n</cards>", shape, 400)
     ids = said.get("cards")
     if said.get("fit") not in ("answers", "related", "none") or not isinstance(ids, list):
         raise Failed("another shape")
     ids = [short[x] for x in dict.fromkeys(map(str, ids)) if x in short]
     return (ids, said["fit"]) if ids and said["fit"] != "none" else ([], "none")
+
+
+PICK_AGAIN = _object(cards={"type": "array", "items": TEXT}, fit={"type": "string", "enum": ["answers", "none"]})
+AGAIN_RULES = PICK_RULES + (
+    " Someone looked already and found nothing, maybe because the question uses other words, slang or another language than the card. "
+    "Say the question to yourself in other, plain English words, then read every card once more with those words. "
+    "Often nothing fits, and then none is the right answer. A card about a neighbouring matter does not answer.")
+
+
+def pick_again(ask, question: str, about: str, cards: list[dict]) -> tuple[list[str], str]:
+    """A second look in other words, after "none"."""
+    return pick(ask, question, about, cards, AGAIN_RULES, PICK_AGAIN)
 
 
 # Decisions in a chat

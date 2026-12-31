@@ -2,6 +2,7 @@
 
     python eval/moves.py marking [--show]        practice data only
     python eval/moves.py once                    unseen chats, one time only. Writes totals to results.json
+    python eval/moves.py four [--show]           practice data only. The whole chat, a summary, our pack, and our pack with lookup. Costs credits
     python eval/moves.py compare [--show]        practice data only. A new chat answers from the full chat, a summary or our pack. Costs credits
 """
 
@@ -137,7 +138,97 @@ def compare(ask, chats: list[dict], show: bool = False) -> dict:
     return {"chats": len(used), "chats_failed": len(chats) - len(used), "questions": sum(len(c["questions"]) for c in used), **{k: dict(v) for k, v in total.items()}}
 
 
-def once(split: str = "held_out_9") -> None:
+FOUR = ("full_chat", "summary", "pack", "pack_with_lookup")
+
+
+def four_ways(ask, chat: dict) -> tuple[dict, object]:
+    """The whole chat, a plain summary, our pack, and our pack when the old chat can be searched. The first two cannot know what changed later:
+    those questions are counted apart. Taken for granted: each decision that changed had been kept as a card from the chat."""
+    from atoll import hosted, pack
+    found, old, now = _cards(ask, chat), [], {}
+    for n, x in enumerate(chat.get("later", [])):
+        same = [c for c in found if pack.mark(x["old_value"], c.value or c.text) == "right"]
+        before = same[0] if same else _card(900 + n, x["subject"], x["old_value"], "", "")
+        found = [c for c in found if c not in same]
+        after = _card(950 + n, x["subject"], x["value"], x["text"], x["reason"])
+        after.in_force, after.status = True, "agreed"
+        old.append(before)
+        now[before.id] = after
+    made = pack.build(chat["goal"], chat["next_step"], found + old, now)
+    try:
+        made.summary = hosted.summary(ask, chat["text"])
+    except hosted.Failed:
+        pass
+    ours = pack.words(made)
+    made.lookup = True
+    plain = None
+    for n in (len(ours.split()), len(ours.split()) + 10, len(ours.split()) + 20):
+        try:
+            plain = ask(SUMMARY_RULES.format(n=n), f"<chat>\n{chat['text']}\n</chat>", hosted._object(text=hosted.TEXT), 2500)["text"]
+            break
+        except hosted.Failed:
+            continue
+    if plain is None:
+        raise hosted.Failed("no plain summary")
+    return {"full_chat": chat["text"], "summary": f"Goal: {chat['goal']}\nNext: {chat['next_step']}\n{plain}", "pack": ours, "pack_with_lookup": pack.words(made)}, made
+
+
+def with_lookup(ask, chat: dict, made, text: str, qs: list[dict]) -> tuple[tuple, int]:
+    """As the new AI does it: answer from the pack, look up only what it does not say, one question at a time, and answer that again."""
+    from atoll import hosted, pack
+    got, right, none = answered(ask, text, qs)
+    missing, looked = [i for i, no in enumerate(none) if no], []
+    for i in missing:
+        quotes = hosted.look(ask, chat["text"], qs[i]["q"])
+        if quotes:
+            looked.append((i, quotes))
+    if looked:
+        changed = "\n".join(pack.changes(made))
+        more = text + "\n\n# Looked up in the old chat: exact quotes\n" + "\n".join(f"- {x}" for x in dict.fromkeys(x for _, quotes in looked for x in quotes))
+        more += f"\n# Changed since the chat. This comes before the old words\n{changed}" if changed else ""
+        again = answered(ask, more, [qs[i] for i, _ in looked])
+        for (i, _), *new in zip(looked, *again):
+            got[i], right[i], none[i] = new
+    return (got, right, none), len(missing)
+
+
+def compare_four(ask, chats: list[dict], show: bool = False) -> dict:
+    from atoll import hosted
+
+    def one(chat):
+        qs, out = chat["questions"] + chat.get("questions_later", []), {}
+        try:
+            texts, made = four_ways(ask, chat)
+            for name in FOUR:
+                (got, right, none), looked = with_lookup(ask, chat, made, texts[name], qs) if name == "pack_with_lookup" else (answered(ask, texts[name], qs), 0)
+                for part, some in (("about_the_chat", range(len(chat["questions"]))), ("changed_later", range(len(chat["questions"]), len(qs)))):
+                    out[part, name] = Counter(questions=len(some), right=sum(right[i] for i in some), said_unknown=sum(none[i] for i in some),
+                                              confident_wrong=sum(not right[i] and not none[i] for i in some))
+                out["size", name] = Counter(words=len(texts[name].split()), lookups=looked)
+                for q, g, ok, no in zip(qs, got, right, none):
+                    if show and not ok:
+                        print(f"{'MISS ' if no else 'WRONG'} | {name} | {chat['id']} | {q['about']} | {q['q']}  [{q['a']}]  <-  {g}")
+        except hosted.Failed as error:
+            if show:
+                print("LEFT OUT", chat["id"], error)
+            return None  # left out for every way alike, and counted
+        return out
+    with ThreadPoolExecutor(6) as pool:
+        done = [x for x in pool.map(one, chats) if x is not None]
+    total = {}
+    for out in done:
+        for (part, name), n in out.items():
+            total.setdefault(part, {}).setdefault(name, Counter()).update(n)
+    return {"chats": len(done), "chats_failed": len(chats) - len(done), **{part: {k: dict(v) for k, v in names.items()} for part, names in total.items()}}
+
+
+def practice_four() -> list[dict]:
+    more = json.loads((ROOT / "eval" / "data" / "dev" / "later.json").read_text(encoding="utf-8"))
+    others = [json.loads(x) for x in (ROOT / "eval" / "data" / "dev" / "handoffs_2.jsonl").read_text(encoding="utf-8").splitlines()]
+    return [chat | more.get(chat["id"], {}) for chat in rows("dev") + others[:8]]
+
+
+def once(split: str = "held_out_17") -> None:
     """Chats that nobody has looked at. Only totals, and only one time."""
     import subprocess
     import time
@@ -146,15 +237,16 @@ def once(split: str = "held_out_9") -> None:
     import run
 
     from atoll import helper, hosted
-    file, name = ROOT / "eval" / "results.json", "moving_a_chat_2"
+    file, name = ROOT / "eval" / "results.json", "moving_a_chat_3"
     if name in json.loads(file.read_text(encoding="utf-8")):
         raise SystemExit("This was measured already. The set is spent. Write a new one for a new measurement.")
     chats = rows(split)
     for chat in chats:  # says which line is wrong before anything is spent, and prints none of its words
-        assert {"id", "text", "goal", "next_step", "questions"} <= set(chat) and all({"q", "a", "accept", "wrong", "about"} <= set(q) for q in chat["questions"]), "a line has another shape"
+        assert {"id", "text", "goal", "next_step", "questions"} <= set(chat) and all({"q", "a", "accept", "wrong", "about"} <= set(q) for q in chat["questions"] + chat["questions_later"]) \
+            and all({"subject", "old_value", "value", "text", "reason"} <= set(x) for x in chat["later"]), "a line has another shape"
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    ask = paid.Asker(helper.MODEL, "unseen moves, second time")
-    found = compare(ask, chats)
+    ask = paid.Asker(helper.MODEL, "unseen moves, third time")
+    found = compare_four(ask, chats)
     results = json.loads(file.read_text(encoding="utf-8")) | {name: {
         "date": time.strftime("%Y-%m-%d %H:%M"), "machine": run.machine(), "commit": commit, "model": helper.MODEL, "company": hosted.COMPANY,
         "calls": ask.about(), "answers": found, "marking_without_the_model": marking(split)}}
@@ -166,6 +258,13 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if sys.argv[1:] == ["once"]:
         once()
+    elif sys.argv[1:2] == ["four"]:
+        import hosted as paid
+
+        from atoll import helper
+        asker = paid.Asker(helper.MODEL, "moves, four ways")
+        print(json.dumps(compare_four(asker, practice_four(), "--show" in sys.argv), indent=1))
+        print(json.dumps(asker.about()), "spent in all:", round(paid.spent(), 4))
     elif sys.argv[1:2] == ["compare"]:
         import hosted as paid
 

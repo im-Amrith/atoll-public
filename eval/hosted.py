@@ -173,7 +173,7 @@ def questions(ask, file: Path, show: bool) -> dict:
         with db.writing(engine) as c:
             c.execute(update(db.team).values(helper_on=True))
             c.execute(update(db.person).values(helper_private=True))
-        team.store.helper = SimpleNamespace(key="x", asker=lambda viewer: ask)
+        team.store.helper = SimpleNamespace(key="x", asker=lambda viewer, patience=0: ask)
         for q in part:
             answer = team.ask(q)
             out.append((q, answer, remember.judge(q, answer)))
@@ -279,7 +279,35 @@ def once(split: str = "held_out_6") -> None:
     print(json.dumps(results["hosted_model"], indent=1))
 
 
+def once_questions(split: str = "held_out_16") -> None:
+    """New unseen questions, one time only: the rules, word search, the way before (20 nearest cards, one look) and the way now."""
+    import subprocess
+    from unittest import mock
+
+    import remember
+    import run
+
+    from atoll import ask as asking
+    from atoll import helper
+    file, name = ROOT / "eval" / "results.json", "questions_2"
+    if name in json.loads(file.read_text(encoding="utf-8")):
+        raise SystemExit("This was measured already. The set is spent. Write a new one for a new measurement.")
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    data, found = ROOT / "eval" / "data" / split / "questions.jsonl", remember.questions(remember.new_engine(), split)
+    now, before = Asker(helper.MODEL, "unseen questions, now"), Asker(helper.MODEL, "unseen questions, before")
+    found["with_model_now"] = questions(now, data, False) | {"calls": now.about()}
+    with mock.patch.object(asking, "ALL", 0), mock.patch.object(hosted, "pick_again", side_effect=hosted.Failed("not used before")):
+        found["with_model_before"] = questions(before, data, False) | {"calls": before.about()}
+    results = json.loads(file.read_text(encoding="utf-8")) | {name: {"date": time.strftime("%Y-%m-%d %H:%M"), "machine": run.machine(), "commit": commit,
+                                                                     "model": helper.MODEL, "company": hosted.COMPANY, **found}}
+    file.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(results[name], indent=1))
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["once_questions"]:
+        sys.stdout.reconfigure(encoding="utf-8")
+        raise SystemExit(once_questions())
     sys.stdout.reconfigure(encoding="utf-8")
     if sys.argv[1:] == ["once"]:
         raise SystemExit(once())

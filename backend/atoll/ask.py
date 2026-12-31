@@ -3,6 +3,7 @@ so nothing in an answer can be made up. It says how sure it is, and says so when
 
 import math
 import re
+import time
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_, select
@@ -233,7 +234,14 @@ def find(store, viewer: Viewer, question: str, zone_name: str | None = None) -> 
     helped = ""
     if sent:
         try:
-            ids, fit = hosted.pick(helper.of(store).asker(viewer), question, f"{me.name} asks on {day(now, where)}", [_told(x, where) for x in sent.values()])
+            began, given = time.monotonic(), (question, f"{me.name} asks on {day(now, where)}", [_told(x, where) for x in sent.values()])
+            ids, fit = hosted.pick(helper.of(store).asker(viewer), *given)
+            left = helper.PATIENCE - (time.monotonic() - began)
+            if fit == "none" and left > 2:  # both together stay inside the time for one answer
+                try:
+                    ids, fit = hosted.pick_again(helper.of(store).asker(viewer, left), *given)
+                except hosted.Failed:
+                    pass  # the first answer stands
         except hosted.Failed:
             pass
         else:

@@ -66,7 +66,7 @@ It runs on free servers. **The first load can take about a minute**, because the
 
 ```
 Claude Code, Codex, other AIs          People in a browser
-  10 MCP tools, status hooks          personal key, session, PIN
+  11 MCP tools, status hooks          personal key, session, PIN
               \                          /
         access.py: who is asking, and what they may see
                           |
@@ -75,7 +75,7 @@ Claude Code, Codex, other AIs          People in a browser
               SQLite here, Postgres when hosted
 ```
 
-An AI gets ten tools: `get_brief`, `find_decision`, `share_card`, `update_status` and `confirm_change`, `ask_agent` and `reply` for messages, `try_action` before a risky step, and `start_handoff` and `answer_quiz` for moving a chat. It can propose a decision. Only a signed-in person with a PIN can agree, replace or drop one.
+An AI gets eleven tools: `get_brief`, `find_decision`, `share_card`, `update_status` and `confirm_change`, `ask_agent` and `reply` for messages, `try_action` before a risky step, and `start_handoff`, `answer_quiz` and `look_up` for moving a chat. It can propose a decision. Only a signed-in person with a PIN can agree, replace or drop one.
 
 - **You agree to exactly what you saw.** If a card changed after you opened it, Atoll refuses and shows the new text. The text of an agreed card is never edited. A change is a new card that replaces it.
 - **Cards start private.** Nobody else can see them, or that they exist. Asking for a private card gives the same answer as asking for one that does not exist.
