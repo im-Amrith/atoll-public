@@ -8,6 +8,8 @@
 
 Asha's Claude builds on Postgres while Ravi's Codex still writes for MongoDB. Atoll brings both to one table. A person decides, each AI hears of it when it is its turn, and it turns green only once it confirms. The demo team is made up. **After you approve the change, three real AI agents do the work**, and a Critic checks them. Your own AI can join over MCP.
 
+**Tried once with the live site, on 31 December 2026:** the real Codex read the team's decisions and proposed one, and a person agreed to it. The real Google Antigravity then got the same decision from Atoll's `get_brief`. Antigravity had not loaded Atoll as a built-in tool: its first tries failed, and it then called Atoll's address with a command of its own. One try each is not a test, and nothing else was tried with them.
+
 ![AIs, people and old chats pass one gate. Plain code decides, three LangGraph flows save every step, and an optional hosted model only suggests](docs/architecture.svg)
 
 ## What to look for
