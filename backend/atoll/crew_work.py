@@ -243,7 +243,7 @@ def check_with_code(name: str, old: str, new: str, before: str, now: str) -> lis
 
 
 # What an agent may confirm at all. In the first drill the Critic's model passed commands that do not exist. So an agent confirms only what the
-# code below can check for certain. Everything else is not refused, but goes to a person together with the agent's version.
+# code below knows how to check. It finds known mistakes and proves nothing. Everything else is not refused, but goes to a person together with the agent's version.
 
 _OPTIONS_PG = {"-h", "-d", "-f", "-F", "-p", "-c", "-Fc", "-Fd", "-Ft", "-Fp", "--host", "--dbname", "--file", "--format", "--port", "--clean", "--if-exists", "--no-owner", "--create", "--single-transaction"}
 _OPTIONS_MY = {"-h", "-P", "-e", "--host", "--port", "--databases", "--single-transaction", "--result-file", "--add-drop-table", "--database", "-D"}

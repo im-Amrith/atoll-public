@@ -35,7 +35,7 @@ Measured on 31 December 2026 with `eval/crew.py`. Each of 20 made-up changes ran
 
 "Finished alone", with no fault and no retry, is 0 by design: every change was broken on purpose. In the second drill 15 single files were right at the first try.
 
-**The first drill failed our goal of 0.** The Critic's model passed backup commands that do not exist, a copy of a live SQLite file, and a refund time that changed from days to hours under programs that read days. By our reading, five of the eight were truly wrong, two had lost whom to write to, and in one the key was too strict. So the rule was turned around: **an agent may confirm only what plain code can check for certain, and everything else goes to a person.** That set was then spent, and a new agent wrote 20 new changes.
+**The first drill failed our goal of 0.** The Critic's model passed backup commands that do not exist, a copy of a live SQLite file, and a refund time that changed from days to hours under programs that read days. By our reading, five of the eight were truly wrong, two had lost whom to write to, and in one the key was too strict. So the rule was turned around: **an agent may confirm only kinds of change that plain code knows how to check, and everything else goes to a person.** That set was then spent, and a new agent wrote 20 new changes.
 
 | What we broke, second drill | Changes | Finished without a person | To a person | Wrongly confirmed |
 | --- | --- | --- | --- | --- |
