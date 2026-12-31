@@ -21,3 +21,7 @@ Change it as you like. Every number is from `docs/EVALUATION.md`.
 **Simulated or not tested.** The demo team is made up. Its people and two of its AIs are a script. Its other three are real model-driven agents with small made-up files, and nobody runs the code that they write. If the model is down, a script does their work and is labelled "Simulated". Codex and Antigravity were tested only against stand-ins. No model was trained.
 
 **Try it:** https://atoll-vdk3.onrender.com, press "Try the demo". No sign-up.
+
+**Code:** https://github.com/im-Amrith/atoll-public (MIT licence)
+
+**For the "Built with" box:** python, fastapi, langgraph, model-context-protocol, sqlalchemy, postgresql, sqlite, neon, adaption, gemma, react, typescript, vite, three.js, react-three-fiber, docker, render, claude-code
