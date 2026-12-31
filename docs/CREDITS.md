@@ -4,6 +4,8 @@ Atoll itself is under the MIT licence, see `LICENSE`. It uses the work of many o
 
 ## 3D models
 
+The typeface is [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), under the SIL Open Font License. The licence is in `frontend/src/fonts/`.
+
 All by [Kenney](https://kenney.nl), all CC0, which asks for no credit. Thank you anyway. Each licence file is next to its models in `frontend/public/world/`.
 
 | Kit | Version | Models used |
