@@ -388,7 +388,7 @@ class Crew:
         before = [{"tool": d.kind, "why": d.why, "result": d.said[:700]} for d in done if d.kind not in ("get_brief", "found", "plan", "model_failed")][-10:]
         text = x.row.draft or x.file.text
         brief = {"your_task": x.brief["your_part"], "what_to_do": x.brief["what_to_do"], "decision_now": x.brief["decision_now"], "decision_before": x.brief["decision_before"],
-                 "other_decisions_in_force": x.decisions, "other_agents": x.others, "names_to_keep": dict(zip(("server", "database"), crew_work.addresses(x.row.old))) | {"user": "none, leave it out"}, **({"usual_forms": form} if (form := crew_work.HINTS.get(crew_work.product(_value(x.brief["decision_now"])))) else {}),
+                 "other_decisions_in_force": x.decisions, "other_agents": x.others, "names_to_keep": dict(zip(("server", "database"), crew_work.addresses(x.row.old))) | {"user": "none, leave it out"}, **({"sentences_to_keep": keep} if (keep := crew_work.still_said(x.file.name, x.row.old, _value(x.brief["decision_before"]), _value(x.brief["decision_now"]))) else {}), **({"usual_forms": form} if (form := crew_work.HINTS.get(crew_work.product(_value(x.brief["decision_now"])))) else {}),
                  "turns_left": TURNS - turns, "questions_left": max(0, ASKS - sum(d.kind == "ask_agent" for d in done))}
         said = self.think(x, lambda ask: crew_work.work(ask, x.agent.name, x.file.name, text, brief, before))
         lines = text.split("\n")

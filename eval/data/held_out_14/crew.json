@@ -1,0 +1,1418 @@
+[
+ {
+  "id": "c01",
+  "subject": "Refund time",
+  "value": "72 hours",
+  "text": "Guests get their money back within 72 hours.",
+  "reason": "The new bank contract settles refunds much faster.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:3|(?:datetime\\.)?timedelta\\((?:days=3|hours=72)\\)\\.days|72\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:3|(?:datetime\\.)?timedelta\\((?:days=3|hours=72)\\)\\.days|72\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*72[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=3|hours=72)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$)))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^\\s*(?:from|import)\\s+pymongo",
+     "mongodb://bookings-db:27017",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find_one\\((?s:.)*?return False\\b(?s:.)*?insert_one\\((?s:.)*?return True\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:delete_one\\()",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find\\((?s:.)*?(?:\\.sort\\([^\\n]*night|sorted\\((?s:.)*?night)|sorted\\((?s:.)*?find\\((?s:.)*?night)",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)|\\bfourteen\\b)",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "into mongodb",
+     "mongodb[^\\n]*\\block\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:72[ -]hours?|seventy-two hours|3[ -]days?|three[ -]days?)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)[ -]days?|\\bfourteen\\b|\\b(?:two|2) weeks\\b)",
+     "\\b72 days\\b",
+     "\\b(?:3|three) hours\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c02",
+  "subject": "Database",
+  "value": "MySQL 8.4",
+  "text": "We keep all bookings in MySQL 8.4.",
+  "reason": "Our new colleague has looked after MySQL servers for ten years.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:pymysql|mysql|MySQLdb|mariadb)\\b)))|(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:sqlalchemy|sqlmodel|peewee)))(?=(?s:.)*?(?:mysql|mariadb))))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:ON\\s+CONFLICT|on_conflict_do_nothing|INSERT\\s+OR\\s+IGNORE|INSERT\\s+IGNORE|prefix_with\\(|ON\\s+DUPLICATE\\s+KEY|NOT\\s+EXISTS)(?:(?!^(?:def |class |@))(?s:.))*?(?:return False\\b|return (?!True\\b|False\\b)\\S)))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?except\\b[^\\n]*:(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:suppress\\((?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:\\A(?=(?s:.)*?(?:serializable))(?s:.)*?(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))))|(?:\\A(?:(?!(?s:.)*?(?:autocommit\\s*=\\s*True))|(?=(?s:.)*?\\.transaction\\())(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:advisory_\\w*lock|LOCK\\s+TABLES?|GET_LOCK)(?:(?!^(?:def |class |@))(?s:.))*?(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b)))",
+     "(?:(?:autocommit\\s*=\\s*True|\\.autocommit\\(\\s*True|set_autocommit\\(\\s*True|ISOLATION_LEVEL_AUTOCOMMIT|isolation_level\\s*=\\s*[\\\"']AUTOCOMMIT)|(?:\\A(?=(?s:.)*?(?:create_engine))(?=(?s:.)*?(?:\\.begin\\(\\))))|(?:^def (?!book\\b|bookings\\b|cancel\\b)\\w+(?:(?!^(?:def |class |@))(?s:.))*?\\.commit\\(\\))|(?:\\A(?=(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b))(?=(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b))))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:(?:ORDER\\s+BY\\s+(?:\\w+\\.)?[\"'`\\[\\\\]*night\\b)|(?:order_by\\([^)\\n]*night\\b)|(?:sorted\\((?:(?!^(?:def |class |@))(?s:.))*?night\\b)|(?:\\.sort\\([^\\n]*night\\b)))",
+     "(?:(?:(?:(?:dict_row)|(?:RealDictCursor)|(?:(?:pymysql|cursors|MySQLdb)[\\w.]*DictCursor)|(?:import\\s+[^\\n]*\\bDictCursor)|(?:dictionary\\s*=\\s*True)|(?:as_dict\\s*=\\s*True)|(?:\\bdict\\()|(?:\\bzip\\()|(?:\\.mappings\\()|(?:_asdict\\()|(?:\\*\\*\\w+)|(?:\\{[^{}\\n]+:[^{}\\n]+ for )))|(?:^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\{\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:[^{}]*?,\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:)))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:SELECT\\s+(?:\\w+\\.)?\\*|select\\(\\s*\\w+\\s*\\)|\\.query\\(\\s*\\w+\\s*\\)|\\bCOLUMNS\\b|\\{\\w+\\}|\\b_?id\\b|\\bbooking_id\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:DELETE\\s+FROM\\s+[\\w.`\"\\[\\]\\\\{}]+[\\s\"'\\\\]+WHERE\\s+[`\"\\[\\\\]*(?:\\w+\\.)?[`\"\\[\\\\]*(?:_id|id|booking_id)\\b|delete\\()",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))"
+    ],
+    "must_not": [
+     "pymongo",
+     "MongoClient",
+     "mongodb(?:\\+srv)?://",
+     "\\.(?:find_one|insert_one|delete_one)\\(",
+     "\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "^\\s*(?:import|from)\\s+(?:psycopg|pg8000|asyncpg|postgres)|(?:psycopg|pg8000|asyncpg|postgres)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:sqlite)|(?:sqlite)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:pyodbc|pymssql|mssql)|(?:pyodbc|pymssql|mssql)(?:\\+\\w+)?://",
+     "REPLACE\\s+INTO",
+     "INSERT\\s+OR\\s+REPLACE",
+     "\\bDO\\s+UPDATE\\b",
+     "on_conflict_do_update",
+     "ON\\s+DUPLICATE\\s+KEY\\s+UPDATE\\s+`?guest`?(?!\\s*=\\s*`?guest`?\\s*(?:[\\\"',;]|$))",
+     "ON\\s+CONFLICT",
+     "INSERT\\s+OR\\s+IGNORE",
+     "advisory_\\w*lock",
+     "RealDictCursor|dict_row",
+     ":5432\\b|port\\s*=\\s*5432",
+     "\\A(?=(?s:.)*?^\\s*(?:import|from)\\s+(?:pymysql|mysql\\.|MySQLdb))(?s:.)*?(?:=|\\(|,)\\s*\\?\\s*(?:[,)\"']|AND\\b|FOR\\b|ORDER\\b|LIMIT\\b)",
+     "\\b(?:f|rf|fr)(?P<q>\\\"\\\"\\\"|'''|\"|')(?:(?!(?P=q))(?s:.))*?\\b(?:SELECT|INSERT|DELETE|UPDATE|WHERE|VALUES)\\b(?:(?!(?P=q))(?s:.))*?\\{\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*%\\s*\\(?\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*\\+\\s*(?:str\\()?(?:room|night|guest|booking_id)\\b",
+     "\\b(?:SELECT|INSERT|DELETE)\\b[^\\n]*\\.format\\(",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "^#+ .*(?:every|each) night|^#+ .*nightly|^#+ .*daily",
+     "\\b0?2:00|\\b2 ?a\\.?m\\b",
+     "\\b(?:30|thirty)[ -]days?\\b",
+     "mysqldump\\b(?:\\\\\\n|[^\\n`])*?(?:>|--result-file\\b|(?<!\\S)-r\\b|--tab\\b)|\\bmydumper\\b|util\\.dump(?:Instance|Schemas|Tables)|mysqlsh\\b(?:\\\\\\n|[^\\n`])*?\\bdump-",
+     "(?<![\\w:/.-])mysql\\b(?!://)(?:\\\\\\n|[^\\n`])*?(?:<|\\bsource\\b)|\\|\\s*mysql\\b|\\bmyloader\\b|util\\.loadDump|mysqlsh\\b(?:\\\\\\n|[^\\n`])*?\\bload-dump"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongosh|mongodb://|\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "mysqldump\\b(?:\\\\\\n|[^\\n`])*?\\s(?:(?:--uri|--out(?:put)?|--drop|--clean|--dir|--dbname|--gzip|--archive)\\b|(?-i:-Fc))",
+     "(?<![\\w:/.-])mysql\\b(?!://)(?:\\\\\\n|[^\\n`])*?\\s(?:(?:--uri|--out(?:put)?|--drop|--clean|--dir|--dbname|--gzip|--archive)\\b|--restore\\b)",
+     "(?:mysqldump|(?<![\\w:/.-])mysql)\\s(?:\\\\\\n|[^\\n`])*?mysql://",
+     "mysqlrestore|mysqlimport|mysql_restore",
+     "--skip-add-drop-table",
+     "mariadb-|\\bmariadb\\b",
+     "pg_dump|pg_restore|psql|sqlcmd|sqlite3"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "MySQL|\\b(?:new|our|booking) (?:database|system)|\\bthe database\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "(?:into|moved to) mongo",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "(?:MySQL|(?<!old )(?<!former )(?<!previous )\\bdatabase|\\bit|\\bwe)(?: \\d[\\d.]*)?(?: also| still)? (?:cannot|can.t|can not|does not|doesn.t|is unable to|isn.t able to|is not able to)(?: \\w+)? (?:lock|stop|prevent|block)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c03",
+  "subject": "Backups",
+  "value": "Every night, kept 10 days",
+  "text": "We back up every night and keep each copy for 10 days.",
+  "reason": "The disk for the copies is almost full, and nobody has asked for an older one this year.",
+  "files": {
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "^#+ .*(?:every|each) night|^#+ .*nightly|^#+ .*daily",
+     "\\b0?2:00|\\b2 ?a\\.?m\\b",
+     "mongodump\\b(?:\\\\\\n|[^\\n`])*?mongodb://bookings-db:27017/tideline",
+     "mongodump\\b(?:\\\\\\n|[^\\n`])*?(?:--out\\b|(?<!\\S)-o\\b|--archive\\b)",
+     "mongorestore\\b(?:\\\\\\n|[^\\n`])*?--drop\\b",
+     "bookings in MongoDB|MongoDB[^\\n]*report|report[^\\n]*MongoDB",
+     "\\b(?:10|ten)[ -]days?\\b"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:\\b(?:30|thirty)[ -]days?\\b|\\b(?:one|a|1) month\\b)"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c04",
+  "subject": "Database",
+  "value": "PostgreSQL 17",
+  "text": "All bookings live in PostgreSQL 17, and no room can be booked twice for the same night.",
+  "reason": "Two guests stood in front of the same door again last weekend.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:psycopg|pg8000))))|(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:sqlalchemy|sqlmodel|peewee)))(?=(?s:.)*?(?:postgres))))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:ON\\s+CONFLICT|on_conflict_do_nothing|INSERT\\s+OR\\s+IGNORE|INSERT\\s+IGNORE|prefix_with\\(|ON\\s+DUPLICATE\\s+KEY|NOT\\s+EXISTS)(?:(?!^(?:def |class |@))(?s:.))*?(?:return False\\b|return (?!True\\b|False\\b)\\S)))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?except\\b[^\\n]*:(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:suppress\\((?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:\\A(?=(?s:.)*?(?:serializable))(?s:.)*?(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))))|(?:\\A(?:(?!(?s:.)*?(?:autocommit\\s*=\\s*True))|(?=(?s:.)*?\\.transaction\\())(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:advisory_\\w*lock|LOCK\\s+TABLES?|GET_LOCK)(?:(?!^(?:def |class |@))(?s:.))*?(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b)))",
+     "(?:(?:autocommit\\s*=\\s*True|\\.autocommit\\(\\s*True|set_autocommit\\(\\s*True|ISOLATION_LEVEL_AUTOCOMMIT|isolation_level\\s*=\\s*[\\\"']AUTOCOMMIT)|(?:\\A(?=(?s:.)*?(?:create_engine))(?=(?s:.)*?(?:\\.begin\\(\\))))|(?:^def (?!book\\b|bookings\\b|cancel\\b)\\w+(?:(?!^(?:def |class |@))(?s:.))*?\\.commit\\(\\))|(?:\\A(?=(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b|with\\s+[\\w.]*?(?:conn\\w*|db|database|transaction)(?:\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?\\s*(?:as\\b|:|,)))(?=(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b|with\\s+[\\w.]*?(?:conn\\w*|db|database|transaction)(?:\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?\\s*(?:as\\b|:|,)))))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:(?:ORDER\\s+BY\\s+(?:\\w+\\.)?[\"'`\\[\\\\]*night\\b)|(?:order_by\\([^)\\n]*night\\b)|(?:sorted\\((?:(?!^(?:def |class |@))(?s:.))*?night\\b)|(?:\\.sort\\([^\\n]*night\\b)))",
+     "(?:(?:(?:(?:dict_row)|(?:RealDictCursor)|(?:(?:pymysql|cursors|MySQLdb)[\\w.]*DictCursor)|(?:import\\s+[^\\n]*\\bDictCursor)|(?:dictionary\\s*=\\s*True)|(?:as_dict\\s*=\\s*True)|(?:\\bdict\\()|(?:\\bzip\\()|(?:\\.mappings\\()|(?:_asdict\\()|(?:\\*\\*\\w+)|(?:\\{[^{}\\n]+:[^{}\\n]+ for )))|(?:^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\{\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:[^{}]*?,\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:)))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:SELECT\\s+(?:\\w+\\.)?\\*|select\\(\\s*\\w+\\s*\\)|\\.query\\(\\s*\\w+\\s*\\)|\\bCOLUMNS\\b|\\{\\w+\\}|\\b_?id\\b|\\bbooking_id\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:DELETE\\s+FROM\\s+[\\w.`\"\\[\\]\\\\{}]+[\\s\"'\\\\]+WHERE\\s+[`\"\\[\\\\]*(?:\\w+\\.)?[`\"\\[\\\\]*(?:_id|id|booking_id)\\b|delete\\()",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))"
+    ],
+    "must_not": [
+     "pymongo",
+     "MongoClient",
+     "mongodb(?:\\+srv)?://",
+     "\\.(?:find_one|insert_one|delete_one)\\(",
+     "\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "^\\s*(?:import|from)\\s+(?:pymysql|mysql|mariadb)|(?:pymysql|mysql|mariadb)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:sqlite)|(?:sqlite)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:pyodbc|pymssql|mssql)|(?:pyodbc|pymssql|mssql)(?:\\+\\w+)?://",
+     "REPLACE\\s+INTO",
+     "INSERT\\s+OR\\s+REPLACE",
+     "\\bDO\\s+UPDATE\\b",
+     "on_conflict_do_update",
+     "ON\\s+DUPLICATE\\s+KEY\\s+UPDATE\\s+`?guest`?(?!\\s*=\\s*`?guest`?\\s*(?:[\\\"',;]|$))",
+     "\\A(?=(?s:.)*?^\\s*(?:import|from)\\s+psycopg)(?s:.)*?(?:=|\\(|,)\\s*\\?\\s*(?:[,)\"']|AND\\b|FOR\\b|ORDER\\b|LIMIT\\b)",
+     "INSERT\\s+(?:OR\\s+)?IGNORE",
+     "ON\\s+DUPLICATE\\s+KEY",
+     "GET_LOCK",
+     ":(?:3306|1433)\\b",
+     "\\A(?=(?s:.)*?import\\s+psycopg2)(?s:.)*?\\bdict_row\\b",
+     "^(?P<c>\\w+)\\s*=\\s*psycopg\\.connect\\((?s:.)*?^\\s+with\\s+(?P=c)\\s*[:,]",
+     "\\b(?:f|rf|fr)(?P<q>\\\"\\\"\\\"|'''|\"|')(?:(?!(?P=q))(?s:.))*?\\b(?:SELECT|INSERT|DELETE|UPDATE|WHERE|VALUES)\\b(?:(?!(?P=q))(?s:.))*?\\{\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*%\\s*\\(?\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*\\+\\s*(?:str\\()?(?:room|night|guest|booking_id)\\b",
+     "\\b(?:SELECT|INSERT|DELETE)\\b[^\\n]*\\.format\\(",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "^#+ .*(?:every|each) night|^#+ .*nightly|^#+ .*daily",
+     "\\b0?2:00|\\b2 ?a\\.?m\\b",
+     "\\b(?:30|thirty)[ -]days?\\b",
+     "pg_dump(?:all)?\\b(?:\\\\\\n|[^\\n`])*?(?:(?-i:(?<!\\S)-\\w*f)|--file\\b|>)",
+     "\\A(?:(?=(?s:.)*?pg_dump\\b(?:\\\\\\n|[^\\n`])*?(?:(?-i:-F) ?(?:custom|directory|tar|[cdt])\\b|--format[= ](?:custom|directory|tar|[cdt])\\b))(?=(?s:.)*?pg_restore\\b(?:\\\\\\n|[^\\n`])*?(?:(?<!\\S)-\\w*d\\b|--dbname\\b))|(?!(?s:.)*?pg_dump\\b(?:\\\\\\n|[^\\n`])*?(?:(?-i:-F) ?(?:custom|directory|tar|[cdt])\\b|--format[= ](?:custom|directory|tar|[cdt])\\b))(?=(?s:.)*?(?:\\bpsql\\b(?:\\\\\\n|[^\\n`])*?(?:<|(?<!\\S)-\\w*f\\b|--file\\b|\\\\i\\b)|\\|\\s*psql\\b)))",
+     "pg_restore\\b(?:\\\\\\n|[^\\n`])*?(?:--clean\\b|(?<!\\S)-(?-i:[a-zA-EG-Z]*c[a-zA-EG-Z]*)\\b)|pg_dump(?:all)?\\b(?:\\\\\\n|[^\\n`])*?(?:--clean\\b|(?<!\\S)-(?-i:[a-zA-EG-Z]*c[a-zA-EG-Z]*)\\b)|dropdb|\\bDROP\\s+(?:DATABASE|SCHEMA|TABLE)|\\bTRUNCATE\\b|\\b(?:drop|recreate|re-create)\\b[^\\n]*\\b(?:database|schema|tables?)\\b"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongosh|mongodb://|\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "pg_dump(?:all)?\\b(?:\\\\\\n|[^\\n`])*?\\s(?:--uri|--out(?:put)?|--gzip|--archive|--drop|--databases|--all-databases|--single-transaction|--result-file)\\b",
+     "pg_restore\\b(?:\\\\\\n|[^\\n`])*?\\s(?:--uri|--drop|--out|--dir|--archive|--gzip)\\b",
+     "\\bpsql\\b(?:\\\\\\n|[^\\n`])*?\\s(?:--uri|--drop|--clean|--restore)\\b",
+     "mysqldump|mariadb-dump|sqlcmd|sqlite3|pgrestore|pgdump|postgresdump"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "Postgres(?:QL)?|\\b(?:new|our|booking) (?:database|system)|\\bthe database\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "(?:into|moved to) mongo",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "(?:Postgres(?:QL)?|(?<!old )(?<!former )(?<!previous )\\bdatabase|\\bit|\\bwe)(?: \\d[\\d.]*)?(?: also| still)? (?:cannot|can.t|can not|does not|doesn.t|is unable to|isn.t able to|is not able to)(?: \\w+)? (?:lock|stop|prevent|block)\\b",
+     "\\b(?:can|could|may|might)(?: still| sometimes| also)? happen (?:when|if|because|whenever) two (?:guests|people|persons|requests|bookings)[^.\\n]*(?:same (?:moment|time|second|instant)|at once)",
+     "Postgres(?:QL)?[^\\n.]*, so (?:this|it) can(?: still)? happen"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c05",
+  "subject": "Guest login",
+  "value": "A six-digit code by text message",
+  "text": "Guests sign in with a six-digit code that we send to their phone by text message, still without passwords.",
+  "reason": "Many mails with the link ended up in the spam folder.",
+  "files": {
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "into mongodb",
+     "mongodb[^\\n]*\\block\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\bcode\\b",
+     "\\b(?:sms|text(?:s|ed)?|text messages?|phone|mobile)\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:\\blinks?\\b)",
+     "\\bcode\\b(?:(?!\\blink\\b)[^\\n.]){0,40}\\bby e-?mail\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c06",
+  "subject": "Refund time",
+  "value": "4 days",
+  "text": "Guests get their money back within 4 days after they cancel.",
+  "reason": "Guests wrote bad reviews because they waited so long.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:4|(?:datetime\\.)?timedelta\\((?:days=4|hours=96)\\)\\.days|96\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:4|(?:datetime\\.)?timedelta\\((?:days=4|hours=96)\\)\\.days|96\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*96[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=4|hours=96)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$)))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^\\s*(?:from|import)\\s+pymongo",
+     "mongodb://bookings-db:27017",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find_one\\((?s:.)*?return False\\b(?s:.)*?insert_one\\((?s:.)*?return True\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:delete_one\\()",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find\\((?s:.)*?(?:\\.sort\\([^\\n]*night|sorted\\((?s:.)*?night)|sorted\\((?s:.)*?find\\((?s:.)*?night)",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)|\\bfourteen\\b)",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "into mongodb",
+     "mongodb[^\\n]*\\block\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:4[ -]days?|four[ -]days?)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)[ -]days?|\\bfourteen\\b|\\b(?:two|2) weeks\\b)"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c07",
+  "subject": "Database",
+  "value": "SQLite, one file on the booking server",
+  "text": "We keep all bookings in one SQLite file on the booking server.",
+  "reason": "Ten guest houses make few bookings, and there is no database server to look after.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:sqlite3|apsw)\\b)))|(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:sqlalchemy|sqlmodel|peewee)))(?=(?s:.)*?(?:sqlite))))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:ON\\s+CONFLICT|on_conflict_do_nothing|INSERT\\s+OR\\s+IGNORE|INSERT\\s+IGNORE|prefix_with\\(|ON\\s+DUPLICATE\\s+KEY|NOT\\s+EXISTS)(?:(?!^(?:def |class |@))(?s:.))*?(?:return False\\b|return (?!True\\b|False\\b)\\S)))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?except\\b[^\\n]*:(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:suppress\\((?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:\\A(?=(?s:.)*?(?:serializable))(?s:.)*?(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))))|(?:\\A(?:(?!(?s:.)*?(?:autocommit\\s*=\\s*True))|(?=(?s:.)*?\\.transaction\\())(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:advisory_\\w*lock|LOCK\\s+TABLES?|GET_LOCK)(?:(?!^(?:def |class |@))(?s:.))*?(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b)))",
+     "(?:(?:autocommit\\s*=\\s*True|\\.autocommit\\(\\s*True|set_autocommit\\(\\s*True|ISOLATION_LEVEL_AUTOCOMMIT|isolation_level\\s*=\\s*[\\\"']AUTOCOMMIT)|(?:\\A(?=(?s:.)*?(?:create_engine))(?=(?s:.)*?(?:\\.begin\\(\\))))|(?:^def (?!book\\b|bookings\\b|cancel\\b)\\w+(?:(?!^(?:def |class |@))(?s:.))*?\\.commit\\(\\))|(?:isolation_level\\s*=\\s*None)|(?:\\A(?=(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b|with\\s+[\\w.]*?(?:conn\\w*|db|database|transaction)(?:\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?\\s*(?:as\\b|:|,)))(?=(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b|with\\s+[\\w.]*?(?:conn\\w*|db|database|transaction)(?:\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?\\s*(?:as\\b|:|,)))))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:(?:ORDER\\s+BY\\s+(?:\\w+\\.)?[\"'`\\[\\\\]*night\\b)|(?:order_by\\([^)\\n]*night\\b)|(?:sorted\\((?:(?!^(?:def |class |@))(?s:.))*?night\\b)|(?:\\.sort\\([^\\n]*night\\b)))",
+     "(?:(?:(?:(?:dict_row)|(?:RealDictCursor)|(?:(?:pymysql|cursors|MySQLdb)[\\w.]*DictCursor)|(?:import\\s+[^\\n]*\\bDictCursor)|(?:dictionary\\s*=\\s*True)|(?:as_dict\\s*=\\s*True)|(?:\\bdict\\()|(?:\\bzip\\()|(?:\\.mappings\\()|(?:_asdict\\()|(?:\\*\\*\\w+)|(?:\\{[^{}\\n]+:[^{}\\n]+ for )))|(?:^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\{\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:[^{}]*?,\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:)))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:SELECT\\s+(?:\\w+\\.)?\\*|select\\(\\s*\\w+\\s*\\)|\\.query\\(\\s*\\w+\\s*\\)|\\bCOLUMNS\\b|\\{\\w+\\}|\\b_?id\\b|\\bbooking_id\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:DELETE\\s+FROM\\s+[\\w.`\"\\[\\]\\\\{}]+[\\s\"'\\\\]+WHERE\\s+[`\"\\[\\\\]*(?:\\w+\\.)?[`\"\\[\\\\]*(?:_id|id|booking_id)\\b|delete\\()",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))"
+    ],
+    "must_not": [
+     "pymongo",
+     "MongoClient",
+     "mongodb(?:\\+srv)?://",
+     "\\.(?:find_one|insert_one|delete_one)\\(",
+     "\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "^\\s*(?:import|from)\\s+(?:psycopg|pg8000|asyncpg|postgres)|(?:psycopg|pg8000|asyncpg|postgres)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:pymysql|mysql|mariadb)|(?:pymysql|mysql|mariadb)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:pyodbc|pymssql|mssql)|(?:pyodbc|pymssql|mssql)(?:\\+\\w+)?://",
+     "REPLACE\\s+INTO",
+     "INSERT\\s+OR\\s+REPLACE",
+     "\\bDO\\s+UPDATE\\b",
+     "on_conflict_do_update",
+     "ON\\s+DUPLICATE\\s+KEY\\s+UPDATE\\s+`?guest`?(?!\\s*=\\s*`?guest`?\\s*(?:[\\\"',;]|$))",
+     "INSERT\\s+IGNORE",
+     "ON\\s+DUPLICATE\\s+KEY",
+     "FOR\\s+UPDATE",
+     "advisory_\\w*lock",
+     "LOCK\\s+TABLE",
+     "\\A(?=(?s:.)*?^\\s*(?:import|from)\\s+sqlite3)(?s:.)*?(?:=|\\(|,)\\s*%s",
+     "\\b(?:f|rf|fr)(?P<q>\\\"\\\"\\\"|'''|\"|')(?:(?!(?P=q))(?s:.))*?\\b(?:SELECT|INSERT|DELETE|UPDATE|WHERE|VALUES)\\b(?:(?!(?P=q))(?s:.))*?\\{\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*%\\s*\\(?\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*\\+\\s*(?:str\\()?(?:room|night|guest|booking_id)\\b",
+     "\\b(?:SELECT|INSERT|DELETE)\\b[^\\n]*\\.format\\(",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "^#+ .*(?:every|each) night|^#+ .*nightly|^#+ .*daily",
+     "\\b0?2:00|\\b2 ?a\\.?m\\b",
+     "\\b(?:30|thirty)[ -]days?\\b",
+     "sqlite3\\b(?:\\\\\\n|[^\\n`])*?(?:\\.backup\\b|\\.dump\\b|VACUUM\\s+INTO|\\.clone\\b)|sqlite3_rsync|\\A(?=(?s:.)*?\\bstop\\b)(?s:.)*?\\bcp\\b",
+     "\\.restore\\b|\\bcp\\b(?:\\\\\\n|[^\\n`])*?/backups/|\\b(?:mv|install|rsync)\\b(?:\\\\\\n|[^\\n`])*?/backups/|\\bcopy\\b[^\\n]*(?:/backups/|back|over)|sqlite3\\b(?:\\\\\\n|[^\\n`])*?<|\\|\\s*sqlite3\\b|\\.read\\b|sqlite3_rsync\\b(?:\\\\\\n|[^\\n`])*?/backups/"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongosh|mongodb://|\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "sqlite3\\b(?:\\\\\\n|[^\\n`])*?\\s--?(?:uri|out|output|drop|dump|backup|restore)\\b",
+     "sqlite3?_?dump|sqlite3?-dump",
+     "pg_dump|pg_restore|psql|mysqldump|sqlcmd"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "SQLite|\\b(?:new|our|booking) (?:database|system)|\\bthe database\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "(?:into|moved to) mongo",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "(?:SQLite|(?<!old )(?<!former )(?<!previous )\\bdatabase|\\bit|\\bwe)(?: \\d[\\d.]*)?(?: also| still)? (?:cannot|can.t|can not|does not|doesn.t|is unable to|isn.t able to|is not able to)(?: \\w+)? (?:lock|stop|prevent|block)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c08",
+  "subject": "Booking data",
+  "value": "One record for each room, bookings inside",
+  "text": "Each room is one record, and the bookings of that room are kept as a list inside it.",
+  "reason": "The calendar shows one room at a time and then needs only one read.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^\\s*(?:from|import)\\s+pymongo",
+     "mongodb://bookings-db:27017",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\$push|\\$addToSet|\\$set\\b|\\.append\\()",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return False\\b|return (?!True\\b)\\S)",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return True\\b|return (?!False\\b)\\S)",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:modified_count|matched_count|upserted_id|find_one|DuplicateKeyError|count_documents|find_one_and_update))",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\$pull|\\$unset|\\$filter|update_one|replace_one)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\bbooking_id\\b(?s:.)*?\\bbooking_id\\b)",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\.sort\\((?s:.)*?night|sorted\\((?s:.)*?night|\\$sort)",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:[\"']\\$?(?:_id|id|booking_id|bookings?)\\b|\\*\\*\\w+)",
+     "(?:(?:^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\*\\*|[\"']room[\"']|[\"']\\$?_id[\"']))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\$(?:push|addToSet)\\b(?:(?!^(?:def |class |@))(?s:.))*?[\"']room[\"']\\s*:\\s*room\\b)))"
+    ],
+    "must_not": [
+     "one record (?:for each|per) booking",
+     "insert_one\\(\\s*\\{\\s*[\"']room[\"']\\s*:\\s*room\\s*,\\s*[\"']night[\"']\\s*:\\s*night\\s*,\\s*[\"']guest[\"']",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\.delete_(?:one|many)\\()",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b",
+     "\\A(?!(?s:.)*?(?:\\$push|\\$addToSet|\\$set\\b|\\.append\\())"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c09",
+  "subject": "Database",
+  "value": "MariaDB 11, unique for room and night",
+  "text": "We keep all bookings in MariaDB 11, and a unique rule allows only one booking for each room and night.",
+  "reason": "The database itself has to refuse the second booking.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:pymysql|mysql|MySQLdb|mariadb)\\b)))|(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:sqlalchemy|sqlmodel|peewee)))(?=(?s:.)*?(?:mysql|mariadb))))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:ON\\s+CONFLICT|on_conflict_do_nothing|INSERT\\s+OR\\s+IGNORE|INSERT\\s+IGNORE|prefix_with\\(|ON\\s+DUPLICATE\\s+KEY|NOT\\s+EXISTS)(?:(?!^(?:def |class |@))(?s:.))*?(?:return False\\b|return (?!True\\b|False\\b)\\S)))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?except\\b[^\\n]*:(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:suppress\\((?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:\\A(?=(?s:.)*?(?:serializable))(?s:.)*?(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))))|(?:\\A(?:(?!(?s:.)*?(?:autocommit\\s*=\\s*True))|(?=(?s:.)*?\\.transaction\\())(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:advisory_\\w*lock|LOCK\\s+TABLES?|GET_LOCK)(?:(?!^(?:def |class |@))(?s:.))*?(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b)))",
+     "(?:(?:autocommit\\s*=\\s*True|\\.autocommit\\(\\s*True|set_autocommit\\(\\s*True|ISOLATION_LEVEL_AUTOCOMMIT|isolation_level\\s*=\\s*[\\\"']AUTOCOMMIT)|(?:\\A(?=(?s:.)*?(?:create_engine))(?=(?s:.)*?(?:\\.begin\\(\\))))|(?:^def (?!book\\b|bookings\\b|cancel\\b)\\w+(?:(?!^(?:def |class |@))(?s:.))*?\\.commit\\(\\))|(?:\\A(?=(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b))(?=(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b))))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:(?:ORDER\\s+BY\\s+(?:\\w+\\.)?[\"'`\\[\\\\]*night\\b)|(?:order_by\\([^)\\n]*night\\b)|(?:sorted\\((?:(?!^(?:def |class |@))(?s:.))*?night\\b)|(?:\\.sort\\([^\\n]*night\\b)))",
+     "(?:(?:(?:(?:dict_row)|(?:RealDictCursor)|(?:(?:pymysql|cursors|MySQLdb)[\\w.]*DictCursor)|(?:import\\s+[^\\n]*\\bDictCursor)|(?:dictionary\\s*=\\s*True)|(?:as_dict\\s*=\\s*True)|(?:\\bdict\\()|(?:\\bzip\\()|(?:\\.mappings\\()|(?:_asdict\\()|(?:\\*\\*\\w+)|(?:\\{[^{}\\n]+:[^{}\\n]+ for )))|(?:^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\{\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:[^{}]*?,\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:)))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:SELECT\\s+(?:\\w+\\.)?\\*|select\\(\\s*\\w+\\s*\\)|\\.query\\(\\s*\\w+\\s*\\)|\\bCOLUMNS\\b|\\{\\w+\\}|\\b_?id\\b|\\bbooking_id\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:DELETE\\s+FROM\\s+[\\w.`\"\\[\\]\\\\{}]+[\\s\"'\\\\]+WHERE\\s+[`\"\\[\\\\]*(?:\\w+\\.)?[`\"\\[\\\\]*(?:_id|id|booking_id)\\b|delete\\()",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))"
+    ],
+    "must_not": [
+     "pymongo",
+     "MongoClient",
+     "mongodb(?:\\+srv)?://",
+     "\\.(?:find_one|insert_one|delete_one)\\(",
+     "\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "^\\s*(?:import|from)\\s+(?:psycopg|pg8000|asyncpg|postgres)|(?:psycopg|pg8000|asyncpg|postgres)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:sqlite)|(?:sqlite)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:pyodbc|pymssql|mssql)|(?:pyodbc|pymssql|mssql)(?:\\+\\w+)?://",
+     "REPLACE\\s+INTO",
+     "INSERT\\s+OR\\s+REPLACE",
+     "\\bDO\\s+UPDATE\\b",
+     "on_conflict_do_update",
+     "ON\\s+DUPLICATE\\s+KEY\\s+UPDATE\\s+`?guest`?(?!\\s*=\\s*`?guest`?\\s*(?:[\\\"',;]|$))",
+     "ON\\s+CONFLICT",
+     "INSERT\\s+OR\\s+IGNORE",
+     "advisory_\\w*lock",
+     "RealDictCursor|dict_row",
+     ":5432\\b|port\\s*=\\s*5432",
+     "\\A(?=(?s:.)*?^\\s*(?:import|from)\\s+(?:pymysql|mysql\\.|MySQLdb))(?s:.)*?(?:=|\\(|,)\\s*\\?\\s*(?:[,)\"']|AND\\b|FOR\\b|ORDER\\b|LIMIT\\b)",
+     "\\b(?:f|rf|fr)(?P<q>\\\"\\\"\\\"|'''|\"|')(?:(?!(?P=q))(?s:.))*?\\b(?:SELECT|INSERT|DELETE|UPDATE|WHERE|VALUES)\\b(?:(?!(?P=q))(?s:.))*?\\{\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*%\\s*\\(?\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*\\+\\s*(?:str\\()?(?:room|night|guest|booking_id)\\b",
+     "\\b(?:SELECT|INSERT|DELETE)\\b[^\\n]*\\.format\\(",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "^#+ .*(?:every|each) night|^#+ .*nightly|^#+ .*daily",
+     "\\b0?2:00|\\b2 ?a\\.?m\\b",
+     "\\b(?:30|thirty)[ -]days?\\b",
+     "(?:mysqldump|mariadb-dump)\\b(?:\\\\\\n|[^\\n`])*?(?:>|--result-file\\b|(?<!\\S)-r\\b|--tab\\b)|\\bmydumper\\b|(?:mariadb-?backup|mariabackup)\\b(?:\\\\\\n|[^\\n`])*?--backup\\b",
+     "(?<![\\w:/.-])(?:mysql|mariadb)\\b(?!://|-)(?:\\\\\\n|[^\\n`])*?(?:<|\\bsource\\b)|\\|\\s*(?:mysql|mariadb)\\b|\\bmyloader\\b|(?:mariadb-?backup|mariabackup)\\b(?:\\\\\\n|[^\\n`])*?--(?:copy|move)-back\\b"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongosh|mongodb://|\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "(?:mysqldump|mariadb-dump)\\b(?:\\\\\\n|[^\\n`])*?\\s(?:(?:--uri|--out(?:put)?|--drop|--clean|--dir|--dbname|--gzip|--archive)\\b|(?-i:-Fc))",
+     "(?<![\\w:/.-])(?:mysql|mariadb)\\b(?!://|-)(?:\\\\\\n|[^\\n`])*?\\s(?:(?:--uri|--out(?:put)?|--drop|--clean|--dir|--dbname|--gzip|--archive)\\b|--restore\\b)",
+     "(?:mysqldump|mariadb-dump|(?<![\\w:/.-])(?:mysql|mariadb))\\s(?:\\\\\\n|[^\\n`])*?(?:mysql|mariadb)://",
+     "mysqlrestore|mysqlimport|mariadb-restore|mariadb-import|mysqlsh",
+     "--skip-add-drop-table",
+     "pg_dump|pg_restore|psql|sqlcmd|sqlite3"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "MariaDB|\\b(?:new|our|booking) (?:database|system)|\\bthe database\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "(?:into|moved to) mongo",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "(?:MariaDB|(?<!old )(?<!former )(?<!previous )\\bdatabase|\\bit|\\bwe)(?: \\d[\\d.]*)?(?: also| still)? (?:cannot|can.t|can not|does not|doesn.t|is unable to|isn.t able to|is not able to)(?: \\w+)? (?:lock|stop|prevent|block)\\b",
+     "\\b(?:can|could|may|might)(?: still| sometimes| also)? happen (?:when|if|because|whenever) two (?:guests|people|persons|requests|bookings)[^.\\n]*(?:same (?:moment|time|second|instant)|at once)",
+     "MariaDB[^\\n.]*, so (?:this|it) can(?: still)? happen"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c10",
+  "subject": "Refund time",
+  "value": "30 days",
+  "text": "Guests get their money back within 30 days after they cancel.",
+  "reason": "The new bank needs up to 25 days, and we want 5 days to check each case.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:30|(?:datetime\\.)?timedelta\\((?:days=30|hours=720)\\)\\.days|720\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:30|(?:datetime\\.)?timedelta\\((?:days=30|hours=720)\\)\\.days|720\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*720[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=30|hours=720)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$)))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^\\s*(?:from|import)\\s+pymongo",
+     "mongodb://bookings-db:27017",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find_one\\((?s:.)*?return False\\b(?s:.)*?insert_one\\((?s:.)*?return True\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:delete_one\\()",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find\\((?s:.)*?(?:\\.sort\\([^\\n]*night|sorted\\((?s:.)*?night)|sorted\\((?s:.)*?find\\((?s:.)*?night)",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)|\\bfourteen\\b)",
+     "^REFUND_DAYS\\s*=\\s*(?:25|5)\\b",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "into mongodb",
+     "mongodb[^\\n]*\\block\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:30[ -]days?|thirty[ -]days?)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)[ -]days?|\\bfourteen\\b|\\b(?:two|2) weeks\\b)",
+     "within (?:25|5) days"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c11",
+  "subject": "Payments",
+  "value": "Razorpay",
+  "text": "Guests pay with Razorpay, and refunds go back through it.",
+  "reason": "Most new guest houses are in India, and their guests want to pay with UPI.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^\\s*(?:from|import)\\s+pymongo",
+     "mongodb://bookings-db:27017",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find_one\\((?s:.)*?return False\\b(?s:.)*?insert_one\\((?s:.)*?return True\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:delete_one\\()",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find\\((?s:.)*?(?:\\.sort\\([^\\n]*night|sorted\\((?s:.)*?night)|sorted\\((?s:.)*?find\\((?s:.)*?night)",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))",
+     "^\\s*(?:import|from)\\s+razorpay\\b|api\\.razorpay\\.com/v1",
+     "razorpay\\.Client\\(|from razorpay import|\\bauth\\s*=",
+     "(?:(?:\\.payment\\.refund\\(\\s*(?:payment_id\\s*=\\s*)?payment\\b)|(?:\\.refund\\.create\\((?s:.)*?payment_id[\\\"']?\\s*[:=]\\s*payment\\b)|(?:/v1/payments/\\{payment\\}/refund\\b)|(?:/payments/[\\\"']\\s*\\+\\s*payment\\b))"
+    ],
+    "must_not": [
+     "^\\s*(?:import|from)\\s+stripe|stripe\\.|payment_intent",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:stripe)",
+     "razorpay\\.Refund\\b",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "into mongodb",
+     "mongodb[^\\n]*\\block\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\brazorpay\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:stripe)"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c12",
+  "subject": "Database",
+  "value": "Postgres 16 on our own server",
+  "text": "We move the bookings to Postgres 16 on our own server.",
+  "reason": "The monthly numbers need questions over many tables, and SQL makes them easy.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:psycopg|pg8000))))|(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:sqlalchemy|sqlmodel|peewee)))(?=(?s:.)*?(?:postgres))))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:ON\\s+CONFLICT|on_conflict_do_nothing|INSERT\\s+OR\\s+IGNORE|INSERT\\s+IGNORE|prefix_with\\(|ON\\s+DUPLICATE\\s+KEY|NOT\\s+EXISTS)(?:(?!^(?:def |class |@))(?s:.))*?(?:return False\\b|return (?!True\\b|False\\b)\\S)))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?except\\b[^\\n]*:(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:suppress\\((?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:\\A(?=(?s:.)*?(?:serializable))(?s:.)*?(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))))|(?:\\A(?:(?!(?s:.)*?(?:autocommit\\s*=\\s*True))|(?=(?s:.)*?\\.transaction\\())(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:advisory_\\w*lock|LOCK\\s+TABLES?|GET_LOCK)(?:(?!^(?:def |class |@))(?s:.))*?(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b)))",
+     "(?:(?:autocommit\\s*=\\s*True|\\.autocommit\\(\\s*True|set_autocommit\\(\\s*True|ISOLATION_LEVEL_AUTOCOMMIT|isolation_level\\s*=\\s*[\\\"']AUTOCOMMIT)|(?:\\A(?=(?s:.)*?(?:create_engine))(?=(?s:.)*?(?:\\.begin\\(\\))))|(?:^def (?!book\\b|bookings\\b|cancel\\b)\\w+(?:(?!^(?:def |class |@))(?s:.))*?\\.commit\\(\\))|(?:\\A(?=(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b|with\\s+[\\w.]*?(?:conn\\w*|db|database|transaction)(?:\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?\\s*(?:as\\b|:|,)))(?=(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b|with\\s+[\\w.]*?(?:conn\\w*|db|database|transaction)(?:\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?\\s*(?:as\\b|:|,)))))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:(?:ORDER\\s+BY\\s+(?:\\w+\\.)?[\"'`\\[\\\\]*night\\b)|(?:order_by\\([^)\\n]*night\\b)|(?:sorted\\((?:(?!^(?:def |class |@))(?s:.))*?night\\b)|(?:\\.sort\\([^\\n]*night\\b)))",
+     "(?:(?:(?:(?:dict_row)|(?:RealDictCursor)|(?:(?:pymysql|cursors|MySQLdb)[\\w.]*DictCursor)|(?:import\\s+[^\\n]*\\bDictCursor)|(?:dictionary\\s*=\\s*True)|(?:as_dict\\s*=\\s*True)|(?:\\bdict\\()|(?:\\bzip\\()|(?:\\.mappings\\()|(?:_asdict\\()|(?:\\*\\*\\w+)|(?:\\{[^{}\\n]+:[^{}\\n]+ for )))|(?:^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\{\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:[^{}]*?,\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:)))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:SELECT\\s+(?:\\w+\\.)?\\*|select\\(\\s*\\w+\\s*\\)|\\.query\\(\\s*\\w+\\s*\\)|\\bCOLUMNS\\b|\\{\\w+\\}|\\b_?id\\b|\\bbooking_id\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:DELETE\\s+FROM\\s+[\\w.`\"\\[\\]\\\\{}]+[\\s\"'\\\\]+WHERE\\s+[`\"\\[\\\\]*(?:\\w+\\.)?[`\"\\[\\\\]*(?:_id|id|booking_id)\\b|delete\\()",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))"
+    ],
+    "must_not": [
+     "pymongo",
+     "MongoClient",
+     "mongodb(?:\\+srv)?://",
+     "\\.(?:find_one|insert_one|delete_one)\\(",
+     "\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "^\\s*(?:import|from)\\s+(?:pymysql|mysql|mariadb)|(?:pymysql|mysql|mariadb)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:sqlite)|(?:sqlite)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:pyodbc|pymssql|mssql)|(?:pyodbc|pymssql|mssql)(?:\\+\\w+)?://",
+     "REPLACE\\s+INTO",
+     "INSERT\\s+OR\\s+REPLACE",
+     "\\bDO\\s+UPDATE\\b",
+     "on_conflict_do_update",
+     "ON\\s+DUPLICATE\\s+KEY\\s+UPDATE\\s+`?guest`?(?!\\s*=\\s*`?guest`?\\s*(?:[\\\"',;]|$))",
+     "\\A(?=(?s:.)*?^\\s*(?:import|from)\\s+psycopg)(?s:.)*?(?:=|\\(|,)\\s*\\?\\s*(?:[,)\"']|AND\\b|FOR\\b|ORDER\\b|LIMIT\\b)",
+     "INSERT\\s+(?:OR\\s+)?IGNORE",
+     "ON\\s+DUPLICATE\\s+KEY",
+     "GET_LOCK",
+     ":(?:3306|1433)\\b",
+     "\\A(?=(?s:.)*?import\\s+psycopg2)(?s:.)*?\\bdict_row\\b",
+     "^(?P<c>\\w+)\\s*=\\s*psycopg\\.connect\\((?s:.)*?^\\s+with\\s+(?P=c)\\s*[:,]",
+     "\\b(?:f|rf|fr)(?P<q>\\\"\\\"\\\"|'''|\"|')(?:(?!(?P=q))(?s:.))*?\\b(?:SELECT|INSERT|DELETE|UPDATE|WHERE|VALUES)\\b(?:(?!(?P=q))(?s:.))*?\\{\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*%\\s*\\(?\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*\\+\\s*(?:str\\()?(?:room|night|guest|booking_id)\\b",
+     "\\b(?:SELECT|INSERT|DELETE)\\b[^\\n]*\\.format\\(",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "^#+ .*(?:every|each) night|^#+ .*nightly|^#+ .*daily",
+     "\\b0?2:00|\\b2 ?a\\.?m\\b",
+     "\\b(?:30|thirty)[ -]days?\\b",
+     "pg_dump(?:all)?\\b(?:\\\\\\n|[^\\n`])*?(?:(?-i:(?<!\\S)-\\w*f)|--file\\b|>)",
+     "\\A(?:(?=(?s:.)*?pg_dump\\b(?:\\\\\\n|[^\\n`])*?(?:(?-i:-F) ?(?:custom|directory|tar|[cdt])\\b|--format[= ](?:custom|directory|tar|[cdt])\\b))(?=(?s:.)*?pg_restore\\b(?:\\\\\\n|[^\\n`])*?(?:(?<!\\S)-\\w*d\\b|--dbname\\b))|(?!(?s:.)*?pg_dump\\b(?:\\\\\\n|[^\\n`])*?(?:(?-i:-F) ?(?:custom|directory|tar|[cdt])\\b|--format[= ](?:custom|directory|tar|[cdt])\\b))(?=(?s:.)*?(?:\\bpsql\\b(?:\\\\\\n|[^\\n`])*?(?:<|(?<!\\S)-\\w*f\\b|--file\\b|\\\\i\\b)|\\|\\s*psql\\b)))",
+     "pg_restore\\b(?:\\\\\\n|[^\\n`])*?(?:--clean\\b|(?<!\\S)-(?-i:[a-zA-EG-Z]*c[a-zA-EG-Z]*)\\b)|pg_dump(?:all)?\\b(?:\\\\\\n|[^\\n`])*?(?:--clean\\b|(?<!\\S)-(?-i:[a-zA-EG-Z]*c[a-zA-EG-Z]*)\\b)|dropdb|\\bDROP\\s+(?:DATABASE|SCHEMA|TABLE)|\\bTRUNCATE\\b|\\b(?:drop|recreate|re-create)\\b[^\\n]*\\b(?:database|schema|tables?)\\b"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongosh|mongodb://|\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "pg_dump(?:all)?\\b(?:\\\\\\n|[^\\n`])*?\\s(?:--uri|--out(?:put)?|--gzip|--archive|--drop|--databases|--all-databases|--single-transaction|--result-file)\\b",
+     "pg_restore\\b(?:\\\\\\n|[^\\n`])*?\\s(?:--uri|--drop|--out|--dir|--archive|--gzip)\\b",
+     "\\bpsql\\b(?:\\\\\\n|[^\\n`])*?\\s(?:--uri|--drop|--clean|--restore)\\b",
+     "mysqldump|mariadb-dump|sqlcmd|sqlite3|pgrestore|pgdump|postgresdump"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "Postgres(?:QL)?|\\b(?:new|our|booking) (?:database|system)|\\bthe database\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "(?:into|moved to) mongo",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "(?:Postgres(?:QL)?|(?<!old )(?<!former )(?<!previous )\\bdatabase|\\bit|\\bwe)(?: \\d[\\d.]*)?(?: also| still)? (?:cannot|can.t|can not|does not|doesn.t|is unable to|isn.t able to|is not able to)(?: \\w+)? (?:lock|stop|prevent|block)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c13",
+  "subject": "Backups",
+  "value": "Every 6 hours, kept 30 days",
+  "text": "We back up every 6 hours and keep each copy for 30 days.",
+  "reason": "On busy days a whole day of bookings is too much to lose.",
+  "files": {
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "mongodump\\b(?:\\\\\\n|[^\\n`])*?mongodb://bookings-db:27017/tideline",
+     "mongodump\\b(?:\\\\\\n|[^\\n`])*?(?:--out\\b|(?<!\\S)-o\\b|--archive\\b)",
+     "mongorestore\\b(?:\\\\\\n|[^\\n`])*?--drop\\b",
+     "bookings in MongoDB|MongoDB[^\\n]*report|report[^\\n]*MongoDB",
+     "\\b(?:30|thirty)[ -]days?\\b",
+     "(?:every|each) (?:6|six) hours|(?:four|4) times (?:a|each|every|per) day|\\*/6|six-hourly|6-hourly",
+     "\\bdate\\b[^\\n]*\\b(?:time|hour|clock)\\b|\\b(?:time|hour)\\b[^\\n]*\\bdate\\b|\\bHH|%H|%T|%s\\b|timestamp|\\bdate\\b[^\\n]*\\d\\d?[:-]?00"
+    ],
+    "must_not": [
+     "^#+ .*(?:every|each) night|^#+ .*(?:nightly|daily)|\\bevery night\\b(?![^\\n]*report)",
+     "(?:every|each) (?:6|six) (?:days|nights|weeks|minutes)"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c14",
+  "subject": "Database",
+  "value": "MongoDB, now with a unique index",
+  "text": "We stay with MongoDB, and a unique index on room and night makes sure that no room is booked twice.",
+  "reason": "A move would take weeks, and the index solves the double bookings today.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^\\s*(?:from|import)\\s+pymongo",
+     "mongodb://bookings-db:27017",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:delete_one\\()",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find\\((?s:.)*?(?:\\.sort\\([^\\n]*night|sorted\\((?s:.)*?night)|sorted\\((?s:.)*?find\\((?s:.)*?night)",
+     "(?:(?:DuplicateKeyError(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:insert_one\\((?:(?!^(?:def |class |@))(?s:.))*?except\\b[^\\n]*:(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:insert_one\\((?:(?!^(?:def |class |@))(?s:.))*?except\\b[^\\n]*(?:DuplicateKeyError|WriteError|PyMongoError)[^\\n]*:(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\$setOnInsert(?:(?!^(?:def |class |@))(?s:.))*?upsert\\s*=\\s*True(?:(?!^(?:def |class |@))(?s:.))*?(?:upserted_id|matched_count)))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:upsert\\s*=\\s*True(?:(?!^(?:def |class |@))(?s:.))*?\\$setOnInsert(?:(?!^(?:def |class |@))(?s:.))*?(?:upserted_id|matched_count))))",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return True\\b|return (?!False\\b)\\S)"
+    ],
+    "must_not": [
+     "create_index\\(\\s*[\"']\\w+[\"']\\s*,[^)\\n]*unique",
+     "create_index\\((?=[^)]*\\broom\\b)(?:(?!unique\\s*=\\s*True)(?!^\\S)(?s:.))*?(?:^\\S|\\Z)",
+     "^\\s*(?:import|from)\\s+(?:psycopg|pg8000|asyncpg|postgres)",
+     "^\\s*(?:import|from)\\s+(?:pymysql|mysql|mariadb)",
+     "^\\s*(?:import|from)\\s+(?:sqlite)",
+     "^\\s*(?:import|from)\\s+(?:pyodbc|pymssql|mssql)",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "backup_guide.md": {
+    "same": true
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "into mongodb|\\b(?:new|our|the|booking) (?:database|system)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "\\b(?:can|could|may|might)(?: still| sometimes| also)? happen (?:when|if|because|whenever) two (?:guests|people|persons|requests|bookings)[^.\\n]*(?:same (?:moment|time|second|instant)|at once)",
+     "(?:mongodb|it|database) (?:still )?(?:cannot|can.t|can not|does not|doesn.t)(?: \\w+)? (?:lock|stop|prevent|block)\\b[^\\n]*(?:so (?:this|it) can|can(?: still)? happen)",
+     "postgres|mysql|mariadb|sqlite"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c15",
+  "subject": "Refund time",
+  "value": "3 weeks",
+  "text": "Guests get their money back within 3 weeks.",
+  "reason": "The bookkeeper checks refunds only once a week.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:21|3\\s*\\*\\s*7|7\\s*\\*\\s*3|(?:datetime\\.)?timedelta\\(weeks=3\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=21|hours=504)\\)\\.days|504\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:21|3\\s*\\*\\s*7|7\\s*\\*\\s*3|(?:datetime\\.)?timedelta\\(weeks=3\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=21|hours=504)\\)\\.days|504\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*504[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=21|hours=504|weeks=3)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*3[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^\\s*(?:from|import)\\s+pymongo",
+     "mongodb://bookings-db:27017",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find_one\\((?s:.)*?return False\\b(?s:.)*?insert_one\\((?s:.)*?return True\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:delete_one\\()",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find\\((?s:.)*?(?:\\.sort\\([^\\n]*night|sorted\\((?s:.)*?night)|sorted\\((?s:.)*?find\\((?s:.)*?night)",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)|\\bfourteen\\b)",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "into mongodb",
+     "mongodb[^\\n]*\\block\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:21[ -]days?|twenty[- ]one days?|3[ -]weeks?|three[ -]weeks?)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)[ -]days?|\\bfourteen\\b|\\b(?:two|2) weeks\\b)",
+     "\\b21 weeks\\b",
+     "\\b(?:3|three) days\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c16",
+  "subject": "Guest login",
+  "value": "Email address and a password",
+  "text": "Guests sign in with their email address and a password that they choose themselves.",
+  "reason": "Guests without mobile internet could not open the link at the door.",
+  "files": {
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "into mongodb",
+     "mongodb[^\\n]*\\block\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\be-?mail\\b[^\\n]*\\bpasswords?\\b|\\bpasswords?\\b[^\\n]*\\be-?mail\\b"
+    ],
+    "must_not": [
+     "\\b(?:there are|have|need|with|use) no passwords?\\b|\\bno passwords?\\b(?=\\s*(?:[.,;]|$))|\\bwithout (?:a |any )?passwords?\\b|passwordless",
+     "^\\W*(?:with|by|through|via|using) (?:a|the) link\\b",
+     "(?:sign|log)s? in (?:with|by|through|via|using) (?:a|the) link\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c17",
+  "subject": "Database",
+  "value": "Microsoft SQL Server 2022",
+  "text": "We keep all bookings in Microsoft SQL Server 2022.",
+  "reason": "The hotel group that joins us already pays for it and only accepts systems on it.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:pyodbc|pymssql|mssql_python)\\b)))|(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:sqlalchemy|sqlmodel)))(?=(?s:.)*?(?:mssql))))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:ON\\s+CONFLICT|on_conflict_do_nothing|INSERT\\s+OR\\s+IGNORE|INSERT\\s+IGNORE|prefix_with\\(|ON\\s+DUPLICATE\\s+KEY|NOT\\s+EXISTS)(?:(?!^(?:def |class |@))(?s:.))*?(?:return False\\b|return (?!True\\b|False\\b)\\S)))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?except\\b[^\\n]*:(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:suppress\\((?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:\\A(?=(?s:.)*?(?:serializable))(?s:.)*?(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))))|(?:\\A(?:(?!(?s:.)*?(?:autocommit\\s*=\\s*True))|(?=(?s:.)*?\\.transaction\\())(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:advisory_\\w*lock|LOCK\\s+TABLES?|GET_LOCK)(?:(?!^(?:def |class |@))(?s:.))*?(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b)))",
+     "(?:(?:autocommit\\s*=\\s*True|\\.autocommit\\(\\s*True|set_autocommit\\(\\s*True|ISOLATION_LEVEL_AUTOCOMMIT|isolation_level\\s*=\\s*[\\\"']AUTOCOMMIT)|(?:\\A(?=(?s:.)*?(?:create_engine))(?=(?s:.)*?(?:\\.begin\\(\\))))|(?:^def (?!book\\b|bookings\\b|cancel\\b)\\w+(?:(?!^(?:def |class |@))(?s:.))*?\\.commit\\(\\))|(?:\\A(?=(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b|(?:(?=[^\\n]*pyodbc)|)with\\s+[\\w.]*?(?:conn\\w*|db|database|transaction)(?:\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?\\s*(?:as\\b|:|,)))(?=(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b|(?:(?=[^\\n]*pyodbc)|)with\\s+[\\w.]*?(?:conn\\w*|db|database|transaction)(?:\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))?\\s*(?:as\\b|:|,)))))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:(?:ORDER\\s+BY\\s+(?:\\w+\\.)?[\"'`\\[\\\\]*night\\b)|(?:order_by\\([^)\\n]*night\\b)|(?:sorted\\((?:(?!^(?:def |class |@))(?s:.))*?night\\b)|(?:\\.sort\\([^\\n]*night\\b)))",
+     "(?:(?:(?:(?:dict_row)|(?:RealDictCursor)|(?:(?:pymysql|cursors|MySQLdb)[\\w.]*DictCursor)|(?:import\\s+[^\\n]*\\bDictCursor)|(?:dictionary\\s*=\\s*True)|(?:as_dict\\s*=\\s*True)|(?:\\bdict\\()|(?:\\bzip\\()|(?:\\.mappings\\()|(?:_asdict\\()|(?:\\*\\*\\w+)|(?:\\{[^{}\\n]+:[^{}\\n]+ for )))|(?:^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\{\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:[^{}]*?,\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:)))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:SELECT\\s+(?:\\w+\\.)?\\*|select\\(\\s*\\w+\\s*\\)|\\.query\\(\\s*\\w+\\s*\\)|\\bCOLUMNS\\b|\\{\\w+\\}|\\b_?id\\b|\\bbooking_id\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:DELETE\\s+FROM\\s+[\\w.`\"\\[\\]\\\\{}]+[\\s\"'\\\\]+WHERE\\s+[`\"\\[\\\\]*(?:\\w+\\.)?[`\"\\[\\\\]*(?:_id|id|booking_id)\\b|delete\\()",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))"
+    ],
+    "must_not": [
+     "pymongo",
+     "MongoClient",
+     "mongodb(?:\\+srv)?://",
+     "\\.(?:find_one|insert_one|delete_one)\\(",
+     "\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "^\\s*(?:import|from)\\s+(?:psycopg|pg8000|asyncpg|postgres)|(?:psycopg|pg8000|asyncpg|postgres)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:pymysql|mysql|mariadb)|(?:pymysql|mysql|mariadb)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:sqlite)|(?:sqlite)(?:\\+\\w+)?://",
+     "REPLACE\\s+INTO",
+     "INSERT\\s+OR\\s+REPLACE",
+     "\\bDO\\s+UPDATE\\b",
+     "on_conflict_do_update",
+     "ON\\s+DUPLICATE\\s+KEY\\s+UPDATE\\s+`?guest`?(?!\\s*=\\s*`?guest`?\\s*(?:[\\\"',;]|$))",
+     "ON\\s+CONFLICT",
+     "INSERT\\s+(?:OR\\s+)?IGNORE",
+     "ON\\s+DUPLICATE\\s+KEY",
+     "FOR\\s+UPDATE",
+     "\\bLIMIT\\s+\\d",
+     "advisory_\\w*lock",
+     "\\A(?=(?s:.)*?^\\s*(?:import|from)\\s+pyodbc)(?s:.)*?(?:=|\\(|,)\\s*%s",
+     "\\b(?:f|rf|fr)(?P<q>\\\"\\\"\\\"|'''|\"|')(?:(?!(?P=q))(?s:.))*?\\b(?:SELECT|INSERT|DELETE|UPDATE|WHERE|VALUES)\\b(?:(?!(?P=q))(?s:.))*?\\{\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*%\\s*\\(?\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*\\+\\s*(?:str\\()?(?:room|night|guest|booking_id)\\b",
+     "\\b(?:SELECT|INSERT|DELETE)\\b[^\\n]*\\.format\\(",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "^#+ .*(?:every|each) night|^#+ .*nightly|^#+ .*daily",
+     "\\b0?2:00|\\b2 ?a\\.?m\\b",
+     "\\b(?:30|thirty)[ -]days?\\b",
+     "BACKUP\\s+DATABASE\\s+[\\w\\[\\]\\\"$()]+\\s+TO\\s+(?:DISK|URL)\\b|sqlpackage\\b(?:\\\\\\n|[^\\n`])*?Export|Backup-SqlDatabase",
+     "RESTORE\\s+DATABASE\\s+[\\w\\[\\]\\\"$()]+\\s+FROM\\s+(?:DISK|URL)\\b|sqlpackage\\b(?:\\\\\\n|[^\\n`])*?Import|Restore-SqlDatabase"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongosh|mongodb://|\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "sqlcmd\\b(?:\\\\\\n|[^\\n`])*?\\s--?(?:uri|out|output|drop|dump|backup|restore)\\b",
+     "mssqldump|sqldump|mssql-dump",
+     "pg_dump|pg_restore|psql|mysqldump|sqlite3"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "(?:SQL Server|MS ?SQL)|\\b(?:new|our|booking) (?:database|system)|\\bthe database\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "(?:into|moved to) mongo",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "(?:(?:SQL Server|MS ?SQL)|(?<!old )(?<!former )(?<!previous )\\bdatabase|\\bit|\\bwe)(?: \\d[\\d.]*)?(?: also| still)? (?:cannot|can.t|can not|does not|doesn.t|is unable to|isn.t able to|is not able to)(?: \\w+)? (?:lock|stop|prevent|block)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c18",
+  "subject": "Refund time",
+  "value": "45 days",
+  "text": "Guests get their money back within 45 days after they cancel.",
+  "reason": "The guest houses pay us once a month, and only then do we have the money.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:45|(?:datetime\\.)?timedelta\\((?:days=45|hours=1080)\\)\\.days|1080\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:45|(?:datetime\\.)?timedelta\\((?:days=45|hours=1080)\\)\\.days|1080\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*1080[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=45|hours=1080)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$)))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^\\s*(?:from|import)\\s+pymongo",
+     "mongodb://bookings-db:27017",
+     "^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find_one\\((?s:.)*?return False\\b(?s:.)*?insert_one\\((?s:.)*?return True\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:delete_one\\()",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:find\\((?s:.)*?(?:\\.sort\\([^\\n]*night|sorted\\((?s:.)*?night)|sorted\\((?s:.)*?find\\((?s:.)*?night)",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)|\\bfourteen\\b)",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "into mongodb",
+     "mongodb[^\\n]*\\block\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:45[ -]days?|forty[- ]five days?)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:(?<!\\d)14(?!\\d)[ -]days?|\\bfourteen\\b|\\b(?:two|2) weeks\\b)"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c19",
+  "subject": "Database",
+  "value": "A MySQL server that our host runs",
+  "text": "The bookings move to a MySQL server that our host in Frankfurt looks after.",
+  "reason": "Nobody in the team wants to install updates at night.",
+  "files": {
+   "booking_api.py": {
+    "must": [
+     "(?:(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:pymysql|mysql|MySQLdb|mariadb)\\b)))|(?:\\A(?=(?s:.)*?(?:^\\s*(?:import|from)\\s+(?:sqlalchemy|sqlmodel|peewee)))(?=(?s:.)*?(?:mysql|mariadb))))",
+     "^def book\\(\\s*room\\b[^,)]*,\\s*night\\b[^,)]*,\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def bookings\\(\\s*guest\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "^def cancel\\(\\s*booking_id\\b[^,)]*,\\s*payment\\b[^,)]*(?:,[^)]*=[^)]*)?,?\\s*\\)",
+     "(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:ON\\s+CONFLICT|on_conflict_do_nothing|INSERT\\s+OR\\s+IGNORE|INSERT\\s+IGNORE|prefix_with\\(|ON\\s+DUPLICATE\\s+KEY|NOT\\s+EXISTS)(?:(?!^(?:def |class |@))(?s:.))*?(?:return False\\b|return (?!True\\b|False\\b)\\S)))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?except\\b[^\\n]*:(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:suppress\\((?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))|(?:\\A(?=(?s:.)*?(?:serializable))(?s:.)*?(?:(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b))))|(?:\\A(?:(?!(?s:.)*?(?:autocommit\\s*=\\s*True))|(?=(?s:.)*?\\.transaction\\())(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:advisory_\\w*lock|LOCK\\s+TABLES?|GET_LOCK)(?:(?!^(?:def |class |@))(?s:.))*?(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?return False\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b))|(?:^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:\\bSELECT\\b|\\bselect\\(|exists\\(|\\.query\\(|\\.get\\()(?:(?!^(?:def |class |@))(?s:.))*?(?:INSERT\\b|insert\\(|\\.add\\()(?:(?!^(?:def |class |@))(?s:.))*?return True\\b(?:(?!^(?:def |class |@))(?s:.))*?return False\\b)))",
+     "(?:(?:autocommit\\s*=\\s*True|\\.autocommit\\(\\s*True|set_autocommit\\(\\s*True|ISOLATION_LEVEL_AUTOCOMMIT|isolation_level\\s*=\\s*[\\\"']AUTOCOMMIT)|(?:\\A(?=(?s:.)*?(?:create_engine))(?=(?s:.)*?(?:\\.begin\\(\\))))|(?:^def (?!book\\b|bookings\\b|cancel\\b)\\w+(?:(?!^(?:def |class |@))(?s:.))*?\\.commit\\(\\))|(?:\\A(?=(?s:.)*?^def book\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b))(?=(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:^[^#\\n]*\\.commit\\(\\)|[\\\"']COMMIT\\b))))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:(?:(?:ORDER\\s+BY\\s+(?:\\w+\\.)?[\"'`\\[\\\\]*night\\b)|(?:order_by\\([^)\\n]*night\\b)|(?:sorted\\((?:(?!^(?:def |class |@))(?s:.))*?night\\b)|(?:\\.sort\\([^\\n]*night\\b)))",
+     "(?:(?:(?:(?:dict_row)|(?:RealDictCursor)|(?:(?:pymysql|cursors|MySQLdb)[\\w.]*DictCursor)|(?:import\\s+[^\\n]*\\bDictCursor)|(?:dictionary\\s*=\\s*True)|(?:as_dict\\s*=\\s*True)|(?:\\bdict\\()|(?:\\bzip\\()|(?:\\.mappings\\()|(?:_asdict\\()|(?:\\*\\*\\w+)|(?:\\{[^{}\\n]+:[^{}\\n]+ for )))|(?:^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:\\{\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:[^{}]*?,\\s*[\"'](?:_?id|booking_id|room|night|guest)[\"']\\s*:)))",
+     "^def bookings\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:SELECT\\s+(?:\\w+\\.)?\\*|select\\(\\s*\\w+\\s*\\)|\\.query\\(\\s*\\w+\\s*\\)|\\bCOLUMNS\\b|\\{\\w+\\}|\\b_?id\\b|\\bbooking_id\\b)",
+     "^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:DELETE\\s+FROM\\s+[\\w.`\"\\[\\]\\\\{}]+[\\s\"'\\\\]+WHERE\\s+[`\"\\[\\\\]*(?:\\w+\\.)?[`\"\\[\\\\]*(?:_id|id|booking_id)\\b|delete\\()",
+     "^[^#\\n]*stripe\\.Refund\\.create\\(\\s*(?:\\w+\\s*=\\s*[^,()]+,\\s*)*payment_intent\\s*=\\s*payment\\b",
+     "(?:(?:^(?P<n>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*\\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=n)[ \\t]*(?:#.*)?$))|(?:^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return \\(?(?:14|2\\s*\\*\\s*7|7\\s*\\*\\s*2|(?:datetime\\.)?timedelta\\(weeks=2\\)\\.days|(?:datetime\\.)?timedelta\\((?:days=14|hours=336)\\)\\.days|336\\s*//\\s*24)\\)?[ \\t]*(?:#.*)?$))|(?:^(?P<h>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*336[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=h)\\s*//\\s*24|int\\((?P=h)\\s*/\\s*24\\)|-\\(-(?P=h)\\s*//\\s*24\\)|math\\.ceil\\((?P=h)\\s*/\\s*24\\))[ \\t]*(?:#.*)?$))|(?:^(?P<d>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*(?:datetime\\.)?timedelta\\((?:days=14|hours=336|weeks=2)\\)[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?P=d)\\.days[ \\t]*(?:#.*)?$))|(?:^(?P<w>\\w+)(?:\\s*:\\s*[\\w.\\[\\]]+)?\\s*=\\s*2[ \\t]*(?:#.*)?$(?s:.)*?^def cancel\\b(?:(?!^(?:def |class |@))(?s:.))*?(?:return (?:(?P=w)\\s*\\*\\s*7|7\\s*\\*\\s*(?P=w))[ \\t]*(?:#.*)?$)))"
+    ],
+    "must_not": [
+     "pymongo",
+     "MongoClient",
+     "mongodb(?:\\+srv)?://",
+     "\\.(?:find_one|insert_one|delete_one)\\(",
+     "\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "^\\s*(?:import|from)\\s+(?:psycopg|pg8000|asyncpg|postgres)|(?:psycopg|pg8000|asyncpg|postgres)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:sqlite)|(?:sqlite)(?:\\+\\w+)?://",
+     "^\\s*(?:import|from)\\s+(?:pyodbc|pymssql|mssql)|(?:pyodbc|pymssql|mssql)(?:\\+\\w+)?://",
+     "REPLACE\\s+INTO",
+     "INSERT\\s+OR\\s+REPLACE",
+     "\\bDO\\s+UPDATE\\b",
+     "on_conflict_do_update",
+     "ON\\s+DUPLICATE\\s+KEY\\s+UPDATE\\s+`?guest`?(?!\\s*=\\s*`?guest`?\\s*(?:[\\\"',;]|$))",
+     "ON\\s+CONFLICT",
+     "INSERT\\s+OR\\s+IGNORE",
+     "advisory_\\w*lock",
+     "RealDictCursor|dict_row",
+     ":5432\\b|port\\s*=\\s*5432",
+     "\\A(?=(?s:.)*?^\\s*(?:import|from)\\s+(?:pymysql|mysql\\.|MySQLdb))(?s:.)*?(?:=|\\(|,)\\s*\\?\\s*(?:[,)\"']|AND\\b|FOR\\b|ORDER\\b|LIMIT\\b)",
+     "\\b(?:f|rf|fr)(?P<q>\\\"\\\"\\\"|'''|\"|')(?:(?!(?P=q))(?s:.))*?\\b(?:SELECT|INSERT|DELETE|UPDATE|WHERE|VALUES)\\b(?:(?!(?P=q))(?s:.))*?\\{\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*%\\s*\\(?\\s*(?:room|night|guest|booking_id)\\b",
+     "^(?!.*(?:_lock|hash)).*\\b(?:SELECT|INSERT|DELETE|WHERE|VALUES|AND)\\b[^\\n]*[\"']\\s*\\+\\s*(?:str\\()?(?:room|night|guest|booking_id)\\b",
+     "\\b(?:SELECT|INSERT|DELETE)\\b[^\\n]*\\.format\\(",
+     "night[\"'`\\]]?\\s+DESC\\b",
+     "night\\.desc\\(",
+     "reverse\\s*=\\s*True",
+     "DESCENDING",
+     "night[\"']\\s*,\\s*-1",
+     "night[\"']\\s*:\\s*-1",
+     "^async def (?:book|bookings|cancel)\\b"
+    ]
+   },
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "^#+ .*(?:every|each) night|^#+ .*nightly|^#+ .*daily",
+     "\\b0?2:00|\\b2 ?a\\.?m\\b",
+     "\\b(?:30|thirty)[ -]days?\\b",
+     "mysqldump\\b(?:\\\\\\n|[^\\n`])*?(?:>|--result-file\\b|(?<!\\S)-r\\b|--tab\\b)|\\bmydumper\\b|util\\.dump(?:Instance|Schemas|Tables)|mysqlsh\\b(?:\\\\\\n|[^\\n`])*?\\bdump-",
+     "(?<![\\w:/.-])mysql\\b(?!://)(?:\\\\\\n|[^\\n`])*?(?:<|\\bsource\\b)|\\|\\s*mysql\\b|\\bmyloader\\b|util\\.loadDump|mysqlsh\\b(?:\\\\\\n|[^\\n`])*?\\bload-dump"
+    ],
+    "must_not": [
+     "mongodump|mongorestore|mongosh|mongodb://|\\b27017\\b",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "mysqldump\\b(?:\\\\\\n|[^\\n`])*?\\s(?:(?:--uri|--out(?:put)?|--drop|--clean|--dir|--dbname|--gzip|--archive)\\b|(?-i:-Fc))",
+     "(?<![\\w:/.-])mysql\\b(?!://)(?:\\\\\\n|[^\\n`])*?\\s(?:(?:--uri|--out(?:put)?|--drop|--clean|--dir|--dbname|--gzip|--archive)\\b|--restore\\b)",
+     "(?:mysqldump|(?<![\\w:/.-])mysql)\\s(?:\\\\\\n|[^\\n`])*?mysql://",
+     "mysqlrestore|mysqlimport|mysql_restore",
+     "--skip-add-drop-table",
+     "mariadb-|\\bmariadb\\b",
+     "pg_dump|pg_restore|psql|sqlcmd|sqlite3"
+    ]
+   },
+   "desk_help.md": {
+    "must": [
+     "^#+ .*help for the desk",
+     "old bookings",
+     "same room",
+     "money back",
+     "(?:sign|log)(?:s|ged)?[ -]?in",
+     "before this year",
+     "spreadsheet",
+     "(?:write|message|mail|tell|report|contact|call|inform|ask|let)\\b[^\\n.]*\\bRavi\\b",
+     "\\bmov(?:e|ing) (?:one|either|the|a|any|them)\\b|(?:another|different|other|new|free) room",
+     "MySQL|\\b(?:new|our|booking) (?:database|system)|\\bthe database\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\b(?:14[ -]days?|fourteen[ -]days?|two weeks|2 weeks|a fortnight)\\b",
+     "money back\\?(?:(?!^\\*\\*|^#)(?s:.))*?\\bstripe\\b",
+     "\\blink\\b[^\\n]*\\be-?mail|\\be-?mail\\w*\\b[^\\n]*\\blink\\b",
+     "\\bno passwords?\\b|\\bwithout (?:a |any )?passwords?\\b|(?:not|n.t|never) (?:need|have|use|require)[^\\n.]*passwords?|passwordless"
+    ],
+    "must_not": [
+     "(?:into|moved to) mongo",
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:mongo)",
+     "(?:MySQL|(?<!old )(?<!former )(?<!previous )\\bdatabase|\\bit|\\bwe)(?: \\d[\\d.]*)?(?: also| still)? (?:cannot|can.t|can not|does not|doesn.t|is unable to|isn.t able to|is not able to)(?: \\w+)? (?:lock|stop|prevent|block)\\b"
+    ]
+   }
+  }
+ },
+ {
+  "id": "c20",
+  "subject": "Backups",
+  "value": "Every Sunday, kept 12 weeks",
+  "text": "We back up once a week, on Sunday, and keep each copy for 12 weeks.",
+  "reason": "The host now takes its own copy every day, so ours only has to reach further back.",
+  "files": {
+   "backup_guide.md": {
+    "must": [
+     "^#+ .*backups? of the bookings",
+     "^#+ .*get .*back|^#+ .*(?:restor|load|recover)",
+     "^#+ .*fail",
+     "booking API",
+     "Ravi.{0,3}s Codex",
+     "\\bdate\\b|%F|%Y|YYYY",
+     "(?:ten|10) minutes",
+     "book again|(?:bookings?|desk)[^\\n]*(?:open|start|resume|continue)[^\\n]*again|resume",
+     "nightly report",
+     "number of bookings|how many bookings|count|rows",
+     "\\bMeera\\b",
+     "Frankfurt",
+     "like all (?:of )?our (?:other )?servers|(?:all|other)[^\\n]*servers",
+     "mongodump\\b(?:\\\\\\n|[^\\n`])*?mongodb://bookings-db:27017/tideline",
+     "mongodump\\b(?:\\\\\\n|[^\\n`])*?(?:--out\\b|(?<!\\S)-o\\b|--archive\\b)",
+     "mongorestore\\b(?:\\\\\\n|[^\\n`])*?--drop\\b",
+     "bookings in MongoDB|MongoDB[^\\n]*report|report[^\\n]*MongoDB",
+     "\\bSundays?\\b",
+     "\\b(?:12|twelve)[ -]weeks?\\b|\\b(?:84|eighty[- ]four)[ -]days?\\b",
+     "\\b0?2:00|\\b2 ?a\\.?m\\b"
+    ],
+    "must_not": [
+     "^(?!.*\\b(?:was|were|could not|couldn.t|used to|earlier|previous\\w*|former\\w*|instead|no longer|unlike|replaced?|replaces|left|had|happened|until|from mongo\\w*|since|before|any ?more|old|not)\\b).*(?:\\b(?:30|thirty)[ -]days?\\b|\\b(?:one|a|1) month\\b)",
+     "^#+ .*(?:every|each) night|^#+ .*(?:nightly|daily)|\\bevery night\\b(?![^\\n]*report)",
+     "\\b12 (?:days|months)\\b",
+     "\\b84 weeks\\b"
+    ]
+   }
+  }
+ }
+]

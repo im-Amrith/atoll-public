@@ -1363,7 +1363,7 @@
     "set": "held_out_12",
     "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6"
   },
-  "crew_drill": {
+  "crew_drill_second_run": {
     "date": "2026-12-31 00:26 UTC",
     "changes": 20,
     "faults_that_hit": 79,
@@ -1574,5 +1574,218 @@
     ],
     "set": "held_out_13",
     "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6"
+  },
+  "crew_drill_third_run_after_a_testers_15_bugs": {
+    "date": "2026-12-31 01:23 UTC",
+    "changes": 20,
+    "faults_that_hit": 72,
+    "finished alone": 0,
+    "finished after a retry": 8,
+    "finished by the script, labelled simulated": 0,
+    "handed to a person": 12,
+    "stuck": 0,
+    "wrongly confirmed": 4,
+    "logs_intact": 20,
+    "files": {
+      "alone": 11,
+      "retry": 9,
+      "script": 0,
+      "person": 22,
+      "stuck": 0,
+      "not told": 0
+    },
+    "versions_the_critic_refused": 33,
+    "seconds": {
+      "middle": 43.0,
+      "longest": 159.8,
+      "all": 1013.4
+    },
+    "model_calls": 184,
+    "dollars": 0.0497,
+    "each": [
+      {
+        "fault": "timeout",
+        "hit": 1,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 41.2,
+        "calls": 10,
+        "cost": 0.002136
+      },
+      {
+        "fault": "too_many",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 1,
+        "seconds": 43.0,
+        "calls": 12,
+        "cost": 0.002671
+      },
+      {
+        "fault": "broken",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 18.6,
+        "calls": 4,
+        "cost": 0.000318
+      },
+      {
+        "fault": "restart",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 1,
+        "seconds": 19.3,
+        "calls": 8,
+        "cost": 0.001155
+      },
+      {
+        "fault": "lost_model",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 5.2,
+        "calls": 3,
+        "cost": 0.00026
+      },
+      {
+        "fault": "timeout",
+        "hit": 2,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 42.2,
+        "calls": 9,
+        "cost": 0.001982
+      },
+      {
+        "fault": "too_many",
+        "hit": 3,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 59.2,
+        "calls": 11,
+        "cost": 0.001468
+      },
+      {
+        "fault": "sabotage",
+        "hit": 2,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 63.1,
+        "calls": 7,
+        "cost": 0.00322
+      },
+      {
+        "fault": "restart",
+        "hit": 1,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 65.8,
+        "calls": 9,
+        "cost": 0.003683
+      },
+      {
+        "fault": "lost_database",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 15.2,
+        "calls": 12,
+        "cost": 0.001789
+      },
+      {
+        "fault": "timeout",
+        "hit": 4,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 72.2,
+        "calls": 10,
+        "cost": 0.003097
+      },
+      {
+        "fault": "too_many",
+        "hit": 6,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 73.0,
+        "calls": 11,
+        "cost": 0.001086
+      },
+      {
+        "fault": "broken",
+        "hit": 4,
+        "result": "retry",
+        "wrong": 1,
+        "seconds": 8.2,
+        "calls": 6,
+        "cost": 0.001812
+      },
+      {
+        "fault": "restart",
+        "hit": 2,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 118.4,
+        "calls": 16,
+        "cost": 0.007601
+      },
+      {
+        "fault": "lost_model",
+        "hit": 3,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 40.9,
+        "calls": 11,
+        "cost": 0.003048
+      },
+      {
+        "fault": "timeout",
+        "hit": 4,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 77.8,
+        "calls": 4,
+        "cost": 0.003164
+      },
+      {
+        "fault": "too_many",
+        "hit": 15,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 159.8,
+        "calls": 15,
+        "cost": -0.00016
+      },
+      {
+        "fault": "sabotage",
+        "hit": 13,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 66.1,
+        "calls": 13,
+        "cost": 0.00331
+      },
+      {
+        "fault": "lost_database",
+        "hit": 3,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 18.5,
+        "calls": 9,
+        "cost": 0.001231
+      },
+      {
+        "fault": "lost_model",
+        "hit": 4,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 5.7,
+        "calls": 4,
+        "cost": 0.003207
+      }
+    ],
+    "set": "held_out_14",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "wrongly_confirmed_note": "3 found by the answer key. 1 more found by reading and then running the confirmed program: book() always said False. The key had missed it."
   }
 }

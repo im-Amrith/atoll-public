@@ -182,6 +182,15 @@ def right(key: dict, name: str, text: str) -> list[str]:
     return lost + [f"missing: {x}" for x in key["must"] if not re.search(x, text, flags)] + [f"must not be there: {x}" for x in key["must_not"] if re.search(x, text, flags)]
 
 
+def tried(name: str, text: str) -> list[str]:
+    """What a program really does when it runs. In the third drill the answer key missed a mistake that this finds."""
+    import try_api
+    from conftest import _find_url
+    if name != "booking_api.py" or text == FILES[name]:
+        return []
+    return ["when it runs: " + x for x in try_api.problems(text, re.sub(r"^postgres\w*(\+\w+)?://", "postgresql://", _find_url().render_as_string(hide_password=False))) or []]
+
+
 def one(server: Server, case: dict, kind: str, at) -> dict:
     """One change in a copy of its own, from the click of a person until nothing moves any more."""
     folder, v = server.folder, Visitor()
@@ -225,6 +234,8 @@ def one(server: Server, case: dict, kind: str, at) -> dict:
     for name, text in files.items():
         r, key = runs.get(name), case["files"].get(name, {"same": True})
         bad = right(key, name, text)
+        if r and r["state"] == "done":
+            bad = bad + tried(name, text)
         passed = r and next((s["ok"] for s in reversed(r["steps"]) if s["kind"] == "critic_model"), False)
         confirmed = bool(r) and r["state"] == "done"
         failed = bool(r) and any(not s["ok"] and s["kind"] in ("critic_code", "critic_model", "model_failed") for s in r["steps"])

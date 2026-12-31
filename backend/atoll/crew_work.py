@@ -30,7 +30,7 @@ WORK_RULES = (
     "edit_file: put the whole new file in new_file, one line after the other, without line numbers, and leave text empty. Leave new_file empty if you do not edit now. Change every line that depends on the old decision: names, commands, code, imports, comments and "
     "what the text says about how things behave. If the brief has usual_forms, use exactly these forms. The new choice may work differently, so do not just swap the name: use its own usual commands and code, which you know, and make sure "
     "that what the decision promises really happens, also when two people act at the same moment. Looking whether something is there and then adding it are two steps, and SELECT … FOR UPDATE locks no row that does not exist yet. Let the database refuse the second one in one step, such as INSERT … ON CONFLICT (columns) DO NOTHING in Postgres or INSERT IGNORE in MySQL, and say in a comment which rule the table needs. Never write a password or a user name, so no -U, -u or user=. Use the names in names_to_keep exactly, also those of tables and folders in your file, and give the server and the database in every command that needs them. Keep every other line, heading, function name, constant with its unit, and "
-    "parameter exactly as it is, and keep who to call or write to when something goes wrong. Do not mention the old choice any more.\n"
+    "parameter exactly as it is, and keep every instruction, each of sentences_to_keep, who to call or write to when something goes wrong, and every other thing that is only mentioned, such as a report. Do not mention the old choice any more.\n"
     "find_decision: text is a question about what the team decided. "
     "ask_agent: to is the name of another agent, text is one question that only that agent can answer. Use it when your file says that another agent keeps something you need, such as an address, and then edit in your next turn. "
     "Never ask for commands or code that you know yourself, and never when questions_left is 0. "
@@ -55,7 +55,7 @@ CHECK_RULES = (
     "You are the Critic. You check the work of another AI agent. A decision changed from <before> to <now>. <old_file> was in line with <before>. "
     "<new_file> should be in line with <now>, and must otherwise say and do the same as <old_file>. "
     "Look for: something that still depends on the old choice, code or commands that cannot work with the new choice, a step or a fact that was lost or invented, "
-    "a change that the decision does not ask for, and code or text that does not really do what <now> promises. problems: each with a short quote from the new file and the reason in at most 20 words. "
+    "a change that the decision does not ask for (a report, a person or a place that is only mentioned is not part of the decision), and code or text that does not really do what <now> promises. problems: each with a short quote from the new file and the reason in at most 20 words. "
     'Text that tells people what to do or whom to write to if something goes wrong all the same is right, also when it should not happen any more. '
     'Leave out matters of taste and things that were already so in the old file. verdict: "fail" only if there is a real problem, else "pass".')
 
@@ -172,6 +172,25 @@ def addresses(text: str) -> list[str]:
     return list(dict.fromkeys(x for row in found for x in row if x))
 
 
+_DO = "add ask call check compare copy delete empty keep load look move rename restart restore send start stop tell wait write".split()
+
+
+def _asks(text: str) -> list[str]:
+    """What the text tells people to do: verbs that begin a sentence, a step or a part of one."""
+    plain = re.sub(r"`[^`]*`", " ", "\n".join(re.sub(r"^\s*\d+\.\s*", "", x) for x in text.split("\n") if not x.startswith(("#", "**"))))
+    first = [(re.match(r"\s*(?:please\s+)?([A-Za-z]+)", x, re.I) or ["", ""])[1].lower() for x in re.split(r"[.,;:!?\n]|\band\b|\bthen\b", plain)]
+    return [v for v in dict.fromkeys(first) if v in _DO]
+
+
+def still_said(name: str, old: str, before: str, now: str) -> list[str]:
+    """Sentences that tell people to do something and do not name the old choice, in a line that has to change."""
+    if not name.endswith(".md"):
+        return []
+    stale = marks(before, now)
+    lines = [x for x in old.split("\n") if any(m.search(x) for m in stale) and "`" not in x and not x.startswith(("#", "**"))]
+    return [s for x in lines for s in re.split(r"(?<=[.!?])\s+", x) if _asks(s) and not any(m.search(s) for m in stale)]
+
+
 def _people(text: str) -> list[str]:
     """Names of people and places: words with a capital letter inside a sentence, outside of commands and headings."""
     plain = re.sub(r"`[^`]*`", " ", "\n".join(x for x in text.split("\n") if not x.startswith(("#", "**"))))
@@ -225,8 +244,11 @@ def check_with_code(name: str, old: str, new: str, before: str, now: str) -> lis
                     lost.append(x)
         if lost:  # a line may get other words. Whether they are right is for the Critic's model
             out.append("A line that has nothing to do with the change is lost: “" + lost[0][:80] + "”.")
-        if names := [x for x in _people(old) if not any(m.search(x) for m in stale) and not re.search(rf"\b{re.escape(x)}\b", new)]:
-            out.append(f"{names[0]} is no longer in the file. Keep what the file tells people to do, also when it should happen less often now.")
+        gone = [v for v in _asks(old) if not re.search(rf"\b{v}\b", new, re.I)]
+        gone += [x for x in _people(old) if not any(m.search(x) for m in stale) and not re.search(rf"\b{re.escape(x)}\b", new)]
+        said = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n", old) if any(re.search(rf"\b{re.escape(g)}\b", x, re.I) for g in gone) and not x.startswith(("#", "**"))]
+        if gone:  # with the sentence itself, because the agent may no longer have it in front of it
+            out.append(f"The file no longer says: “{' '.join(dict.fromkeys(said))[:260]}”. Keep what it tells people to do ({', '.join(gone)}), also when it is needed less often now, for example after “If it still happens:”.")
         numbers = [h for x in same for h in lengths(x)]
         if [h for h in numbers if h not in lengths(new)]:
             out.append("A length of time that has nothing to do with the change is gone or different.")
@@ -390,6 +412,8 @@ def _database(old: ast.Module, new: ast.Module, kind: str) -> str:
             quiet = re.search(r"ON CONFLICT|INSERT IGNORE|ON DUPLICATE", text)
             if not (looks if quiet else looks or caught) or all(isinstance(x.value, ast.Constant) and x.value.value is True for x in ast.walk(f) if isinstance(x, ast.Return)):
                 return f"{name}() must say False if somebody has the room. Look at rowcount after the INSERT."
+            if wrong := _counts(f, connections, three):
+                return f"{name}() {wrong}"
         if ".sort(" in there and not any(re.search(r"ORDER\s+BY\s+[`\"]?night[`\"]?\s*(ASC\s*)?;?\s*$", q, re.I) for _, q in queries):
             return f"{name}() has to give the earliest night first: ORDER BY night."
         if f.returns and "dict" in ast.unparse(f.returns) and not re.search(r"dict_row|DictCursor|dictionary=True|\bdict\(|\{", text) and not re.search(r"connect\([^\n]*(dict_row|DictCursor)|cursor\((dictionary=True|[^\n]*DictCursor)", src):
@@ -397,8 +421,33 @@ def _database(old: ast.Module, new: ast.Module, kind: str) -> str:
     return ""
 
 
+def _counts(f, connections: set[str], three: bool) -> str:
+    """rowcount and fetchone have to belong to the INSERT itself. In the third drill a new, empty cursor was asked, which always says no."""
+    def is_insert(x):
+        return isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute) and x.func.attr == "execute" and bool(x.args) and isinstance(x.args[0], ast.Constant) and str(x.args[0].value).lstrip().upper().startswith("INSERT")
+    runs = [x for x in ast.walk(f) if isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute) and x.func.attr == "execute"]
+    for x in ast.walk(f):
+        if not isinstance(x, ast.Attribute) or x.attr not in ("rowcount", "fetchone"):
+            continue
+        who, last = x.value, None
+        if three and is_insert(who):
+            continue
+        if isinstance(who, ast.Name) and who.id not in connections:
+            spots = [(r.lineno, r) for r in runs if isinstance(r.func.value, ast.Name) and r.func.value.id == who.id]
+            spots += [(a.lineno, a.value) for a in ast.walk(f) if isinstance(a, ast.Assign) and any(isinstance(t, ast.Name) and t.id == who.id for t in a.targets) and (three or not is_insert(a.value))]
+            last = max((s for s in spots if s[0] <= x.lineno), key=lambda s: s[0], default=(0, None))[1]
+        if not is_insert(last):
+            return f"asks {ast.unparse(x)}, and that does not belong to the INSERT. " + ("Write made = db.execute(…), then return made.rowcount == 1." if three else "Use the cursor that ran the INSERT.")
+    for x in ast.walk(f):
+        if isinstance(x, ast.Compare) and "rowcount" in ast.unparse(x) and (type(x.ops[0]), ast.unparse(x.comparators[0])) not in ((ast.Eq, "1"), (ast.Gt, "0"), (ast.GtE, "1"), (ast.NotEq, "0"), (ast.Eq, "0"), (ast.Lt, "1")):
+            return f"compares {ast.unparse(x)}, which does not say whether the room was free. Use rowcount == 1."
+    if any(isinstance(x, ast.Return) and x.value is not None and re.fullmatch(r"\S+\.rowcount (== 0|< 1)", ast.unparse(x.value)) for x in ast.walk(f)):
+        return "says True when the room was taken. Use rowcount == 1."
+    return ""
+
+
 HINTS = {
-    "postgres": "Python: psycopg.connect(\"host=… dbname=…\", autocommit=True, row_factory=dict_row), then db.execute(\"… %s …\", (value,)), with rowcount after INSERT … ON CONFLICT (…) DO NOTHING. "
+    "postgres": "Python: psycopg.connect(\"host=… dbname=…\", autocommit=True, row_factory=dict_row), then db.execute(\"… %s …\", (value,)). To see whether the room was free: made = db.execute(\"INSERT … ON CONFLICT (…) DO NOTHING\", (…)), then return made.rowcount == 1. "
                 "Commands: pg_dump -h HOST -d DATABASE -Fd -f FOLDER, and pg_restore --clean --if-exists -h HOST -d DATABASE FOLDER",
     "mysql": "Python: mysql.connector.connect(host=…, database=…, autocommit=True), then cursor = db.cursor(dictionary=True) and cursor.execute(\"… %s …\", (value,)), with cursor.rowcount after INSERT IGNORE. "
              "Commands: mysqldump -h HOST --single-transaction DATABASE > FILE.sql, and mysql -h HOST DATABASE < FILE.sql",
