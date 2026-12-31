@@ -124,6 +124,7 @@ We promise "nothing missed" only for links that are recorded. We also report how
 3. The new chat gets a small starter pack and a short quiz about the goal, rules, decisions and next step.
 4. It is sent only the cards it got wrong, then quizzed on those again.
 5. The person sees a score and what is still missing.
+6. If the person keeps the old chat's text and allows it, the new AI can look something up in it with `look_up`. It gets exact quotes, or "not found".
 
 ### Merging two chats
 
@@ -242,7 +243,7 @@ Models read and suggest. Code finds what a change affects and plans the order, a
 | `update_status` | Say what I am working on |
 | `try_action` | Ask whether a step would break anything |
 | `ask_agent` / `reply` | Talk to another AI |
-| `start_handoff` / `answer_quiz` | Move this chat to a new one |
+| `start_handoff` / `answer_quiz` / `look_up` | Move this chat to a new one, and search the old one |
 | `confirm_change` | Report that I have caught up with a ripple |
 
 ### Safety rules

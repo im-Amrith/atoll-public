@@ -2013,5 +2013,161 @@
       "shortest": 17.4,
       "longest": 38.7
     }
+  },
+  "questions_2": {
+    "date": "2026-12-31 18:50",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "commit": "f3e2ed7",
+    "model": "gemma-4-26b-a4b-it",
+    "company": "Adaption",
+    "atoll": {
+      "questions": 60,
+      "right": 8,
+      "unsure": 19,
+      "part": 1,
+      "missed": 29,
+      "wrong": 3,
+      "ms_each": 9.2
+    },
+    "baseline": {
+      "questions": 60,
+      "right": 13,
+      "unsure": 0,
+      "part": 0,
+      "missed": 2,
+      "wrong": 45,
+      "ms_each": 0.6
+    },
+    "with_model_now": {
+      "questions": 60,
+      "right": 55,
+      "without_model": 5,
+      "wrong_and_sure": 3,
+      "wrong": 3,
+      "part": 1,
+      "missed": 1,
+      "calls": {
+        "dollars": 0.02511,
+        "failed": 0,
+        "seconds_median": 1.51,
+        "seconds_slowest": 15.96
+      }
+    },
+    "with_model_before": {
+      "questions": 60,
+      "right": 53,
+      "without_model": 5,
+      "wrong_and_sure": 2,
+      "missed": 4,
+      "wrong": 2,
+      "part": 1,
+      "calls": {
+        "dollars": 0.00958,
+        "failed": 0,
+        "seconds_median": 1.2,
+        "seconds_slowest": 13.51
+      }
+    }
+  },
+  "moving_a_chat_3": {
+    "date": "2026-12-31 18:56",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "commit": "53952d8",
+    "model": "gemma-4-26b-a4b-it",
+    "company": "Adaption",
+    "calls": {
+      "dollars": 0.05417,
+      "failed": 0,
+      "seconds_median": 1.2,
+      "seconds_slowest": 18.15
+    },
+    "answers": {
+      "chats": 20,
+      "chats_failed": 0,
+      "about_the_chat": {
+        "full_chat": {
+          "questions": 200,
+          "right": 200,
+          "said_unknown": 0,
+          "confident_wrong": 0
+        },
+        "summary": {
+          "questions": 200,
+          "right": 151,
+          "said_unknown": 45,
+          "confident_wrong": 4
+        },
+        "pack": {
+          "questions": 200,
+          "right": 157,
+          "said_unknown": 39,
+          "confident_wrong": 4
+        },
+        "pack_with_lookup": {
+          "questions": 200,
+          "right": 191,
+          "said_unknown": 2,
+          "confident_wrong": 7
+        }
+      },
+      "changed_later": {
+        "full_chat": {
+          "questions": 40,
+          "right": 1,
+          "said_unknown": 1,
+          "confident_wrong": 38
+        },
+        "summary": {
+          "questions": 40,
+          "right": 0,
+          "said_unknown": 2,
+          "confident_wrong": 38
+        },
+        "pack": {
+          "questions": 40,
+          "right": 39,
+          "said_unknown": 0,
+          "confident_wrong": 1
+        },
+        "pack_with_lookup": {
+          "questions": 40,
+          "right": 39,
+          "said_unknown": 0,
+          "confident_wrong": 1
+        }
+      },
+      "size": {
+        "full_chat": {
+          "words": 25521,
+          "lookups": 0
+        },
+        "summary": {
+          "words": 6999,
+          "lookups": 0
+        },
+        "pack": {
+          "words": 12075,
+          "lookups": 0
+        },
+        "pack_with_lookup": {
+          "words": 12795,
+          "lookups": 36
+        }
+      }
+    },
+    "marking_without_the_model": {
+      "atoll": {
+        "right, marked right": 156,
+        "right, marked unclear": 242,
+        "right, marked wrong": 3,
+        "wrong, marked right": 2,
+        "wrong, marked unclear": 148,
+        "wrong, marked wrong": 50
+      },
+      "same_text": {
+        "right, marked wrong": 401,
+        "wrong, marked wrong": 200
+      }
+    }
   }
 }

@@ -8,12 +8,12 @@ How it was done: separate AI agents wrote the unseen examples before each measur
 
 | The plan asked for | Result on unseen data | |
 | --- | --- | --- |
-| 90% of questions answered right | 75% with the hosted model, 20% with the rules alone | ✕ **Not met** |
+| 90% of questions answered right | 92% with the hosted model on the newest set (55 of 60), 75% on the set before. The rules alone: 13% and 20%. 3 confident wrong answers on the newest set, over our limit of 2 | ◐ Met once, with too many confident wrong answers |
 | 85% of decisions found in chats, under 10% invented | 89% found and 1 of 41 invented with the model. The rules alone: 53% found, and about half of the proposals were wrong | ✓ Met only with the model |
 | 90% of disagreements found, under 5% false alarms | 20 of 23 (87%) in whole teams with the model, no false alarm. On single pairs 30 of 60, with 4 false warnings of 60 | ✕ **Not met** |
 | The ripple misses nothing among recorded links | The same groups as a separate solver on 1,500 random teams | ✓ Met |
 | The best order to fix things in | The same lowest amount of repeated work on the same 1,500 teams | ✓ Met |
-| A moved chat beats a plain summary | 147 against 142 right of 190, but 8 against 5 confident wrong answers. A tie | ✕ **Not met** |
+| A moved chat beats a plain summary | With lookup in the old chat: 191 against 151 right of 200, but 7 against 4 confident wrong answers. Without lookup it is close to a tie, 157 against 151 | ◐ More right answers, but not fewer wrong ones |
 | No hidden instruction, leaked key or crash succeeds | Every written attack in the tests fails. But 2 of 60 secrets were not recognised on the newest set, and 16 of 60 on the one before | ✕ **Not met** for secrets |
 | 30 characters at 60 frames a second | 61, on the author's laptop | ✓ Met |
 
@@ -131,7 +131,7 @@ The rules had been fixed in between, after a tester found faults, so an improvem
 
 Models that were tried on practice data and not used: Laya (one more right answer of 30, no more decisions, 2 GB of memory) and two small word-meaning models (more wrong pairs than right ones). Jev was never called.
 
-**With a hosted model.** A team's owner can turn on `gemma-4-26b-a4b-it` at Adaption. It is off by default. Code picks the 20 likeliest cards and the model only chooses among them, and a decision counts only with an exact quote from the chat. Measured once on a third unseen set, which a separate agent wrote:
+**With a hosted model.** A team's owner can turn on `gemma-4-26b-a4b-it` at Adaption. It is off by default. In this measurement code picked the 20 likeliest cards and the model only chose among them, and a decision counts only with an exact quote from the chat. Measured once on a third unseen set, which a separate agent wrote:
 
 | On the third unseen set | Atoll's rules | Simple method | With the hosted model |
 | --- | --- | --- | --- |
@@ -145,6 +145,17 @@ Models that were tried on practice data and not used: Laya (one more right answe
 | Needless questions, of 60 pairs that agree | 24 | 0 | **0** |
 
 The chats pass the plan's target of 85%. **The questions, at 75%, stay below the target of 90%, and 2 answers were wrong but sounded sure.** On practice data the model had 58 of 60 right, so practice results were too kind. In disagreements the model removes the needless questions but finds no more, because it only sees pairs that the rules are unsure about, and the rules say nothing about the other 30. Asked about every pair in the test, it found 59 of 60 with no false alarm. So the site was changed: when a card is shared or changed, the model now also checks up to 8 related cards.
+
+**Questions, second time.** We opened the spent set above. In 13 of the 15 mistakes the right card was not among the 20 that code had picked. So in a team with 100 cards or fewer the model now reads every card that the asking person may see, and private ones only if their owner allowed it. Two other ideas were tried on practice data and dropped: a second look in other words found nothing more, and the larger `gemma-4-31b-it` broke off its answer in 17 of 29 calls. Other models were not tried. Then we measured once on 60 new questions about 60 new cards, written by a separate agent:
+
+| On the newest unseen set | Right, of 60 | **Wrong but sure** | Said nothing is recorded, though it is |
+| --- | --- | --- | --- |
+| **The model reads all cards (now)** | **55** | **3** | 1 |
+| The model reads the 20 likeliest (before) | 53 | 2 | 4 |
+| Atoll's rules alone | 8 | 3 in all, sure or not | 29 |
+| Word search | 13 | 45 | 2 |
+
+**The goal was at least 50 right and at most 2 confident wrong answers. The first half is met, the second is missed by one.** The gain over the earlier version is only 2 questions, which can be chance. This set was easier for the earlier version than the one before, 53 against 45, so do not read 45 to 55 as progress. The new way sends about four times as much text to the model, still far below a tenth of a cent for a question. The slowest call took 16 s. On the site a question waits at most 6 s and then the rules answer, and this measurement did not cut calls off, so the site can do a little worse.
 
 **Finding disagreements in whole teams**, on 5 unseen made-up teams with 100 cards, written by a separate agent. 40 of the cards arrive one after another, and 23 pairs disagree. Measured once:
 
@@ -171,7 +182,28 @@ The whole measurement cost about 1.3 cents. A call typically took 0.5 s, the slo
 
 **Atoll's pack still does not beat a plain summary.** It got 5 more answers right, but 3 more confidently wrong, and it is longer. That is a tie. On practice chats it had won, 361 to 341 of 375. The summary does most of the work, which is why it is the base, and the quiz added one right answer. A quarter of what a long chat held is lost either way, so if the whole chat still fits, paste all of it. What a summary cannot do was not part of this test: warn that the team has since decided something else, and show with a quiz what arrived.
 
-Without the hosted model the quiz is strict. On the newest unseen answers it accepted none of 200 wrong ones, but recognised only 98 of 400 right ones. The rest count as wrong, because code cannot tell.
+**Moving a chat, second time: looking things up.** When the owner keeps the text of the old chat and allows it, the new AI can now ask the old chat a question. It gets exact quotes with secrets removed, or "not found". The pack also names decisions that the team changed since. Measured once on 20 new chats of about 1,300 words each, written by a separate agent, with 10 questions about each chat:
+
+| The new chat was given | Right, of 200 | Said it does not know | **Confident and wrong** | Words for each chat |
+| --- | --- | --- | --- | --- |
+| The whole chat | **200** | 0 | 0 | 1,276 |
+| A plain summary | 151 | 45 | 4 | 350 |
+| Atoll's pack alone | 157 | 39 | 4 | 604 |
+| **Atoll's pack with lookup** | **191** | 2 | **7** | 640, and 36 lookups in all |
+
+**With lookup Atoll answers 40 more questions right than a summary, but it is not safer: 7 confident wrong answers against 4.** The goal was more right and fewer wrong, so only half of it is met. Without lookup it is close to a tie again. And while the whole chat still fits, pasting all of it is best.
+
+Two more questions for each chat were about decisions that the team changed afterwards. They are counted apart, because neither a summary nor the old chat can know them:
+
+| Decisions that changed later | Right, of 40 | Confident and wrong |
+| --- | --- | --- |
+| The whole chat | 1 | 38 |
+| A plain summary | 0 | 38 |
+| Atoll's pack, with or without lookup | **39** | 1 |
+
+What this test takes for granted: the owner kept the text, the hosted model was allowed to read it, the new AI looked up everything that it did not know, and each changed decision had been recorded as a card. A real AI may ask less often. Without the hosted model the lookup is a plain word search, and that was not measured. On these answers the quiz without the model accepted 2 of 200 wrong ones as right.
+
+Without the hosted model the quiz is strict. On the unseen answers of the set before it accepted none of 200 wrong ones, but recognised only 98 of 400 right ones. The rest count as wrong, because code cannot tell.
 
 **Talking and guarding**, measured once on 30 December 2026 on unseen data by a separate agent: 80 steps, 80 pairs of tasks, 16 pull requests and 60 questions to a stand-in. "Word search" means at least two shared words, or a third of the words for tasks.
 

@@ -27,8 +27,8 @@ Each was measured once, on made-up data that the code had never seen.
 | --- | --- | --- |
 | ✓ **Risky steps caught** before an AI takes them, with the hosted model | **42 of 44**, 5 false alarms of 36 | Word search: 19 of 44, 20 false alarms |
 | ✓ **What a change reaches**, and the best order | The same as a separate solver on **1,500** random teams | But when a fifth of the links were never recorded, 276 of 1,529 pieces of work were missed without a sign |
-| ◐ **Questions answered right**, with the hosted model | **45 of 60**, 2 wrong but sure. Our target was 54 | Our rules alone: 12. Word search: 9, and 39 wrong but sure |
-| ✕ **Moving a long chat** to a new one | 147 of 190, 8 wrong but sure | A plain summary: 142 and 5. **A tie, so we did not beat it** |
+| ◐ **Questions answered right**, with the hosted model | **55 of 60** on the newest set, but **3 wrong but sure**, and our limit was 2. 45 and 2 on the set before | Newest set: the earlier version 53 and 2, our rules alone 8, word search 13 with 45 wrong but sure |
+| ◐ **Moving a chat** to a new one, when the new AI may look things up in the old one | **191 of 200**, but **7 wrong but sure** | A plain summary: 151 and 4. Our pack without lookup: 157 and 4. The whole chat: 200 and 0 |
 | ✕ **Removing secrets** before saving | **2 of 60 missed** on the newest set, but **16 of 60** on the one before it | A simple baseline: 48 and 52. Do not put passwords in cards |
 
 All tables, and what was not tested: [docs/EVALUATION.md](docs/EVALUATION.md). Each agent, and where LangGraph and models are used: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
