@@ -2000,5 +2000,18 @@
     "set": "held_out_15",
     "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
     "wrongly_confirmed_note": "By a script, not by an agent: the model had failed, and the script said that an unchanged file still fits. Fixed after this run, and not measured again."
+  },
+  "crew_demo_change_ten_times": {
+    "date": "2026-12-31",
+    "what": "The demo's own change, MongoDB to Postgres, practised on before. No faults.",
+    "finished": 10,
+    "of": 10,
+    "files_right": 30,
+    "files_by_real_agents": 29,
+    "files_by_the_script": 1,
+    "seconds": {
+      "shortest": 17.4,
+      "longest": 38.7
+    }
   }
 }

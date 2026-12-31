@@ -74,7 +74,7 @@ const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 /** Sends a request, and sends the same one again until Atoll is awake. Its key stops it from acting twice. */
 async function patiently(send: () => Promise<Response>): Promise<Response> {
   const me = {}, start = Date.now()
-  const slow = setTimeout(() => waking(me, true), SLOW)
+  const slow = setTimeout(() => waking(me, true), justAnswered() ? 2 * SLOW : SLOW)
   try {
     for (;;) {
       const response = await send().catch(() => null)

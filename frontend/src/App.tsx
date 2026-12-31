@@ -59,8 +59,8 @@ function Pages() {
 
   useEffect(() => { void reload() }, [reload])
 
-  // In the demo a script makes two changes within a moment, many times over, so the page waits for both.
-  const calm = state?.demo ? 600 : 100
+  // In the demo a script makes two changes within a moment, many times over, so the page waits for both. The free server is small, and every look costs it time.
+  const calm = state?.demo ? 1200 : 100
   useEffect(() => {
     if (view !== 'in') return
     let wait = 0

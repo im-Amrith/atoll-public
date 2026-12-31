@@ -79,3 +79,9 @@ def test_a_help_text_keeps_what_people_do():
     new = read(HELP).replace(old, line).replace("MongoDB", "MySQL 8.4")
     assert not passes(HELP, new, "MySQL 8.4")
     assert passes(HELP, new.replace("write to Ravi", "move one of them, and write to Ravi"), "MySQL 8.4")
+
+
+@pytest.mark.parametrize("before, after", [(".fetchall()", ".all()"), (").fetchall()", ")\n    return db.fetchall()"), ("made.rowcount", "made.row_count"), ("db.execute(\"DELETE", "db.run(\"DELETE")])
+def test_a_method_that_does_not_exist_is_refused(before, after):
+    """A real agent wrote .all() for the demo's own change, and both checks let it through."""
+    assert not passes(PY, swap(PY, (before, after), after=True), "Postgres")

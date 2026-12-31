@@ -415,6 +415,10 @@ class Crew:
                 tried = True
             elif tool == "ask_agent":
                 again |= self._ask(x, call)
+            elif tool == "ask_person" and x.file.name.endswith(".md") and RISKY.search(words) and not any(d.kind == "ask_person" for d in done):
+                # The agent only writes a guide. Whoever follows it later needs the yes, not the agent now.
+                self.step(x, tool, why, f"“{words[:300]}” Atoll: You are not doing this step, you only describe it. Write in the file that a person must agree before this step, and go on. If you still cannot, ask again.", False)
+                again = True
             elif tool == "ask_person":
                 self.step(x, tool, why, words[:600])
                 self.end(x.id, "person", words)

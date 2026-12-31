@@ -500,3 +500,22 @@ def test_a_script_confirms_nothing_that_it_was_not_written_for(ready, model):
     rest(ready, asha)
     runs = crew_of(asha)["runs"]
     assert runs and not [r for r in runs if r["state"] == "done"]
+
+
+@pytest.mark.parametrize("stubborn", [False, True])
+def test_an_agent_that_only_describes_a_risky_step_does_not_stop_for_it(ready, stubborn):
+    asked = []
+
+    def work(words, n):
+        said = Worker().work(words, n)
+        if Worker.file(words) == "backup_guide.md" and (stubborn or not asked):
+            asked.append(words)
+            said["calls"] = [said["calls"][0], {"tool": "ask_person", "why": "x", "to": "", "text": "May I empty the database?"}]
+        return said
+    ready.use(Worker(work=work))
+    asha = visitor(ready)
+    change(asha)
+    rest(ready, asha)
+    run = run_of(asha, "backup_guide.md")
+    assert run["state"] == ("person" if stubborn else "done") and len(asked) == (2 if stubborn else 1)
+    assert [s["ok"] for s in run["steps"] if s["kind"] == "ask_person"] == ([False, True] if stubborn else [False])

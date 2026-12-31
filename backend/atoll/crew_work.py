@@ -361,6 +361,23 @@ def _code(old: ast.Module, new: ast.Module, known, now: str) -> str:
 _WRITES = re.compile(r"^\s*(INSERT|UPDATE|DELETE|REPLACE)\b", re.I)
 
 
+_ON_CONNECTION = {"cursor", "commit", "rollback", "close", "autocommit"}
+_ON_CURSOR = {"execute", "executemany", "fetchone", "fetchall", "fetchmany", "rowcount", "close"}
+_ON_ERROR = {"errno", "pgcode", "sqlstate", "args", "errors", "err", "extras", "cursors", "connector", "UniqueViolation", "IntegrityError", "Error", "RealDictCursor", "DictCursor", "errorcode", "ER_DUP_ENTRY"}
+
+
+def _unknown_names(f, connections: set[str], three: bool) -> str:
+    """Something that these libraries do not have. Agents invented cursor.all() and connection.rowcount."""
+    on_connection = _ON_CONNECTION | ({"execute", "transaction"} if three else set())
+    for x in ast.walk(f):
+        if not isinstance(x, ast.Attribute) or ast.unparse(x).startswith("stripe."):
+            continue
+        ok = on_connection if isinstance(x.value, ast.Name) and x.value.id in connections else _ON_CONNECTION | _ON_CURSOR | _ON_ERROR | {"connect", "transaction", "append"}
+        if x.attr not in ok:
+            return f"uses {ast.unparse(x)[-60:]}, which this library does not have or Atoll does not know. Use only execute, fetchone, fetchall and rowcount."
+    return ""
+
+
 def _database(old: ast.Module, new: ast.Module, kind: str) -> str:
     """What is wrong or cannot be checked in code that talks to Postgres or MySQL. Written after a tester found that the Critic's model can miss every one of these."""
     def functions(tree):
@@ -406,6 +423,8 @@ def _database(old: ast.Module, new: ast.Module, kind: str) -> str:
             after = min((n for n in commits if n > at), default=None)
             if after is None or any(isinstance(x, ast.Return) and at < x.lineno < after for x in ast.walk(f)):
                 return f"{name}() does not save its change for certain. Call commit() before it returns, or connect with autocommit=True."
+        if odd := _unknown_names(f, connections, three):
+            return f"{name}() {odd}"
         if "insert_one" in there:
             looks = re.search(r"\.rowcount|RETURNING", text)
             caught = re.search(r"UniqueViolation|IntegrityError|1062|23505|DuplicateKey", text)
