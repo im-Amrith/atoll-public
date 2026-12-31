@@ -15,6 +15,9 @@ import { Move } from './Move'
 import { DoubtList, Ripples } from './Ripple'
 import { ConnectDialog, Helper, InviteDialog, OwnAi, PinDialog, SureDialog } from './People'
 import { Dialog } from './ui'
+import { Face, Icon, Mark } from './Icons'
+import { PEOPLE, PETS } from './faces'
+import { byArrival, models, present } from './world/story'
 
 const STATE: Record<Agent['state'], [string, string]> = {
   never: ['○', 'Not connected yet'], active: ['●', 'Active'], asleep: ['☾', 'Asleep'],
@@ -127,6 +130,7 @@ type Open =
 
 type View = 'island' | 'board' | 'ripple' | 'week' | 'import' | 'move' | 'talk' | 'pull'
 const VIEWS: [View, string][] = [['island', 'Island'], ['board', 'List'], ['ripple', 'Changes'], ['week', 'Monday list'], ['import', 'Import'], ['move', 'Move a chat'], ['talk', 'Messages'], ['pull', 'Check a pull request']]
+const GROUPS: View[][] = [['island', 'board', 'ripple', 'week'], ['import', 'move'], ['talk', 'pull']]
 
 // three.js and the models are loaded only when the island opens
 const World = lazy(() => import('./world/World'))
@@ -222,19 +226,23 @@ function Page({ state, reload, offline }: Shown) {
   const cutOff = state.agents.filter(a => a.reconnect)
   const paused = state.agents.filter(a => a.paused && a.state !== 'stopped')
   const waiting = disputed.length + proposed.length + stuck.length + paused.length + (state.reopened?.length ?? 0)
-  const list = (some: Card[]) => <ul className="cards">{some.map(c =>
-    <CardItem key={c.id} card={c} now={state.now} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
+  const animals = models(state.agents.filter(present).sort(byArrival), PETS), faces = models(state.people, PEOPLE)
+  const list = (some: Card[], full?: boolean) => <ul className="cards">{some.map(c =>
+    <CardItem key={c.id} card={c} full={full} now={state.now} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
       onReplace={card => setOpen({ kind: 'write', replaces: card })} onEdit={card => setOpen({ kind: 'write', edit: card })} />)}</ul>
 
   return (
     <div className={view === 'island' ? 'board wide' : 'board'}>
-      <header className="top">
-        <div><h1>Atoll</h1><p>{state.team.name}</p></div>
+      <header className="side">
+        <div className="brand"><Mark /><div><h1>Atoll</h1><p>{state.team.name}</p></div></div>
+        <nav aria-label="Pages">{GROUPS.map((group, i) => <div key={i} className="group">{group.map(v => <button key={v}
+          aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}><Icon name={v} /><span>{VIEWS.find(x => x[0] === v)![1]}{v === 'talk' && letterCount > 0 && ` (${letterCount})`}</span></button>)}</div>)}</nav>
         <div className="me">
-          <span>{state.me.name}</span>
-          <button className="second" onClick={async () => { await post('/api/signout').then(() => hadDemo(false), e => setNote(message(e))); void reload() }}>{state.demo ? 'Leave the demo' : 'Sign out'}</button>
+          <Face kind="person" look={faces.get(state.me.id)} size={36} /><span>{state.me.name}</span>
+          <button className="link" onClick={async () => { await post('/api/signout').then(() => hadDemo(false), e => setNote(message(e))); void reload() }}>{state.demo ? 'Leave the demo' : 'Sign out'}</button>
         </div>
       </header>
+      <div className={`page p-${view}`}>
       {state.demo && <DemoBar state={state} view={view} act={act} reload={reload} go={go} say={setNote} onAgree={card => setOpen({ kind: 'act', action: 'agree', card })} onConnect={() => setOpen({ kind: 'own' })} onReplay={() => { go('island'); setReplay(n => n + 1) }} />}
       {offline && <p className="problem wide" role="alert">✕ {offline} What you see may be old.</p>}
       <p className="note" role="status" tabIndex={-1} ref={noteAt}>{note}</p>
@@ -251,8 +259,6 @@ function Page({ state, reload, offline }: Shown) {
             }}>Leave disconnected</button></span></li>))}</ul>
       </section>}
       {!!state.reopened?.length && <Changed list={state.reopened} cards={cards} act={act} done={reload} say={setNote} onReplace={card => setOpen({ kind: 'write', replaces: card })} />}
-      <nav aria-label="Pages">{VIEWS.map(([v, label]) => <button key={v} className={view === v ? '' : 'second'}
-        aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}>{label}{v === 'talk' && letterCount > 0 && ` (${letterCount})`}</button>)}</nav>
       {view === 'island' && <main className="world"><Suspense fallback={<p role="status">Opening the island…</p>}><World replay={replay} state={state} onAct={(action, card) => setOpen({ kind: 'act', action, card })}
         onReplace={card => setOpen({ kind: 'write', replaces: card })} onPlan={() => { setFromIsland(true); setView('ripple') }} onConnect={() => setOpen({ kind: 'connect' })} onList={() => go('board')}
         onImport={id => { setShip(id); setView('import') }} onMove={id => { setShip(id); setView('move') }} post={letters} onTalk={id => { setShip(id); setView('talk') }} /></Suspense></main>}
@@ -266,7 +272,7 @@ function Page({ state, reload, offline }: Shown) {
       {view === 'move' && <main><Move demo={!!state.demo} first={ship} act={act} tick={state.now} cards={cards} me={state.me.name} from={moving} onUsed={() => setMoving(null)} /></main>}
       <main hidden={view !== 'board'}>
         <Ask list={list} tick={asked.current} offer={!!state.demo} />
-        <section aria-labelledby="h-wait" className="wait">
+        <section aria-labelledby="h-wait" className={waiting ? 'wait some' : 'wait'}>
           <h2 id="h-wait">Waiting for a person <span className="count">{waiting}</span></h2>
           {waiting === 0 && <p className="empty">Nothing is waiting. New proposals and disagreements show up here.</p>}
           {stuck.map(a => <p key={a.id} className="stuck">✋ <b>{a.name}</b> needs {a.mine ? 'you' : a.owner}: {a.task}</p>)}
@@ -294,21 +300,23 @@ function Page({ state, reload, offline }: Shown) {
         {past.length > 0 && <details><summary>Replaced, dropped and deleted ({past.length})</summary>{list(past)}</details>}
         {state.cards_total > cards.length && <p className="empty">Showing {cards.length} of {state.cards_total} cards.</p>}
       </main>
-      <aside hidden={view === 'island'}>
+      <aside hidden={view !== 'board'}>
         <section aria-labelledby="h-ai">
           <div className="row"><h2 id="h-ai">AIs</h2>
-            {!state.demo && <button className="second" onClick={() => setOpen({ kind: 'connect' })}>Connect an AI</button>}</div>
-          {state.demo && <><button className="second" onClick={() => setOpen({ kind: 'own' })}>Connect your own AI</button><small> Claude Code or any MCP tool, to this copy only.</small></>}
-          {state.agents.length === 0 && <p className="empty">No AI is connected.</p>}
+            {!state.demo && state.agents.length > 0 && <button className="second" onClick={() => setOpen({ kind: 'connect' })}>Connect an AI</button>}</div>
+          {state.demo && <div className="invite"><button className="second" onClick={() => setOpen({ kind: 'own' })}>Connect your own AI</button><small> Claude Code or any MCP tool, to this copy only.</small></div>}
+          {state.agents.length === 0 && !state.demo && <div className="invite"><p><b>No AI is connected yet.</b></p><p>Connect Claude Code, Codex or another tool. It then reads what the team decided before it works, and can propose cards here.</p>
+            <button onClick={() => setOpen({ kind: 'connect' })}>Connect an AI</button></div>}
           <ul className="plain">{state.agents.map(a => (
             <li key={a.id} className={`agent ${a.state}`}>
+              <Face kind="ai" look={animals.get(a.id)} />
               <div className="row"><b>{a.name}</b><span className="tag"><span aria-hidden>{STATE[a.state][0]} </span>{STATE[a.state][1]}</span></div>
               <small>{state.demo && <Kind state={state} id={a.id} />}{a.owner}’s AI{a.last_at ? `, ${a.activity ? DOING[a.activity] + ' ' : 'seen '}${when(a.last_at, state.now)}` : ''}{a.connected_at ? `. First connected ${when(a.connected_at, state.now)}` : ''}</small>
               {!a.mine && (a.task_state === 'blocked' || a.paused) && a.state !== 'stopped' && <button className="second" onClick={async () => { await act(`/api/agents/${a.id}/remind`).then(() => setNote(`${a.owner} sees your reminder in Atoll.`), e => setNote(e.message)); void reload() }}>Remind {a.owner}</button>}
               <Paused a={a} act={act} done={reload} say={setNote} />
               <Twice agent={a.id} state={state} act={act} done={reload} />
               {a.task && a.state !== 'stopped' && <p>{a.task_state === 'done' ? 'Finished: ' : a.task_state === 'blocked' ? 'Needs a person: ' : 'Working on: '}{a.task}</p>}
-              {a.state !== 'stopped' && <div className="actions">
+              {a.state !== 'stopped' && (a.mine || state.me.owner) && <details className="options"><summary aria-label={`Options for ${a.name}`}>Options</summary><div className="actions">
                 {a.mine && <label className="check"><input type="checkbox" checked={!!a.may_share} onChange={async e => {
                   await post(`/api/agents/${a.id}/sharing`, { allowed: e.target.checked }).catch(error => setNote(error.message))
                   void reload()
@@ -317,14 +325,14 @@ function Page({ state, reload, offline }: Shown) {
                 {a.mine && <Looks kind="ai" now={a.look} taken={state.agents.map(x => x.look)} onChoose={async look => { await act(`/api/agents/${a.id}/look`, { look }); void reload() }} />}
                 {(a.mine || state.me.owner) && <button className="link" onClick={() => setOpen({ kind: 'stop', agent: a })}
                   aria-label={`Disconnect ${a.name}`}>Disconnect</button>}
-              </div>}
+              </div></details>}
             </li>))}</ul>
         </section>
         <section aria-labelledby="h-people">
           <div className="row"><h2 id="h-people">People</h2>
             {state.me.owner && !state.demo && <button className="second" onClick={() => setOpen({ kind: 'invite' })}>Invite a person</button>}</div>
           <ul className="plain">{state.people.map(p => (
-            <li key={p.id}><span>{p.name}{p.id === state.me.id && ' (you)'}{p.owner && ', team owner'}{p.left && ', left the team'}</span>
+            <li key={p.id} className="agent"><Face kind="person" look={faces.get(p.id)} /><span>{p.name}{p.id === state.me.id && ' (you)'}{p.owner && ', team owner'}{p.left && ', left the team'}</span>
               <div className="actions">
                 <button className="link" aria-label={`What only ${p.name} can explain`} onClick={() => setOpen({ kind: 'knows', id: p.id, name: p.name })}>{p.id === state.me.id ? 'What only you know' : 'What only they know'}</button>
                 {p.id === state.me.id && <Looks kind="person" now={p.look} taken={state.people.map(x => x.look)} onChoose={async look => { await act('/api/me/look', { look }); void reload() }} />}
@@ -334,8 +342,7 @@ function Page({ state, reload, offline }: Shown) {
               </div>
             </li>))}</ul>
         </section>
-        <Helper state={state} act={act} reload={reload} say={setNote} />
-        <section aria-labelledby="h-events">
+        <section aria-labelledby="h-events" className="log">
           <h2 id="h-events">What happened</h2>
           <ol className="plain events">{state.events.slice(0, 30).map(e => (
             <li key={e.id}>{sentence(e)}{e.private && <span className="tag">🔒 Only you</span>} <small>{when(e.at, state.now)}</small></li>))}</ol>
@@ -344,9 +351,13 @@ function Page({ state, reload, offline }: Shown) {
             : log === 'broken' ? '✕ The log does not add up. Something was changed outside Atoll.'
               : log === 'failed' ? '✕ The log could not be checked. Try again.' : ''}</p>
         </section>
+        <details className="settings"><summary>Settings</summary>
+        <Helper state={state} act={act} reload={reload} say={setNote} />
         {state.me.owner && <button className="link stop" onClick={() => setOpen({ kind: 'team' })}>Delete this team</button>}
         {state.me.owner && <small>Team ID: {state.team.id}. Only the server's settings need it.</small>}
+        </details>
       </aside>
+      </div>
 
       {open?.kind === 'act' && <ActDialog action={open.action} card={open.card} act={act} onClose={() => { setOpen(null); void reload() }} onDone={done} />}
       {open?.kind === 'write' && <WriteDialog replaces={open.replaces} edit={open.edit} explains={open.explains} act={act} onClose={() => setOpen(null)} onDone={done} />}

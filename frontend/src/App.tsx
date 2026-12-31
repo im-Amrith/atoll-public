@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { get, justAnswered, newKey, post, Refused, whenWaking, type State } from './api'
 import { Board } from './Board'
 import { hadDemo, TryDemo } from './Demo'
+import { Mark } from './Icons'
 import { Copy, Field, Form, Problem } from './ui'
 
 const inviteInAddress = () => new URLSearchParams(location.hash.slice(1)).get('invite') ?? ''
@@ -110,7 +111,7 @@ function Pages() {
 
   if (fresh) return <ShowKey value={fresh} onSaved={() => setFresh('')} /> // first, because it is shown only once
   if (view === 'loading') {
-    return <main className="door"><h1>Atoll</h1>{problem
+    return <main className="door"><h1><Mark size={44} />Atoll</h1>{problem
       ? <><Problem>{problem}</Problem><button onClick={() => void reload()}>Try again</button></>
       : <p role="status">Opening…</p>}</main>
   }
@@ -139,7 +140,7 @@ function Door({ onKey, onSignedIn }: { onKey: (key: string) => void; onSignedIn:
 
   return (
     <main className={invite ? 'door' : 'door first'}>
-      <h1>Atoll</h1>
+      <h1><Mark size={44} />Atoll</h1>
       <p className="lead">Atoll remembers what your team decided and keeps every AI working from it.</p>
       {!invite && <TryDemo onIn={onSignedIn} />}
       {invite ? (

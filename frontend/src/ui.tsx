@@ -55,13 +55,13 @@ export function Form({ onSend, button, children, tone }: {
   )
 }
 
-export function Field({ label, hint, value, onChange, max, type = 'text', long, required, auto, focus }: {
-  label: string; hint?: string; value: string; onChange: (v: string) => void; max?: number; type?: string
+export function Field({ label, hint, example, value, onChange, max, type = 'text', long, required, auto, focus }: {
+  label: string; hint?: string; example?: string; value: string; onChange: (v: string) => void; max?: number; type?: string
   long?: boolean; required?: boolean; auto?: string; focus?: boolean
 }) {
   const id = useId()
   const shared = {
-    id, value, required, maxLength: max, autoComplete: auto ?? 'off', autoFocus: focus,
+    id, value, required, placeholder: example, maxLength: max, autoComplete: auto ?? 'off', autoFocus: focus,
     'aria-describedby': hint ? id + 'h' : undefined,
   }
   return (

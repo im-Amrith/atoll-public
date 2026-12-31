@@ -57,9 +57,15 @@ export function DemoBar({ state, view, act, reload, go, say, onAgree, onReplay, 
     await reload()
     setBusy(false)
   }
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => { // on the island this floats, so what lies under it has to know how tall it is
+    const root = document.documentElement, watch = new ResizeObserver(() => root.style.setProperty('--under', `${box.current?.offsetHeight ?? 0}px`))
+    watch.observe(box.current!)
+    return () => { watch.disconnect(); root.style.removeProperty('--under') }
+  }, [])
   const again = () => run(async () => { await post('/api/demo', { fresh: true }); go('island') })
   return (
-    <section className="demo" aria-label="Demo">
+    <section className="demo" aria-label="Demo" ref={box}>
       <p className="real">{demo.crew_off ? <><b>Simulated team.</b> Nobody here is real, and a script moves the AIs, because no AI model can work now: {demo.crew_off}</> : <><b>Real AI agents, made-up team.</b> The people are invented and played by a script. After a decision changes, three agents do their work with a real AI model.</>} Only you see this copy. It is deleted at {clockTime(demo.until)}.{' '}
         {helper?.on && !used ? <>What you type goes to {helper.company}’s hosted model, so <b>type nothing private</b>. {demo.left} of {demo.calls} calls left.</>
           : helper?.on ? <>The demo’s calls to the hosted model are used up {demo.left <= 0 ? 'for this copy' : 'for today'}, so Atoll’s own rules answer now.</>

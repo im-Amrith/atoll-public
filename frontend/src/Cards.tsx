@@ -19,23 +19,23 @@ function status(c: Card): [string, string] {
   return c.type === 'decision' ? ['…', 'Proposed'] : ['•', 'Shared']
 }
 
-export function CardItem({ card: c, now, onAct, onReplace, onEdit }: {
-  card: Card; now: number; onAct: (a: Action, c: Card) => void; onReplace: (c: Card) => void; onEdit: (c: Card) => void
+export function CardItem({ card: c, now, full, onAct, onReplace, onEdit }: {
+  card: Card; now: number; full?: boolean; onAct: (a: Action, c: Card) => void; onReplace: (c: Card) => void; onEdit: (c: Card) => void
 }) {
   const [icon, word] = status(c)
   const live = ['proposed', 'agreed', 'disputed'].includes(c.status)
-  const decision = c.type === 'decision'
+  const decision = c.type === 'decision', more = !!(c.reason || c.proof || c.source || c.may_rely_on.length || c.relies_on.length)
+  const main = decision && c.shared && c.status === 'proposed' || !c.shared && c.mine || c.status === 'disputed' && c.can_settle // one main button for each row
   if (c.status === 'deleted') {
     return <li className="card gone"><span className="tag">✕ Deleted</span> A card by {c.owner}{c.shared_at && `, shared ${when(c.shared_at, now)}`}</li>
   }
   return (
     <li className={`card ${c.status} ${c.shared ? '' : 'private'}`}>
-      <div className="row">
-        <h3>{c.subject}{c.value && <>: <em>{c.value}</em></>}</h3>
-        <span className={`tag s-${c.status}`}><span aria-hidden>{icon} </span>{word}</span>
-      </div>
-      <Words card={c} />
-      <small>
+      <span className={`tag s-${c.status}`}><span aria-hidden>{icon} </span>{word}</span>
+      <h3>{c.value ? <><span className="subject">{c.subject}<span className="hide">: </span></span><em>{c.value}</em></> : <em>{c.subject}</em>}</h3>
+      {full || !more ? <div className="said"><Words card={c} /></div>
+        : <div className="said"><p>{c.text}</p><details><summary>Why and where it comes from</summary><Words card={c} rest /></details></div>}
+      <small className="by">
         {!decision && `${c.type[0].toUpperCase()}${c.type.slice(1)}. `}
         {c.agent ? `${c.agent}, for ${c.owner}` : c.owner}
         {c.shared_at ? `, shared ${when(c.shared_at, now)}` : c.created_at ? `, written ${when(c.created_at, now)}` : ''}
@@ -49,9 +49,9 @@ export function CardItem({ card: c, now, onAct, onReplace, onEdit }: {
         {decision && c.shared && c.status === 'proposed' && <button onClick={() => onAct('agree', c)}>Agree to {name(c)}</button>}
         {!c.shared && c.mine && <button onClick={() => onAct('share', c)}>Share with the team</button>}
         {c.status === 'disputed' && c.can_settle && <button onClick={() => onAct('keep', c)}>Keep {name(c)}</button>}
-        {decision && c.shared && <button className="second" onClick={() => onAct('object', c)}>Object</button>}
-        {decision && c.in_force && <button className="second" onClick={() => onReplace(c)}>Change this decision</button>}
-        {c.mine && c.status === 'proposed' && <button className="second" onClick={() => onEdit(c)}>Edit</button>}
+        {decision && c.shared && <button className="link" onClick={() => onAct('object', c)}>Object</button>}
+        {decision && c.in_force && <button className={main ? 'link' : 'second'} onClick={() => onReplace(c)}>Change this decision</button>}
+        {c.mine && c.status === 'proposed' && <button className="link" onClick={() => onEdit(c)}>Edit</button>}
         {(c.status === 'disputed' ? c.can_settle : c.in_force || (c.shared && c.can_settle && (decision || !c.mine))) &&
           <button className="link" onClick={() => onAct('drop', c)}>Drop</button>}
         {c.mine && !c.in_force && <button className="link" onClick={() => onAct('delete', c)}>Delete</button>}
@@ -63,9 +63,9 @@ export function CardItem({ card: c, now, onAct, onReplace, onEdit }: {
 
 const isLink = (source: string) => /^https?:\/\//.test(source)
 
-export function Words({ card: c }: { card: Card }) {
+export function Words({ card: c, rest }: { card: Card; rest?: boolean }) {
   return <>
-    <p>{c.text}</p>
+    {!rest && <p>{c.text}</p>}
     {c.reason && <p><b>Why:</b> {c.reason}</p>}
     {c.proof && <blockquote>{c.proof}</blockquote>}
     {c.source && <p>{isLink(c.source) ? <a href={c.source} target="_blank" rel="noreferrer noopener">Open the source</a> : <><b>From:</b> {c.source}</>}</p>}
@@ -173,10 +173,10 @@ export function WriteDialog({ replaces, edit, explains, act, onClose, onDone }: 
           <select id="type" value={type} onChange={e => setType(e.target.value)}>
             <option value="decision">A decision</option><option value="fact">A fact</option><option value="task">A task</option>
             <option value="question">A question</option><option value="limit">A limit</option></select></div>}
-        <Field label="Subject" hint="A few words, such as Database" value={subject} onChange={setSubject} max={80} required />
-        <Field label={type === 'decision' ? 'What is the choice?' : 'Value, if it has one'} hint="Such as Postgres" value={value} onChange={setValue} max={120} required={type === 'decision'} focus={!!replaces} />
-        <Field label="In one sentence" value={text} onChange={setText} max={500} long required />
-        <Field label="Why? (optional)" value={reason} onChange={setReason} max={500} long />
+        <Field label="Subject" hint="A few words, such as Database" example="Database" value={subject} onChange={setSubject} max={80} required />
+        <Field label={type === 'decision' ? 'What is the choice?' : 'Value, if it has one'} hint="Such as Postgres" example="Postgres" value={value} onChange={setValue} max={120} required={type === 'decision'} focus={!!replaces} />
+        <Field label="In one sentence" example="We keep the bookings in Postgres." value={text} onChange={setText} max={500} long required />
+        <Field label="Why? (optional)" example="Two people booked the same room." value={reason} onChange={setReason} max={500} long />
         <Field label="Proof (optional)" hint="A short quote of up to 300 characters" value={proof} onChange={setProof} max={300} long />
         <Field label="Link to the source (optional)" hint="Starts with https://" value={source} onChange={setSource} type="url" />
         {!edit && !replaces && <label className="check"><input type="checkbox" checked={shared} onChange={e => setShared(e.target.checked)} /> Share it with the team now</label>}

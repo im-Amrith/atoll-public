@@ -41,9 +41,9 @@ const SETTLES: Record<string, string> = {
 
 const number = (text: string) => [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7)
 const newest = (events: Happened[], fits: (e: Happened) => boolean) => events.filter(fits).reduce<Happened | null>((a, b) => (!a || b.at > a.at ? b : a), null)
-const present = (a: Agent) => a.state === 'active' || a.state === 'asleep' || a.state === 'ended'
+export const present = (a: Agent) => a.state === 'active' || a.state === 'asleep' || a.state === 'ended'
 /** Each one gets its own model as long as there are enough. */
-function models(all: { id: string; look: string | null }[], names: string[]) {
+export function models(all: { id: string; look: string | null }[], names: string[]) {
   const out = new Map(all.filter(x => x.look && names.includes(x.look)).map(x => [x.id, x.look!])), used = new Set(out.values())
   for (const { id } of all) {
     if (out.has(id)) continue
@@ -55,7 +55,7 @@ function models(all: { id: string; look: string | null }[], names: string[]) {
 }
 /** Whose AIs are here, in the order in which they came. Each owner has a workshop, and with many owners they share. */
 export const owners = (agents: Agent[]) => [...new Set(agents.filter(present).sort(byArrival).map(a => a.owner))]
-const byArrival = (a: Agent, b: Agent) => (a.connected_at ?? 0) - (b.connected_at ?? 0) || (a.id < b.id ? -1 : 1)
+export const byArrival = (a: Agent, b: Agent) => (a.connected_at ?? 0) - (b.connected_at ?? 0) || (a.id < b.id ? -1 : 1)
 export const WORKSHOPS = BUILDINGS.filter(b => b.kind === 'workshop').length
 export const inWorkshop = (all: string[], n: number) => all.filter((_, i) => i % WORKSHOPS === n)
 /** Gives out places in a fixed order, so nobody moves because somebody else came. */

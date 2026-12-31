@@ -4,7 +4,7 @@ import { QUESTIONS } from './questions'
 import { Problem } from './ui'
 
 type Act = <T>(path: string, body?: object) => Promise<T>
-type List = (cards: Card[]) => ReactNode
+type List = (cards: Card[], full?: boolean) => ReactNode
 export const message = (error: unknown) => error instanceof Refused ? error.message : 'Something went wrong. Try again.'
 const SURE = { recorded: ['✓', 'Recorded'], unsure: ['?', 'Not sure'], nothing: ['○', 'Nothing recorded'] } as const
 
@@ -71,23 +71,26 @@ export function Ask({ list, tick, offer }: { list: List; tick: string; offer?: b
   }
   const send = (e: FormEvent) => { e.preventDefault(); start(words.trim()) }
   const clear = () => { turn.current++; setAsked(''); setAnswer(null); setWords(''); setProblem(''); setBusy(false) }
+  const one = answer?.sure === 'recorded' && !answer.time && answer.cards.length > 0 // one card answers it, so it is shown large
   return (
-    <section className="ask" aria-labelledby="h-ask">
+    <section className={answer ? 'ask has-answer' : 'ask'} aria-labelledby="h-ask">
       <h2 id="h-ask">What did we decide?</h2>
       <form onSubmit={send} role="search">
         <input type="text" aria-labelledby="h-ask" maxLength={500} value={words} onChange={e => setWords(e.target.value)}
           placeholder="Why did we choose Postgres?" />
         <button disabled={busy && !answer}>{busy && !answer ? 'Looking…' : 'Ask'}</button>
       </form>
-      {offer && <div className="actions" role="group" aria-label="Questions to try">{QUESTIONS.map(([q]) =>
+      {!offer && <p className="examples">For example: Why did we choose this? What did we decide last week?</p>}
+      {offer && <div className="actions examples" role="group" aria-label="Questions to try">{QUESTIONS.map(([q]) =>
         <button key={q} className="second" onClick={() => { setWords(q); start(q) }}>{q}</button>)}</div>}
       <Problem>{problem}</Problem>
       <div role="status">{answer && <>
-        <p className={`answer ${answer.sure}`}><span className="tag"><span aria-hidden>{SURE[answer.sure][0]} </span>{SURE[answer.sure][1]}</span> {answer.say}</p>
+        <p className={`answer ${answer.sure}`}><span className="tag"><span aria-hidden>{SURE[answer.sure][0]} </span>{SURE[answer.sure][1]}</span> <span className={one ? 'hide' : ''}>{answer.say}</span></p>
         {answer.helped && <small>{answer.helped} matched your question to this card. The words are the card’s own.</small>}
         {answer.sure === 'nothing' && <p className="empty">Try other words, or write it down once you decide.</p>}
       </>}</div>
-      {answer && answer.cards.length > 0 && list(answer.cards)}
+      {answer && one && <div className="hero">{list(answer.cards.slice(0, 1), true)}</div>}
+      {answer && answer.cards.length > (one ? 1 : 0) && list(answer.cards.slice(one ? 1 : 0))}
       {answer && <button className="link" onClick={clear}>Clear the answer</button>}
     </section>
   )
