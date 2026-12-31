@@ -31,7 +31,7 @@ export function CardItem({ card: c, now, full, onAct, onReplace, onEdit }: {
   }
   return (
     <li className={`card ${c.status} ${c.shared ? '' : 'private'}`}>
-      <span className={`tag s-${c.status}`}><span aria-hidden>{icon} </span>{word}</span>
+      <span className={`tag s-${c.status}${decision ? '' : ' plain-kind'}`}><span aria-hidden>{icon} </span>{word}</span>
       <h3>{c.value ? <><span className="subject">{c.subject}<span className="hide">: </span></span><em>{c.value}</em></> : <em>{c.subject}</em>}</h3>
       {full || !more ? <div className="said"><Words card={c} /></div>
         : <div className="said"><p>{c.text}</p><details><summary>Why and where it comes from</summary><Words card={c} rest /></details></div>}

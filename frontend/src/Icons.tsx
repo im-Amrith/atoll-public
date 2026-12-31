@@ -13,9 +13,8 @@ export const Icon = ({ name }: { name: string }) => <svg className="icon" viewBo
 
 /** A ring island around its lagoon. */
 export const Mark = ({ size = 36 }: { size?: number }) => <svg className="mark-logo" viewBox="0 0 40 40" width={size} height={size} aria-hidden>
-  <circle cx="20" cy="20" r="19" fill="#1c6a8c" /><circle cx="20" cy="20" r="11.500" fill="#6fd3cb" />
-  <path d="M20 6.500a13.500 13.500 0 1 1-9.500 4" fill="none" stroke="#f3d38a" strokeWidth="6" strokeLinecap="round" />
-  <path d="M27 9.500a13.500 13.500 0 0 1 6 7M9 27.500a13.500 13.500 0 0 0 5 4.500" fill="none" stroke="#3f9a63" strokeWidth="3" strokeLinecap="round" /></svg>
+  <circle cx="20" cy="20" r="19" fill="#1c6a8c" /><circle cx="20" cy="20" r="12" fill="#6fd3cb" stroke="#f3d38a" strokeWidth="6.500" />
+  <path d="M10.500 12.800a12 12 0 0 1 8-4.700M31 24.800a12 12 0 0 1-6 6.100" fill="none" stroke="#3f9a63" strokeWidth="3.500" strokeLinecap="round" /></svg>
 
 /** The same character that the island shows. */
 export const Face = ({ kind, look, size = 40 }: { kind: 'ai' | 'person'; look?: string; size?: number }) => look
