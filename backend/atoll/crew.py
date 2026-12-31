@@ -110,6 +110,7 @@ class Crew:
         self.busy: set[str] = set()
         self.calls: dict[str, int] = {}
         self.unanswered: set[str] = set()
+        self.queued: set[str] = set()  # runs that wait for their turn with the model
         self.stopping = threading.Event()
 
     def close(self) -> None:
@@ -178,6 +179,7 @@ class Crew:
             log.warning("The crew gave up on a part: %s", type(error).__name__)
         finally:
             self.calls.pop(run_id, None)
+            self.queued.discard(run_id)
             self.busy.discard(run_id)
             if getattr(self.store, "demo", None):
                 self.store.demo.wake(team_id, 1)
@@ -277,8 +279,10 @@ class Crew:
                 with db.writing(self.store.engine) as c:
                     c.execute(update(db.crew_run).where(db.crew_run.c.id == x.id).values(beat_at=self.store.clock()))
             if wait := h.turn():
+                self.queued.add(x.id)
                 self.stopping.wait(min(wait, 2))
                 continue
+            self.queued.discard(x.id)
             try:
                 with self.places:
                     return work(counted)
@@ -287,6 +291,7 @@ class Crew:
                 if why == "a limit is reached":
                     raise Off("A limit for AI calls is reached.") from None
                 if why in WAITS:
+                    self.queued.add(x.id)
                     self.stopping.wait(min(3, error.wait or 3))
                     continue
                 bad += 1
@@ -625,6 +630,7 @@ def listed(store, viewer: Viewer) -> dict:
                 "files": [{"id": x.id, "name": x.name, "about": x.about, "agent_id": x.agent_id, "agent": names.get(x.agent_id), "text": x.text} for x in files],
                 "runs": [{"id": x.id, "part": x.part_id, "item": x.item_id, "ripple": x.ripple_id, "agent_id": x.agent_id, "agent": names.get(x.agent_id), "file": title.get(x.file_id), "state": x.state,
                           "by": x.by, "note": x.note, "reason": x.reason, "tries": x.tries, "calls": x.calls, "before": x.old if x.file_id else None, "after": (x.draft or x.old) if x.file_id else None,
+                          "queued": x.state == "working" and x.id in store.crew.queued,
                           "waits": x.state == "person" and not x.part_ended and x.confirmed_at is None, "started_at": x.started_at, "ended_at": x.ended_at, "steps": steps.get(x.id, [])} for x in runs]}
 
 

@@ -55,6 +55,9 @@ const SLOW = 4_000 // say that it is waking after this long
 const RETRY = 3_000
 const GIVE_UP = 150_000
 
+let answered = 0 // when Atoll itself last answered
+/** Slow, but awake: it answered in the last minutes, and the host did not say since then that it is away. */
+export const justAnswered = () => Date.now() - answered < 180_000
 const waitingNow = new Set<object>()
 let onWaking: (waking: boolean) => void = () => {}
 /** Tells the page when Atoll is not answering yet, and when it is back. */
@@ -75,7 +78,8 @@ async function patiently(send: () => Promise<Response>): Promise<Response> {
   try {
     for (;;) {
       const response = await send().catch(() => null)
-      if (response && !asleep(response)) return response
+      if (response && !asleep(response)) { answered = Date.now(); return response }
+      answered = 0
       if (Date.now() - start > GIVE_UP) {
         throw new Refused(0, 'offline', 'Atoll did not answer for more than two minutes. Check your internet connection, then try again.')
       }

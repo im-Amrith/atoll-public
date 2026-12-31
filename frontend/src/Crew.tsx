@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { message, useFresh } from './Ask'
 import type { State } from './api'
 
@@ -6,7 +6,7 @@ type Act = <T>(path: string, body?: object) => Promise<T>
 export type Step = { id: string; agent: string; agent_id: string; kind: string; why: string; said: string; ok: boolean; at: number }
 export type Run = {
   id: string; part: string; item: string; ripple: string; agent_id: string; agent: string; file: string | null; state: 'working' | 'person' | 'done' | 'stopped'; by: 'agents' | 'script' | 'code'
-  note: string; reason: string; tries: number; calls: number; before: string | null; after: string | null; waits: boolean; started_at: number; ended_at: number | null; steps: Step[]
+  note: string; reason: string; queued: boolean; tries: number; calls: number; before: string | null; after: string | null; waits: boolean; started_at: number; ended_at: number | null; steps: Step[]
 }
 export type Crew = { on: boolean; why_off: string; model: string; files: { id: string; name: string; about: string; agent_id: string; agent: string; text: string }[]; runs: Run[] }
 
@@ -15,7 +15,13 @@ export const useCrew = () => useContext(CrewContext)
 
 /** Asks for the crew's work again whenever something happened. Only a demo copy has a crew. */
 export function CrewOf({ state, children }: { state: State; children: React.ReactNode }) {
-  const [crew] = useFresh<Crew>('/api/crew', state.now)
+  const [again, setAgain] = useState(0), [crew] = useFresh<Crew>('/api/crew', state.now + again)
+  const busy = !!crew?.runs.some(r => r.state === 'working')
+  useEffect(() => { // waiting in the queue is no event, so look again now and then
+    if (!busy) return
+    const timer = setInterval(() => { if (!document.hidden) setAgain(n => n + 1) }, 5000)
+    return () => clearInterval(timer)
+  }, [busy])
   return <CrewContext value={crew}>{children}</CrewContext>
 }
 
@@ -29,7 +35,7 @@ const KIND: Record<string, [string, string, string?]> = {
 const word = (s: Step) => { const [, name] = KIND[s.kind] ?? ['·', s.kind]; return s.ok ? name : s.kind.startsWith('critic') ? `${name}: refused` : s.kind === 'try_action' ? 'Checked a risky step: ask a person first' : s.kind === 'confirm_change' ? 'Atoll did not accept it' : name }
 
 export const Label = ({ run }: { run: Run }) => run.by === 'script' ? <span className="tag sim">⚙ Simulated</span> : run.by === 'code' ? <span className="tag">Plain code</span> : <span className="tag real-ai">● Real AI agent, made-up team</span>
-const stand = (r: Run) => r.state === 'done' ? '✓ Confirmed' : r.waits ? '✋ Needs a person' : r.state === 'person' ? '↷ Went on without it' : r.state === 'stopped' ? '❚❚ Stopped' : '… Working'
+const stand = (r: Run) => r.state === 'done' ? '✓ Confirmed' : r.waits ? '✋ Needs a person' : r.state === 'person' ? '↷ Went on without it' : r.state === 'stopped' ? '❚❚ Stopped' : r.queued ? '⏳ Waits for the AI model' : '… Working'
 
 export const kindOf = (crew: Crew | null, state: State, id: string) => state.demo?.own.includes(id) ? 'The AI you connected.' : crew?.on && crew.files.some(f => f.agent_id === id) ? 'Real AI agent, made-up team.' : 'Simulated.'
 /** What kind of AI this is, in a demo copy. */
@@ -112,7 +118,7 @@ export function CrewNow({ onOpen }: { onOpen: () => void }) {
   return <section className="crew-now" aria-label="What the agents do now">
     <h2>{runs.some(r => r.by === 'agents') ? 'Real AI agents, made-up team' : 'Simulated: no AI model works here now'}</h2>
     <ul>{[...runs].reverse().map(r => { const s = r.steps[r.steps.length - 1]; return <li key={r.id} className={r.waits ? 'waits' : r.state}><b>{r.agent}</b> <span className="mark">{r.waits ? '✋' : r.state === 'done' ? '✓' : '…'}</span>
-      <span>{word(s)}{KIND[s.kind]?.[2] && r.state !== 'done' && <> <code>{KIND[s.kind][2]}</code></>}{r.by === 'script' && ' (simulated)'}</span><small>{r.waits ? r.reason : s.why}</small></li> })}</ul>
+      <span>{word(s)}{KIND[s.kind]?.[2] && r.state !== 'done' && <> <code>{KIND[s.kind][2]}</code></>}{r.by === 'script' && ' (simulated)'}</span><small>{r.waits ? r.reason : r.queued ? '⏳ Waits for its turn with the AI model. Other visitors use it too.' : s.why}</small></li> })}</ul>
     <button className="link" onClick={onOpen}>See every step and the files</button>
   </section>
 }

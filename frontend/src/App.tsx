@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { get, newKey, post, Refused, whenWaking, type State } from './api'
+import { get, justAnswered, newKey, post, Refused, whenWaking, type State } from './api'
 import { Board } from './Board'
 import { hadDemo, TryDemo } from './Demo'
 import { Copy, Field, Form, Problem } from './ui'
@@ -15,7 +15,7 @@ export function App() {
       <div role="status" className="waking" popover="manual" ref={box => {
         // In the top layer, so that an open dialog cannot cover it.
         if (box && waking !== box.matches(':popover-open')) box.togglePopover(waking)
-      }}>{waking && <><b>Atoll is waking up.</b> This can take about a minute. Leave this page open: it continues by itself.</>}</div>
+      }}>{waking && (justAnswered() ? <><b>Atoll is busy.</b> Your answer is on its way. Leave this page open.</> : <><b>Atoll is waking up.</b> This can take about a minute. Leave this page open: it continues by itself.</>)}</div>
       <Pages />
     </>
   )

@@ -465,3 +465,22 @@ def test_new_code_that_moves_money_waits_for_a_person(ready):
     run = run_of(asha, "booking_api.py")
     assert run["state"] == "person" and "paypal" in run["reason"]
     assert next(f["text"] for f in crew_of(asha)["files"] if f["name"] == "booking_api.py") == old
+
+
+def test_the_page_hears_when_an_agent_waits_for_the_model(ready, monkeypatch):
+    from atoll import helper
+    ready.use(Worker())
+    full = [True]
+    usual = helper.Helper.turn
+    monkeypatch.setattr(helper.Helper, "turn", lambda self: 5.0 if full[0] else usual(self))
+    asha = visitor(ready)
+    change(asha)
+    demo.tick(ready.store, asha.state()["team"]["id"])
+    until = time.monotonic() + 15
+    while not any(r["queued"] for r in crew_of(asha)["runs"]):
+        assert time.monotonic() < until
+        demo.tick(ready.store, asha.state()["team"]["id"])
+        time.sleep(0.05)
+    full[0] = False
+    rest(ready, asha)
+    assert all(r["state"] == "done" and not r["queued"] for r in crew_of(asha)["runs"])
