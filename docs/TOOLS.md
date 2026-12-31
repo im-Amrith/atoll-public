@@ -10,7 +10,7 @@ Claude Pro, Gemini Pro, and Codex on the free ChatGPT plan. The user is in India
 - Free Codex gives a smaller model, with limits.
 - ChatGPT on the web needs a paid plan for custom servers, so it is out of scope for now.
 
-- Codex and Antigravity are not set up yet. Until they are, test with a scripted MCP client and mark the real tools as not tested.
+- Codex and Antigravity were each tried once with the live site, on 31 December 2026. Codex read the decisions and proposed one. Antigravity had not loaded Atoll as a built-in tool, and called its address with a command of its own. All other tests of the two use a scripted MCP client.
 
 ## Postgres for tests (tried, PostgreSQL 18.0 on Windows)
 
@@ -58,7 +58,7 @@ Hooks can post straight to a server (tried, 2.1.358, 30 December 2026: `UserProm
 ## Settings for one folder only (docs, read again on 30 December 2026)
 
 - Codex: `.codex/config.toml` and `.codex/hooks.json` in the project, only when the project is trusted. Hooks must also be trusted with `/hooks`. `http` hooks are still not documented.
-- Antigravity: `.agents/mcp_config.json` in the project, only when the workspace is trusted. Same shape as the file for the whole computer. Variables in headers are not documented, so the key goes in the file.
+- Antigravity: `.agents/mcp_config.json` in the project, only when the workspace is trusted. **In our one real try, on 31 December 2026, it did not load Atoll from the project.** It said that it reads `~/.gemini/config/mcp_config.json` instead. Not checked further. Same shape as the file for the whole computer. Variables in headers are not documented, so the key goes in the file.
 
 `backend/atoll/connect.ps1` uses these. The older notes below are for the whole computer.
 
