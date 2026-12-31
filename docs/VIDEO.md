@@ -15,7 +15,7 @@ Before you start: open the live site 2 minutes early so that it is awake, use a 
 | 1:40 | The Critic's step, and `booking_api.py` before and after | "The Critic checks with plain code first, then with a model. A refusal goes back with the reason, twice at most. An agent may confirm only kinds of change that code knows how to check. The rest goes to a person." |
 | 2:00 | The drill's table in `docs/EVALUATION.md` | "We broke it on purpose: timeouts, a killed server, spoiled answers. Four times, twenty new changes each. Nothing got stuck. Files wrongly confirmed: eight, zero, four, one. Each time we found out why and fixed it. In the last drill, all 25 files that agents confirmed were right." |
 | 2:20 | **Connect your own AI**, then your real Claude Code | "And your own AI can join this copy with one line. It can propose. Only I can agree." Ask it: "Use atoll-demo to tell me why we chose our database, and propose a decision about it." |
-| 2:45 | The results in the README | "42 of 44 risky steps caught. 45 of 60 questions, below our target. Moving a chat only ties with a plain summary. The bad numbers are there too." |
+| 2:45 | The results in the README | "42 of 44 risky steps caught. 55 of 60 questions right, but 3 wrong answers sounded sure, and our limit was 2. That set was easier than the one before, so it is not real progress from 45. Moving a chat with lookup: 191 of 200 right, against 151 for a plain summary, but 7 confident wrong answers against 4." |
 
 **Hide the key.** At 2:20 the line holds a key. It dies with the copy, but press **Leave the demo** after recording. Afterwards run `claude mcp remove atoll-demo`.
 

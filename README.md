@@ -31,6 +31,8 @@ Each was measured once, on made-up data that the code had never seen.
 | ◐ **Moving a chat** to a new one, when the new AI may look things up in the old one | **191 of 200**, but **7 wrong but sure** | A plain summary: 151 and 4. Our pack without lookup: 157 and 4. The whole chat: 200 and 0 |
 | ✕ **Removing secrets** before saving | **2 of 60 missed** on the newest set, but **16 of 60** on the one before it | A simple baseline: 48 and 52. Do not put passwords in cards |
 
+**45 to 55 is not real progress.** The newest question set was easier than the one before: the earlier version already got 53 of 60 on it. The change gained 2 answers, which can be chance.
+
 All tables, and what was not tested: [docs/EVALUATION.md](docs/EVALUATION.md). Each agent, and where LangGraph and models are used: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## The demo
