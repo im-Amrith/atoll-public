@@ -30,6 +30,8 @@ button.second { color: var(--text); background: #fff; border-color: var(--line-2
 button.second:hover:not(:disabled) { background: #eef5f7; border-color: #9db4be; }
 button.stop:not(.link) { background: var(--coral); border-color: var(--coral); }
 button.stop:not(.link):hover { background: #962e24; }
+button.danger { background: var(--coral); border-color: var(--coral); }
+button.danger:hover { background: #962e24; }
 button.link, button.quiet { min-height: 32px; padding: 4px 8px; border-color: transparent; color: #2c5a70; background: transparent; font-weight: 550; }
 button.link:hover:not(:disabled), button.quiet:hover { background: #e8f0f3; color: var(--deep); border-color: transparent; }
 button.link { margin-left: -8px; }
@@ -108,7 +110,7 @@ pre { width: 100%; max-height: 224px; margin: 0; padding: 12px; overflow: auto; 
 .p-board { grid-template-columns: minmax(0, 1fr) 320px; }
 .page > :not(main, aside) { grid-column: 1 / -1; }
 .page > main, aside, section { display: grid; gap: 12px; align-content: start; min-width: 0; }
-.page > main, aside { gap: 32px; }
+.page > main, .page > aside { gap: 32px; }
 .note { padding: 8px 12px; border: 1px solid #c4e2d0; border-radius: 8px; background: var(--palm-pale); color: #174f34; }
 .note:empty { display: none; }
 main > section > h2:first-child { font-size: 24px; line-height: 32px; letter-spacing: -0.015em; }
@@ -149,7 +151,7 @@ main > section > h2:first-child { font-size: 24px; line-height: 32px; letter-spa
 .cards > .card > .actions .link { padding: 4px 8px; }
 .cards > .card > .actions button:not(.link) { order: -1; } /* the main one comes first */
 .cards > .card > .actions:not(:has(button:not(.link))) { margin-left: -8px; }
-section > .card:not(.ripple), .danger { display: grid; gap: 8px; justify-items: start; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+section > .card:not(.ripple) { display: grid; gap: 8px; justify-items: start; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .card.gone { color: var(--soft); }
 .hero .cards { border-color: #b9dcc8; }
 .hero .card { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 24px; }
@@ -163,10 +165,10 @@ section > .card:not(.ripple), .danger { display: grid; gap: 8px; justify-items: 
 .stuck { font-weight: 550; }
 
 /* The right side of the list */
-aside { gap: 24px; font-size: 15px; }
-aside > section, aside > .settings { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
-aside h2 { font-size: 15px; line-height: 24px; }
-aside .row button.second { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.page > aside { gap: 24px; font-size: 15px; }
+.page > aside > section, .page > aside > .settings { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.page > aside h2 { font-size: 15px; line-height: 24px; }
+.page > aside .row button.second { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 .agent { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; align-items: start; }
 .agent > * { grid-column: 2; min-width: 0; }
 .agent > .face { grid-column: 1; grid-row: 1 / span 3; }
@@ -326,10 +328,9 @@ dialog:has(.touched) > form { position: sticky; bottom: -24px; margin: 0 -24px -
   .group + .group { padding: 0 0 0 8px; border-top: 0; border-left: 1px solid #ffffff24; }
   .side nav button { flex: none; width: auto; gap: 8px; white-space: nowrap; }
   .page { padding: 20px 16px 48px; }
-  .p-island { height: auto; padding: 0; overflow: visible; }
-  .p-island > main.world { position: relative; height: max(480px, calc(100dvh - 116px)); }
+  .p-island { display: flex; flex-direction: column; gap: 0; height: auto; min-height: calc(100dvh - 116px); padding: 0; overflow: visible; }
+  .p-island > main.world { position: relative; flex: 1 0 520px; }
   .p-island > .demo { position: static; border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
-  .p-island:has(.demo) > main.world { height: 520px; }
   .p-island > .note { position: static; translate: none; margin: 12px 16px; max-width: none; }
   .crew-now { top: 16px; }
   .guide p { flex-basis: 100%; }

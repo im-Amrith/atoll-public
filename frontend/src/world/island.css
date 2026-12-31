@@ -34,7 +34,7 @@
 .island .panel dd.confirmed { color: #1b7544; font-weight: 600; }
 .island .panel .day summary { padding: 0.2rem 0; cursor: pointer; }
 .island .panel time { color: #47687c; font-variant-numeric: tabular-nums; }
-@media (max-width: 900px) { .island .panel { left: 0.5rem; right: 0.5rem; bottom: 0.5rem; top: auto; width: auto; max-height: 55%; } }
+@media (max-width: 900px) { .island .panel { left: 0.5rem; right: 0.5rem; bottom: 72px; top: auto; width: auto; max-height: 50%; } }
 @media (prefers-reduced-motion: reduce) { .island .panel { animation: none; } }
 /* Replay. Nothing can be decided in the past, so its buttons are gone. */
 .island.past .panel .act, .island.past .panel .looks { display: none; }
