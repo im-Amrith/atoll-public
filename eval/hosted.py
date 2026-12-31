@@ -173,7 +173,7 @@ def questions(ask, file: Path, show: bool) -> dict:
         with db.writing(engine) as c:
             c.execute(update(db.team).values(helper_on=True))
             c.execute(update(db.person).values(helper_private=True))
-        team.store.helper = SimpleNamespace(key="x", asker=lambda viewer, patience=0: ask)
+        team.store.helper = SimpleNamespace(key="x", asker=lambda viewer: ask)
         for q in part:
             answer = team.ask(q)
             out.append((q, answer, remember.judge(q, answer)))
@@ -280,7 +280,7 @@ def once(split: str = "held_out_6") -> None:
 
 
 def once_questions(split: str = "held_out_16") -> None:
-    """New unseen questions, one time only: the rules, word search, the way before (20 nearest cards, one look) and the way now."""
+    """New unseen questions, one time only: the rules, word search, the way before (20 nearest cards) and the way now."""
     import subprocess
     from unittest import mock
 
@@ -296,7 +296,7 @@ def once_questions(split: str = "held_out_16") -> None:
     data, found = ROOT / "eval" / "data" / split / "questions.jsonl", remember.questions(remember.new_engine(), split)
     now, before = Asker(helper.MODEL, "unseen questions, now"), Asker(helper.MODEL, "unseen questions, before")
     found["with_model_now"] = questions(now, data, False) | {"calls": now.about()}
-    with mock.patch.object(asking, "ALL", 0), mock.patch.object(hosted, "pick_again", side_effect=hosted.Failed("not used before")):
+    with mock.patch.object(asking, "ALL", 0):
         found["with_model_before"] = questions(before, data, False) | {"calls": before.about()}
     results = json.loads(file.read_text(encoding="utf-8")) | {name: {"date": time.strftime("%Y-%m-%d %H:%M"), "machine": run.machine(), "commit": commit,
                                                                      "model": helper.MODEL, "company": hosted.COMPANY, **found}}
