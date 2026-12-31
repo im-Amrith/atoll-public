@@ -484,3 +484,19 @@ def test_the_page_hears_when_an_agent_waits_for_the_model(ready, monkeypatch):
     full[0] = False
     rest(ready, asha)
     assert all(r["state"] == "done" and not r["queued"] for r in crew_of(asha)["runs"])
+
+
+@pytest.mark.parametrize("model", [False, True])
+def test_a_script_confirms_nothing_that_it_was_not_written_for(ready, model):
+    """In the fourth drill the file did not name the old choice, and the script said that all is well. The new decision asked for more."""
+    ready.use(Worker(work="{", holds="{"))
+    if not model:
+        ready.store.helper.crew_calls = 0
+    asha = visitor(ready)
+    old = find(asha, "One record for each booking")
+    assert asha.agree(asha.card(old["subject"], "One record for each booking, with the time it was made", replaces=old["id"])).status_code == 200
+    plan = next(r for r in asha.get("/api/ripples").json()["ripples"] if r["state"] == "planned")
+    asha.ok(f"/api/ripples/{plan['id']}/tell", {"seen": plan["seen"], "include": []})
+    rest(ready, asha)
+    runs = crew_of(asha)["runs"]
+    assert runs and not [r for r in runs if r["state"] == "done"]

@@ -19,40 +19,44 @@ How it was done: separate AI agents wrote the unseen examples before each measur
 
 ## The failure drill: real agents while things break
 
-Measured on 31 December 2026 with `eval/crew.py`. Each of 20 made-up changes ran in its own demo copy, on a real server process with Postgres and the real hosted model. In every one we broke something: once, several times, or all the time. A separate AI agent wrote the changes and the answer key, and the Critic never sees that key.
+Measured on 31 December 2026 with `eval/crew.py`. Each of 20 made-up changes ran in its own demo copy, on a real server process with Postgres and the real hosted model. In every one we broke something: once, several times, or all the time. We did this four times. Each time a separate AI agent wrote 20 new changes and the answer key, and the Critic never sees that key.
 
-| | First drill | **After the fixes, 20 new changes** |
-| --- | --- | --- |
-| Faults that hit | 75 | 79 |
-| Changes finished without a person | 10 | **9** |
-| Changes with a part handed to a person | 10 | **11** |
-| Stuck, or a damaged log | 0 | **0** |
-| Files that agents confirmed | 31 | 23 |
-| **Wrongly confirmed** | **8** | **0** |
-| Versions that the Critic refused | 27 | 25 |
-| Time for a change, middle and longest | 56 s, 155 s | 47 s, 160 s |
-| Model calls and cost, all 20 together | 221, $0.06 | 186, $0.05 |
+| | 1st | 2nd | 3rd | **4th** |
+| --- | --- | --- | --- | --- |
+| Faults that hit | 75 | 79 | 72 | 72 |
+| Changes finished without a person | 10 | 9 | 8 | **10** |
+| Changes with a part handed to a person | 10 | 11 | 12 | **10** |
+| Stuck, or a damaged log | 0 | 0 | 0 | **0** |
+| Files that were confirmed | 31 | 23 | 20 | **26** |
+| **Wrongly confirmed** | **8** | **0** | **4** | **1** |
+| Versions that the Critic refused | 27 | 25 | 33 | 17 |
+| Time for a change, middle and longest | 56 s, 155 s | 47 s, 160 s | 43 s, 160 s | 42 s, 160 s |
+| Model calls and cost, all 20 together | 221, $0.06 | 186, $0.05 | 184, $0.05 | 181, $0.05 |
 
-"Finished alone", with no fault and no retry, is 0 by design: every change was broken on purpose. In the second drill 15 single files were right at the first try.
+**Our goal was 0 wrongly confirmed files, and we do not meet it reliably.** What went wrong, and what we changed:
 
-**The first drill failed our goal of 0.** The Critic's model passed backup commands that do not exist, a copy of a live SQLite file, and a refund time that changed from days to hours under programs that read days. By our reading, five of the eight were truly wrong, two had lost whom to write to, and in one the key was too strict. So the rule was turned around: **an agent may confirm only kinds of change that plain code knows how to check, and everything else goes to a person.** That set was then spent, and a new agent wrote 20 new changes.
+1. **First drill, 8 wrong.** The Critic's model passed backup commands that do not exist, a copy of a live SQLite file, and a refund time that changed from days to hours under programs that read days. By our reading, five were truly wrong, two had lost whom to write to, and in one the key was too strict. Since then **an agent may confirm only kinds of change that plain code knows how to check, and everything else goes to a person.**
+2. **Second drill, 0 wrong.** Then a fresh tester found 15 bugs, among them programs that both checks would let through, such as one that never saves a booking. The 0 was partly luck.
+3. **Third drill, 4 wrong.** Two help texts no longer told the desk to move one of the guests, and a guide spoke of the "latest report" in place of the "nightly report". The fourth was the worst, and **the answer key missed it**: a booking program asked an empty cursor how many rows it had added, so it always said "not booked". We found it by reading every confirmed file. Since then the drill also runs every changed program that uses Postgres or MySQL (`eval/try_api.py`), and the five such programs that were confirmed in the first two drills passed that too.
+4. **Fourth drill, 1 wrong.** None of the 25 files that agents confirmed is wrong. We read them all and ran the programs. The one mistake was by the stand-in script: the model had failed, and the script said that an unchanged file still fits. Now a script confirms only the one change that it was written for. We did not measure again after this last fix.
 
-| What we broke, second drill | Changes | Finished without a person | To a person | Wrongly confirmed |
+"Finished alone", with no fault and no retry, is 0 by design: every change was broken on purpose. In the fourth drill 13 single files were right at the first try, and one change was finished by the script.
+
+| What we broke, fourth drill | Changes | Finished without a person | To a person | Wrongly confirmed |
 | --- | --- | --- | --- | --- |
 | Calls that never answer | 4 | 2 | 2 | 0 |
 | "Too many requests" | 4 | 2 | 2 | 0 |
-| Cut, odd or spoiled answers | 4 | 2 | 2 | 0 |
-| The server killed in the middle | 3 | 2 | 1 | 0 |
-| Lost connection to the model | 3 | 1 | 2 | 0 |
-| Lost connection to the database | 2 | 0 | 2 | 0 |
+| Cut, odd or spoiled answers | 4 | 2 | 2 | 1 |
+| The server killed in the middle | 3 | 1 | 2 | 0 |
+| Lost connection to the model | 3 | 2 | 1 | 0 |
+| Lost connection to the database | 2 | 1 | 1 | 0 |
 
 **Read this with care:**
 
-- The price of 0 is that more goes to a person: every change to PayPal, Mollie, SQLite, DynamoDB, CockroachDB or SQL Server did. Atoll works alone with Postgres, MySQL, MariaDB, lengths of time and help texts.
-- We practised on six other changes and fixed what we saw before each drill. 20 changes are few, so 0 of 23 does not prove that a wrong one can never pass.
-- We also read all 23 confirmed files. One guide still calls the new backup file a "folder", and two help texts lost the words "move one of them". The key did not count these.
-- Nobody ran the code. The table's rule that stops a double booking stands in a comment, and a person must add it to the database.
-- When the model never answered, the script had no text for these unseen changes, so it handed them to a person instead of inventing one. For the demo's own change it finishes the work, labelled "Simulated".
+- More goes to a person: PayPal, Mollie, SQLite, DynamoDB, CockroachDB and SQL Server always did for their code. Atoll works alone with Postgres, MySQL, MariaDB, lengths of time and help texts.
+- Between the drills we fixed what we saw and practised on six other changes. 20 changes are few, so the last result does not prove that a wrong file can never pass.
+- Atoll itself never runs what a model wrote. Only our measurement does. MySQL programs ran on a small stand-in, not on a real MySQL server, and nobody ran the backup commands. The table's rule that stops a double booking stands in a comment, and a person must add it to the database.
+- When the model never answered, the script had no text for these unseen changes, so it handed them to a person. For the demo's own change it finishes the work, labelled "Simulated".
 
 **Why Gemma 31B for the crew:** the smaller 26B model often wrote blanks without end when it had to return a whole file. The 31B model does that less often, and Atoll now cuts such an answer short and asks again.
 

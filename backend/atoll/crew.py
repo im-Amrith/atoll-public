@@ -579,17 +579,17 @@ class Crew:
     def script(self, x: Run, why: str) -> str:
         """No model. A script does the part that was written for this story, and says that it is one. It never claims more than code can see."""
         before, now = _value(x.brief["decision_before"]), _value(x.brief["decision_now"])
-        ready, text = FILES / "after" / (x.file.name if x.file else "-"), None
-        if x.file:
-            if x.row.old == (FILES / x.file.name).read_text(encoding="utf-8") and before.strip() == "MongoDB" and now.strip() == "Postgres" and ready.is_file():
-                text = ready.read_text(encoding="utf-8")
-            elif crew_work.check_with_code(x.file.name, x.row.old, x.row.old, before, now):
-                self.step(x, "script", why, "The script has no text for this change, and the file still says the old thing.", False)
-                self.end(x.id, "person", f"{why} {x.file.name} still says “{before}”. Let the agent try again later, or go on without it.", "script")
-                return "end"
-        elif any(m.search(" ".join(str(v) for v in self._card_of(x)[1].values())) for m in crew_work.marks(before, now)):
-            self.step(x, "script", why, "A script cannot judge this, and the words still name the old choice.", False)
-            self.end(x.id, "person", f"{why} “{x.brief['your_part']}” still speaks of “{before}”. Look at it yourself, or go on without it.", "script")
+        known, text = before.strip() == "MongoDB" and now.strip() == "Postgres", None
+        old = x.file and any(m.search(x.row.old) for m in crew_work.marks(before, now))
+        if x.file and known and x.row.old == (FILES / x.file.name).read_text(encoding="utf-8"):
+            text = (FILES / "after" / x.file.name).read_text(encoding="utf-8")
+        elif x.file:  # also when the file does not name the old choice: the new one may ask for something that is missing
+            self.step(x, "script", why, "The script has no text for this change, " + ("and the file still says the old thing." if old else "and cannot judge whether the file fits it."), False)
+            self.end(x.id, "person", f"{why} {x.file.name} " + (f"still says “{before}”." if old else "was not checked.") + " Let the agent try again later, or go on without it.", "script")
+            return "end"
+        elif not known or any(m.search(" ".join(str(v) for v in self._card_of(x)[1].values())) for m in crew_work.marks(before, now)):
+            self.step(x, "script", why, "A script cannot judge whether these words still fit.", False)
+            self.end(x.id, "person", f"{why} “{x.brief['your_part']}” was not checked. Look at it yourself, or go on without it.", "script")
             return "end"
         self.step(x, "script", why, "A script finished this part. No AI did this work." + (f" It wrote {x.file.name}." if text else ""), draft=text or x.row.old, by="script")
         return "confirm"

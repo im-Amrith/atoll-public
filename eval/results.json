@@ -1787,5 +1787,218 @@
     "set": "held_out_14",
     "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
     "wrongly_confirmed_note": "3 found by the answer key. 1 more found by reading and then running the confirmed program: book() always said False. The key had missed it."
+  },
+  "crew_drill": {
+    "date": "2026-12-31 01:55 UTC",
+    "changes": 20,
+    "faults_that_hit": 72,
+    "finished alone": 0,
+    "finished after a retry": 9,
+    "finished by the script, labelled simulated": 1,
+    "handed to a person": 10,
+    "stuck": 0,
+    "wrongly confirmed": 1,
+    "logs_intact": 20,
+    "files": {
+      "alone": 13,
+      "retry": 12,
+      "script": 1,
+      "person": 16,
+      "stuck": 0,
+      "not told": 0
+    },
+    "versions_the_critic_refused": 17,
+    "seconds": {
+      "middle": 42.0,
+      "longest": 159.8,
+      "all": 920.9
+    },
+    "model_calls": 181,
+    "dollars": 0.0472,
+    "each": [
+      {
+        "fault": "timeout",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 20.5,
+        "calls": 10,
+        "cost": 0.001429
+      },
+      {
+        "fault": "too_many",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 49.6,
+        "calls": 10,
+        "cost": 0.001675
+      },
+      {
+        "fault": "broken",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 6.0,
+        "calls": 4,
+        "cost": 0.00032
+      },
+      {
+        "fault": "restart",
+        "hit": 1,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 20.6,
+        "calls": 10,
+        "cost": 0.001775
+      },
+      {
+        "fault": "lost_model",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 5.2,
+        "calls": 3,
+        "cost": 0.00026
+      },
+      {
+        "fault": "timeout",
+        "hit": 2,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 47.4,
+        "calls": 10,
+        "cost": 0.001983
+      },
+      {
+        "fault": "too_many",
+        "hit": 3,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 56.1,
+        "calls": 12,
+        "cost": 0.001657
+      },
+      {
+        "fault": "sabotage",
+        "hit": 2,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 23.1,
+        "calls": 7,
+        "cost": 0.00075
+      },
+      {
+        "fault": "restart",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 67.6,
+        "calls": 14,
+        "cost": 0.004474
+      },
+      {
+        "fault": "lost_database",
+        "hit": 1,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 10.1,
+        "calls": 4,
+        "cost": 0.000306
+      },
+      {
+        "fault": "timeout",
+        "hit": 4,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 58.3,
+        "calls": 10,
+        "cost": 0.003217
+      },
+      {
+        "fault": "too_many",
+        "hit": 6,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 87.5,
+        "calls": 15,
+        "cost": 0.001564
+      },
+      {
+        "fault": "broken",
+        "hit": 3,
+        "result": "script",
+        "wrong": 1,
+        "seconds": 13.4,
+        "calls": 4,
+        "cost": 0.001424
+      },
+      {
+        "fault": "restart",
+        "hit": 2,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 105.9,
+        "calls": 10,
+        "cost": 0.006368
+      },
+      {
+        "fault": "lost_model",
+        "hit": 3,
+        "result": "retry",
+        "wrong": 0,
+        "seconds": 9.3,
+        "calls": 10,
+        "cost": 0.002896
+      },
+      {
+        "fault": "timeout",
+        "hit": 4,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 77.8,
+        "calls": 4,
+        "cost": 0.003159
+      },
+      {
+        "fault": "too_many",
+        "hit": 17,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 159.8,
+        "calls": 17,
+        "cost": -0.000166
+      },
+      {
+        "fault": "sabotage",
+        "hit": 6,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 40.7,
+        "calls": 6,
+        "cost": 0.000935
+      },
+      {
+        "fault": "lost_database",
+        "hit": 3,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 42.0,
+        "calls": 11,
+        "cost": 0.00264
+      },
+      {
+        "fault": "lost_model",
+        "hit": 10,
+        "result": "person",
+        "wrong": 0,
+        "seconds": 20.0,
+        "calls": 10,
+        "cost": 0.007106
+      }
+    ],
+    "set": "held_out_15",
+    "machine": "Windows 11, Intel64 Family 6 Model 154 Stepping 3, GenuineIntel, 16 threads, Python 3.12.6",
+    "wrongly_confirmed_note": "By a script, not by an agent: the model had failed, and the script said that an unchanged file still fits. Fixed after this run, and not measured again."
   }
 }
