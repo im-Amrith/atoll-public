@@ -183,6 +183,14 @@ def may_call(store, agent) -> None:
 
 def own_ai(store, viewer: Viewer, tool: str, request: str) -> tuple[str, str]:
     """A key for the visitor's real AI tool. It opens only this copy and ends with it. Like every AI, it can only propose."""
+    with _connecting:  # counted and added in one step
+        return _own_ai(store, viewer, tool, request)
+
+
+_connecting = threading.Lock()
+
+
+def _own_ai(store, viewer: Viewer, tool: str, request: str) -> tuple[str, str]:
     a = db.agent.c
     with store.engine.connect() as c:
         own = [x for x in c.execute(select(db.agent).where(a.team_id == viewer.team_id)) if not crew.ours(store, x)]
@@ -254,7 +262,7 @@ def tick(store, team_id: str) -> bool:
             else:
                 ripple.confirm(store, who, p.id)
             return True
-    if moving and moving.agent_id in agents and agents[moving.agent_id].stopped_at is None:
+    if moving and moving.agent_id in agents and agents[moving.agent_id].stopped_at is None and crew.ours(store, agents[moving.agent_id]):
         return _quiz(store, moving, Viewer(team_id, moving.owner_id, moving.agent_id))
     return False
 

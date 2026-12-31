@@ -8,6 +8,7 @@ What is a rule here, and not left to a model: no file is confirmed before the Cr
 to a person, and every run has a limit for steps, time and calls. Without the model, a script finishes the work and is labelled as simulated.
 """
 
+import contextlib
 import logging
 import re
 import secrets
@@ -21,6 +22,7 @@ from sqlalchemy import insert, select, update
 from . import access, crew_work, db, helper, hosted, record, ripple
 from .access import Refused, Viewer, digest
 from .record import new_id
+from .redact import redact
 
 log = logging.getLogger("uvicorn.error")
 FILES = Path(__file__).with_name("crew_files")
@@ -30,6 +32,7 @@ ASKS = 1  # questions to other agents for one part
 STEPS = 40  # of one flow, whatever happens
 SECONDS = 150  # for one part, waiting for the model included
 PATIENCE = 25.0  # for one answer
+KEPT = 20  # calls of a copy that questions from a visitor's own AI may not use up
 AGENTS = 6  # that work at the same time on this server
 AWAY = 45_000  # ms without a sign of life, after which another server may go on with a run
 WAITS = ("resting", "busy", "too many calls")
@@ -102,6 +105,21 @@ def _value(cards) -> str:
     return " ".join(f"{x.get('value') or ''}" for x in cards) if isinstance(cards, list) else ""
 
 
+def _since(steps: list) -> list:
+    """The steps since the last start. After "try again" the old ones no longer count."""
+    last = max((i for i, s in enumerate(steps) if s.kind == "again"), default=-1)
+    return steps[last + 1:]
+
+
+def _file_in_use(c, p, agent_id: str, but: str) -> bool:
+    """Another change is being worked into the same file."""
+    f, r = db.workfile.c, db.crew_run.c
+    if p.item_kind != "work":
+        return False
+    file = c.scalar(select(f.id).where(f.work_id == p.item_id, f.agent_id == agent_id))
+    return file is not None and c.scalar(select(r.id).where(r.file_id == file, r.state == "working", r.id != but).limit(1)) is not None
+
+
 class Crew:
     def __init__(self, store):
         self.store, self.me = store, secrets.token_hex(8)
@@ -128,6 +146,8 @@ class Crew:
                 return None
             if row and row.state == "working" and row.server != self.me and now - row.beat_at < AWAY:
                 return (AWAY - (now - row.beat_at)) / 1000 + 1  # the server before this one may still be at it
+            if _file_in_use(w.c, p, agent.id, row.id if row else ""):
+                return 2.0  # one after the other, or the second would write over the first
             if row is None:
                 f = db.workfile.c
                 file = w.c.execute(select(db.workfile).where(f.work_id == p.item_id, f.agent_id == agent.id)).first() if p.item_kind == "work" else None
@@ -138,9 +158,13 @@ class Crew:
                 w.event("crew_started", ("agent", agent.id), p.only_for, agent_id=agent.id, other_id=run_id)
             else:
                 run_id = row.id
-                fresh = {} if row.state == "working" else {"started_at": now, "tries": 0, "draft": "", "reason": "", "state": "working"}
+                fresh = {} if row.state == "working" else {"started_at": now, "tries": 0, "draft": "", "reason": "", "state": "working", "by": "agents"}
+                if fresh and row.file_id:
+                    fresh["old"] = w.c.scalar(select(db.workfile.c.text).where(db.workfile.c.id == row.file_id))
                 w.c.execute(update(db.crew_run).where(r.id == run_id).values(server=self.me, beat_at=now, **fresh))
                 if fresh:
+                    n = len(w.c.execute(select(db.crew_step.c.id).where(db.crew_step.c.run_id == run_id)).all()) + 1
+                    w.c.execute(insert(db.crew_step).values(team_id=p.team_id, id=new_id(), run_id=run_id, agent_id=agent.id, n=n, kind="again", why="It starts this part again.", said="", ok=True, at=now))
                     w.event("crew_started", ("agent", agent.id), p.only_for, agent_id=agent.id, other_id=run_id)
             self.busy.add(run_id)
         try:
@@ -168,6 +192,8 @@ class Crew:
                     if refused.status in (401, 404):  # the copy ended, or its AI was disconnected
                         with ripple._saver(self.store) as saver:
                             saver.delete_thread("crew-" + run_id)
+                        with contextlib.suppress(Refused):  # the copy itself may be gone
+                            self.end(run_id, "stopped", "This AI was disconnected.")
                         return
                     log.warning("The crew was refused: %s", refused.code)
                 except Exception as error:  # a lost connection, most of all. The saved step is still there
@@ -175,6 +201,8 @@ class Crew:
                 if self.stopping.wait(min(20, 1.5 * 2 ** tries)):
                     return
             self.end(run_id, "person", "Something went wrong on this server, and it did not get better. Let the agent try again.")
+            with ripple._saver(self.store) as saver:
+                saver.delete_thread("crew-" + run_id)
         except Exception as error:
             log.warning("The crew gave up on a part: %s", type(error).__name__)
         finally:
@@ -201,9 +229,25 @@ class Crew:
             self.pool.submit(self._letter, x, agents[x.to_agent], files[x.to_agent].text, known)
 
     def _letter(self, x, agent, text: str, known: list[str]) -> None:
+        h, until = helper.of(self.store), time.monotonic() + SECONDS
         try:
-            ask = helper.of(self.store).asker(Viewer(x.team_id, agent.owner_id, agent.id), PATIENCE, crew=True)
-            said = crew_work.answer(ask, agent.name, {"decisions_in_force": known}, text, x.text)
+            ask = h.asker(Viewer(x.team_id, agent.owner_id, agent.id), PATIENCE, crew=True)
+            while True:
+                with self.store.engine.connect() as c:
+                    if helper.demo_left(self.store, c, x.team_id, crew=True)[0] <= KEPT:
+                        return  # what is left is for the agents' own work. The stand-in has answered already
+                if self.stopping.is_set() or time.monotonic() > until:
+                    return
+                if wait := h.turn():
+                    self.stopping.wait(min(wait, 2))
+                    continue
+                try:
+                    said = crew_work.answer(ask, agent.name, {"decisions_in_force": known}, text, x.text)
+                    break
+                except hosted.Failed as error:
+                    if str(error) not in WAITS:
+                        raise
+                    self.stopping.wait(min(3, error.wait or 1))
             self.tool(agent, "get_brief")
             self.tool(agent, "reply", message=x.id, answer=said)
         except (hosted.Failed, Refused, ConnectionError) as error:
@@ -233,10 +277,13 @@ class Crew:
         """Writes down one thing that really happened, for the page and for the agent's next turn."""
         agent, s = agent or x.agent, db.crew_step.c
         with record.change(self.store, x.team) as w:
-            if w.c.scalar(select(db.crew_run.c.id).where(db.crew_run.c.id == x.id)) is None:
+            server = w.c.scalar(select(db.crew_run.c.server).where(db.crew_run.c.id == x.id))
+            if server is None:
                 raise access.missing()
+            if server != self.me:
+                raise Closing  # another server took this over
             n = len(w.c.execute(select(s.id).where(s.run_id == x.id)).all()) + 1
-            w.c.execute(insert(db.crew_step).values(team_id=x.team, id=new_id(), run_id=x.id, agent_id=agent.id, n=n, kind=kind, why=why[:300], said=said[:1500], ok=ok, at=w.now))
+            w.c.execute(insert(db.crew_step).values(team_id=x.team, id=new_id(), run_id=x.id, agent_id=agent.id, n=n, kind=kind, why=redact(why)[:300], said=redact(said)[:1500], ok=ok, at=w.now))
             w.c.execute(update(db.crew_run).where(db.crew_run.c.id == x.id).values(beat_at=w.now, calls=db.crew_run.c.calls + self.calls.pop(x.id, 0), **values))
             w.event("crew_step", ("agent", agent.id), x.part.only_for, agent_id=agent.id, other_id=x.id, detail=kind)
 
@@ -244,7 +291,7 @@ class Crew:
         with record.change(self.store, self._team(run_id)) as w:
             r = db.crew_run.c
             row = w.c.execute(select(db.crew_run).where(r.id == run_id)).first()
-            if row is None or row.state == state:
+            if row is None or row.state == state or row.server != self.me:
                 return
             w.c.execute(update(db.crew_run).where(r.id == run_id).values(state=state, reason=reason[:600], ended_at=w.now, **({"by": by} if by else {})))
             only = w.c.scalar(select(db.ripple_part.c.only_for).where(db.ripple_part.c.id == row.part_id))
@@ -277,7 +324,7 @@ class Crew:
             if time.monotonic() - beat > 10:
                 beat = time.monotonic()
                 with db.writing(self.store.engine) as c:
-                    c.execute(update(db.crew_run).where(db.crew_run.c.id == x.id).values(beat_at=self.store.clock()))
+                    c.execute(update(db.crew_run).where(db.crew_run.c.id == x.id, db.crew_run.c.server == self.me).values(beat_at=self.store.clock()))
             if wait := h.turn():
                 self.queued.add(x.id)
                 self.stopping.wait(min(wait, 2))
@@ -331,7 +378,7 @@ class Crew:
     def work(self, x: Run) -> str:
         with self.store.engine.connect() as c:
             s = db.crew_step.c
-            done = c.execute(select(db.crew_step).where(s.run_id == x.id).order_by(s.n)).all()
+            done = _since(c.execute(select(db.crew_step).where(s.run_id == x.id).order_by(s.n)).all())
         turns = 0
         for d in done:
             turns = 0 if d.kind in ("critic_code", "critic_model") else turns + (d.kind == "plan")
@@ -341,7 +388,7 @@ class Crew:
         before = [{"tool": d.kind, "why": d.why, "result": d.said[:700]} for d in done if d.kind not in ("get_brief", "found", "plan", "model_failed")][-10:]
         text = x.row.draft or x.file.text
         brief = {"your_task": x.brief["your_part"], "what_to_do": x.brief["what_to_do"], "decision_now": x.brief["decision_now"], "decision_before": x.brief["decision_before"],
-                 "other_decisions_in_force": x.decisions, "other_agents": x.others, "names_to_keep": dict(zip(("server", "database"), crew_work.addresses(x.row.old))) | {"user": "none, leave it out"},
+                 "other_decisions_in_force": x.decisions, "other_agents": x.others, "names_to_keep": dict(zip(("server", "database"), crew_work.addresses(x.row.old))) | {"user": "none, leave it out"}, **({"usual_forms": form} if (form := crew_work.HINTS.get(crew_work.product(_value(x.brief["decision_now"])))) else {}),
                  "turns_left": TURNS - turns, "questions_left": max(0, ASKS - sum(d.kind == "ask_agent" for d in done))}
         said = self.think(x, lambda ask: crew_work.work(ask, x.agent.name, x.file.name, text, brief, before))
         lines = text.split("\n")
@@ -353,6 +400,8 @@ class Crew:
         draft, tried = x.row.draft, any(d.kind == "try_action" for d in done)
         for call in said["calls"]:
             tool, why, words = call["tool"], call["why"], call["text"]
+            if tool == "edit_file" and redact(words) != words:
+                return self._no(x, "critic_code", ["The new file holds something that looks like a password or a key. It was not saved."])
             if tool == "edit_file":
                 draft = words
                 record.activity(self.store, x.agent, "using_tool")
@@ -418,7 +467,7 @@ class Crew:
         before, now = _value(x.brief["decision_before"]), _value(x.brief["decision_now"])
         s = db.crew_step.c
         with self.store.engine.connect() as c:
-            warned = c.scalar(select(s.id).where(s.run_id == x.id, s.kind == "try_action", s.ok.is_(False)).limit(1)) is not None
+            warned = any(d.kind == "try_action" and not d.ok for d in _since(c.execute(select(db.crew_step).where(s.run_id == x.id).order_by(s.n)).all()))
         found = crew_work.check_with_code(x.file.name, old, new, before, now)
         if warned and x.file.name.endswith(".md") and not crew_work.asks_first(old, new):
             found.append("Atoll said to ask a person before the risky step, and the new file does not say that a person must agree first.")
@@ -453,10 +502,7 @@ class Crew:
 
     def card(self, x: Run) -> str:
         """Another decision that was built on the old one. An AI may not change it. It checks whether its words still hold."""
-        with db.reading(self.store.engine) as c:
-            k = db.card.c
-            row = c.execute(access.cards(x.viewer, k.id == x.part.item_id)).first() if x.part.item_kind == "card" else None
-        told = {"subject": row.subject, "value": row.value, "text": row.text} if row else {"task": x.brief["your_part"]}
+        row, told = self._card_of(x)
         before, now = x.brief["decision_before"], x.brief["decision_now"]
         holds, why = self.think(x, lambda ask: crew_work.holds(ask, x.agent.name, told, before, now))
         what = f"“{row.subject}: {row.value}”" if row else f"“{x.brief['your_part']}”"
@@ -478,12 +524,23 @@ class Crew:
         self.step(x, "critic_model", "Code and the Critic's model looked for something that is wrong now.", "It passed.")
         return "confirm"
 
-    def _write(self, x: Run, text: str) -> None:
+    def _card_of(self, x: Run) -> tuple:
+        with db.reading(self.store.engine) as c:
+            k = db.card.c
+            row = c.execute(access.cards(x.viewer, k.id == x.part.item_id)).first() if x.part.item_kind == "card" else None
+        return row, {"subject": row.subject, "value": row.value, "text": row.text} if row else {"task": x.brief["your_part"]}
+
+    def _write(self, x: Run, was: str, text: str) -> bool:
+        """False: somebody else changed the file since, so this version does not fit any more."""
         with record.change(self.store, x.team) as w:
             f = db.workfile.c
-            if w.c.scalar(select(f.text).where(f.id == x.file.id)) != text:
+            there = w.c.scalar(select(f.text).where(f.id == x.file.id))
+            if there not in (was, text):
+                return False
+            if there != text:
                 w.c.execute(update(db.workfile).where(f.id == x.file.id).values(text=text, changed_at=w.now))
                 w.event("file_changed", ("agent", x.agent.id), x.part.only_for, agent_id=x.agent.id, other_id=x.file.id)
+            return True
 
     def _word(self, x: Run, changed: bool, direct: bool) -> dict:
         result = "changed" if changed else "unchanged"
@@ -498,12 +555,20 @@ class Crew:
     def confirm(self, x: Run, direct: bool = False) -> str:
         """First the file, then the word. If Atoll does not take the word, the file goes back."""
         changed = bool(x.file) and bool(x.row.draft) and x.row.draft != x.row.old
-        if x.file and x.row.draft:
-            self._write(x, x.row.draft)
-        got = self._word(x, changed, direct)
+        if x.file and x.row.draft and not self._write(x, x.row.old, x.row.draft):
+            with self.store.engine.connect() as c:
+                now = c.scalar(select(db.workfile.c.text).where(db.workfile.c.id == x.file.id))
+            self.step(x, "again", "Somebody changed the file in the meantime, so it starts from the new one.", old=now, draft="")
+            return "work"
+        try:
+            got = self._word(x, changed, direct)
+        except Refused:  # it was disconnected at this moment
+            if x.file and x.row.draft:
+                self._write(x, x.row.draft, x.row.old)
+            raise
         if got.get("refused"):
             if x.file and x.row.draft:
-                self._write(x, x.row.old)
+                self._write(x, x.row.draft, x.row.old)
             self.step(x, "confirm_change", "Atoll did not take its word.", got["refused"], False)
             self.end(x.id, "stopped", got["refused"])
             return "end"
@@ -522,6 +587,10 @@ class Crew:
                 self.step(x, "script", why, "The script has no text for this change, and the file still says the old thing.", False)
                 self.end(x.id, "person", f"{why} {x.file.name} still says “{before}”. Let the agent try again later, or go on without it.", "script")
                 return "end"
+        elif any(m.search(" ".join(str(v) for v in self._card_of(x)[1].values())) for m in crew_work.marks(before, now)):
+            self.step(x, "script", why, "A script cannot judge this, and the words still name the old choice.", False)
+            self.end(x.id, "person", f"{why} “{x.brief['your_part']}” still speaks of “{before}”. Look at it yourself, or go on without it.", "script")
+            return "end"
         self.step(x, "script", why, "A script finished this part. No AI did this work." + (f" It wrote {x.file.name}." if text else ""), draft=text or x.row.old, by="script")
         return "confirm"
 
@@ -542,6 +611,8 @@ def _graph(crew: Crew, saver):
             x = crew.load(state["run"])
             if x.gone:
                 raise access.missing()
+            if x.row.server != crew.me:
+                raise Closing
             if not x.open:
                 if x.row.state == "working":  # an objection, a newer change, or a person who went on without it
                     crew.end(x.id, "done" if x.part.confirmed_at else "stopped", "This part was put on hold or is no longer needed.")
@@ -565,6 +636,9 @@ def waits(store, p) -> bool:
     r = db.crew_run.c
     with store.engine.connect() as c:
         row = c.execute(select(db.crew_run).where(r.part_id == p.id, r.note == p.note).order_by(r.started_at.desc())).first()
+        keeper = ripple._keeper(c, p)[0]
+        if keeper and _file_in_use(c, p, keeper, row.id if row else ""):
+            return True
     return row is not None and (row.state in ("person", "done") or row.id in store.crew.busy)
 
 
@@ -577,6 +651,8 @@ def by_script(store, p, agent) -> None:
         if there and (there.state in ("person", "done") or there.id in crew.busy):
             return
         run_id = there.id if there else new_id()
+        if there:
+            w.c.execute(update(db.crew_run).where(r.id == run_id).values(server=crew.me, state="working"))
         if there is None:
             f = db.workfile.c
             file = w.c.execute(select(db.workfile).where(f.work_id == p.item_id, f.agent_id == agent.id)).first() if p.item_kind == "work" else None

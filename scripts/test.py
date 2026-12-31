@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "backend" / "tests"
 AT_ONCE = 12  # parts at the same time
 BIG = ["test_people.py", "test_hosting.py", "test_upgrades.py", "test_cards.py", "test_agents.py", "test_log.py"]
-BOTH = ["test_attack.py", "test_attack_1b.py", "test_attack_2.py", "test_ripple.py", "test_clash.py", "test_attack_3.py", "test_connect.py", "test_imports.py", "test_helper.py", "test_handoff.py", "test_attack_7.py", "test_attack_7b.py", "test_demo.py", "test_crew.py"]  # split in two: one half for each database
+BOTH = ["test_attack.py", "test_attack_1b.py", "test_attack_2.py", "test_ripple.py", "test_clash.py", "test_attack_3.py", "test_connect.py", "test_imports.py", "test_helper.py", "test_handoff.py", "test_attack_7.py", "test_attack_7b.py", "test_demo.py", "test_crew.py", "test_attack_8.py"]  # split in two: one half for each database
 
 
 def run(number: int, files: list[str], chosen: list[str]) -> tuple[int, str]:

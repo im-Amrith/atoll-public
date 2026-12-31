@@ -46,6 +46,7 @@ class Person:
         if self.demo and request.method not in ("GET", "HEAD") and not request.url.path.startswith(("/api/signout", "/api/helper")):
             demo.may_change(store, session.team_id, session.events)
         self.until = session.expires_at
+        self.events = session.events
         self.has_pin = session.pin_hash is not None
         self.pin_fresh = keys.pin_is_fresh(session, store.clock())
 
@@ -842,12 +843,16 @@ class Allow(BaseModel):
 
 @router.post("/helper")
 def allow_helper(person: PinnedIn, body: Allow, store: StoreIn) -> dict:
+    if person.demo and body.allowed:  # only switching off works in a full copy
+        demo.may_change(store, person.viewer.team_id, person.events)
     helper.allow(store, person.viewer, body.allowed)
     return {}
 
 
 @router.post("/helper/private")
 def allow_helper_private(person: PinnedIn, body: Allow, store: StoreIn) -> dict:
+    if person.demo and body.allowed:  # only switching off works in a full copy
+        demo.may_change(store, person.viewer.team_id, person.events)
     helper.allow_private(store, person.viewer, body.allowed)
     return {}
 

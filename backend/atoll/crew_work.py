@@ -28,7 +28,7 @@ WORK_RULES = (
     "out_of_date: the lines that no longer fit the new decision, each with the reason in at most 12 words. plan: 1 to 4 short steps. "
     "calls: the tools you use now, in order. why: the reason in at most 12 words, for people who watch.\n"
     "edit_file: put the whole new file in new_file, one line after the other, without line numbers, and leave text empty. Leave new_file empty if you do not edit now. Change every line that depends on the old decision: names, commands, code, imports, comments and "
-    "what the text says about how things behave. The new choice may work differently, so do not just swap the name: use its own usual commands and code, which you know, and make sure "
+    "what the text says about how things behave. If the brief has usual_forms, use exactly these forms. The new choice may work differently, so do not just swap the name: use its own usual commands and code, which you know, and make sure "
     "that what the decision promises really happens, also when two people act at the same moment. Looking whether something is there and then adding it are two steps, and SELECT … FOR UPDATE locks no row that does not exist yet. Let the database refuse the second one in one step, such as INSERT … ON CONFLICT (columns) DO NOTHING in Postgres or INSERT IGNORE in MySQL, and say in a comment which rule the table needs. Never write a password or a user name, so no -U, -u or user=. Use the names in names_to_keep exactly, also those of tables and folders in your file, and give the server and the database in every command that needs them. Keep every other line, heading, function name, constant with its unit, and "
     "parameter exactly as it is, and keep who to call or write to when something goes wrong. Do not mention the old choice any more.\n"
     "find_decision: text is a question about what the team decided. "
@@ -79,6 +79,8 @@ def work(ask, name: str, file: str, text: str, brief: dict, before: list[dict]) 
     said = ask(WORK_RULES.format(name=name, file=file), f"<brief>\n{_inside(brief)}\n</brief>\n<file>\n{numbered(text)}\n</file>\n<before>\n{_inside(before)}\n</before>", WORK, 2200)
     if not all(isinstance(said.get(k), list) for k in ("out_of_date", "plan", "new_file", "calls")) or not all(isinstance(x, str) for x in said["new_file"]):
         _bad("lists")
+    if "\x00" in str(said) or "\\x00" in repr(said["new_file"]):
+        _bad("a null character")
     new = textwrap.dedent("\n".join(said["new_file"])).strip("\n")  # a model sometimes copies the space after the line numbers
     lines = len(text.split("\n"))
     found = [{"line": x["line"], "why": x["why"][:160]} for x in said["out_of_date"][:40]
@@ -228,6 +230,8 @@ def check_with_code(name: str, old: str, new: str, before: str, now: str) -> lis
         numbers = [h for x in same for h in lengths(x)]
         if [h for h in numbers if h not in lengths(new)]:
             out.append("A length of time that has nothing to do with the change is gone or different.")
+        if before.strip() and (says := [x for x in old.split("\n") if before in x and x.replace(before, now) in new.split("\n") and re.search(r"\b(cannot|can’t|can't|does not|never|not)\b", x)]):
+            out.append(f"This line still says about {now} what was true for {before}: “{says[0][:90]}”. Say how it is now.")
         if was and (need := [h for h in lengths(now) if h not in lengths(new)]):
             out.append(f"The new length of time is not in the file: {need[0]} hours, from “{now}”.")
 
@@ -284,6 +288,10 @@ def cannot_check(name: str, old: str, new: str, before: str, now: str) -> str:
     dump, load = re.search(r"pg_dump[^`]*", new), "pg_restore" in new
     if dump and load != bool(re.search(r"-F\s*[cdt]\b|--format[= ]\s*[cdt]", dump.group(0))):
         return "The backup and the command that loads it again do not fit together: pg_restore needs a copy that was made with -Fc or -Fd, and psql needs plain text."
+    if dump and not re.search(r"--clean\b|\s-c\b", dump.group(0) + (re.search(r"pg_restore[^`]*", new) or [""])[0]):
+        return "The copy would be loaded on top of what is there. Use pg_restore with --clean --if-exists, or pg_dump with --clean for a plain text copy."
+    if dump and re.search(r"-F\s*d\b|--format[= ]\s*d", dump.group(0)) and not re.search(r"\s-f\s|--file", dump.group(0)):
+        return "pg_dump writes a folder (-Fd) only with -f and the name of the folder, not with >."
     return ""
 
 
@@ -323,7 +331,80 @@ def _code(old: ast.Module, new: ast.Module, known, now: str) -> str:
         return f"Atoll does not know the library {sorted(odd)[0]}, so it cannot check the code that uses it."
     if money := _money(old, new):
         return f"It has new code that moves money: “{money}”. That always goes to a person."
+    if money := _money(new, old):
+        return f"A line that moves money is gone: “{money}”. It has to stay as it was."
+    return _database(old, new, "postgres" if known is _KNOWN["postgres"] else "mysql")
+
+
+_WRITES = re.compile(r"^\s*(INSERT|UPDATE|DELETE|REPLACE)\b", re.I)
+
+
+def _database(old: ast.Module, new: ast.Module, kind: str) -> str:
+    """What is wrong or cannot be checked in code that talks to Postgres or MySQL. Written after a tester found that the Critic's model can miss every one of these."""
+    def functions(tree):
+        return {x.name: x for x in ast.walk(tree) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    src, was, before = ast.unparse(new), functions(old), ast.unparse(old)
+    tables, columns = set(re.findall(r"\bdb\.(\w+)\.\w+\(", before)), set(re.findall(r"insert_one\(\{(.*?)\}\)", before))
+    columns = {c for x in columns for c in re.findall(r"'(\w+)':", x)}
+    three = bool(re.search(r"^(import psycopg$|from psycopg[ .]|import psycopg\.)", src, re.M))
+    connections = {t.id for x in ast.walk(new) if isinstance(x, ast.Assign) and isinstance(x.value, ast.Call) and ast.unparse(x.value.func).endswith("connect") for t in x.targets if isinstance(t, ast.Name)}
+    connections |= {x.optional_vars.id for n in ast.walk(new) if isinstance(n, ast.With) for x in n.items if isinstance(x.optional_vars, ast.Name) and re.search(r"conn|connect", ast.unparse(x.context_expr)) and "cursor" not in ast.unparse(x.context_expr)}
+    if "psycopg2.extras" in src and not re.search(r"^(import psycopg2\.extras|from psycopg2)", src, re.M):
+        return "psycopg2.extras is used and never imported."
+    if odd := [n for n, ok in (("row_factory", three), ("cursor_factory", "psycopg2" in src), ("dictionary=True", kind == "mysql"), ("ON CONFLICT", kind == "postgres"), ("INSERT IGNORE", kind == "mysql"), ("ON DUPLICATE KEY", kind == "mysql")) if n in src and not ok]:
+        return f"{odd[0]} does not belong to this database or library."
+    if kind == "mysql" and any(isinstance(x, ast.Call) and ast.unparse(x.func).endswith("connect") and x.args for x in ast.walk(new)):
+        return "The connection to MySQL needs names for its values, such as host=…, database=…."
+    auto = bool(re.search(r"autocommit\s*=\s*True|autocommit\(True\)", src))
+    for name, f in functions(new).items():
+        text, there = ast.unparse(f), ast.unparse(was[name]) if name in was else ""
+        if text == there:
+            continue
+        calls = [x for x in ast.walk(f) if isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute) and x.func.attr in ("execute", "executemany")]
+        queries = []
+        for x in calls:
+            if not x.args or not isinstance(x.args[0], ast.Constant) or not isinstance(x.args[0].value, str):
+                return f"{name}() puts its SQL together itself. Use one fixed text with %s, and give the values apart from it."
+            sql, values = x.args[0].value, x.args[1] if len(x.args) > 1 else None
+            queries.append((x.lineno, sql))
+            if isinstance(x.func.value, ast.Name) and x.func.value.id in connections and not three:
+                return f"{name}() calls execute on the connection. This library needs a cursor for that."
+            if sql.count("%s") != (len(values.elts) if isinstance(values, (ast.Tuple, ast.List)) else 0):
+                return f"{name}(): the number of %s and of values is not the same, or it cannot be seen. Write the values as a tuple in the call."
+            if found := [t for t in re.findall(r"\b(?:FROM|INTO|UPDATE)\s+[`\"]?(\w+)", sql, re.I) if t not in tables]:
+                return f"{name}() uses the table {found[0]}. The old file calls it {', '.join(sorted(tables))}."
+            if (m := re.match(r"\s*INSERT\s+(?:IGNORE\s+)?INTO\s+\S+\s*\(([^)]*)\)", sql, re.I)) and not columns <= {c.strip(' `"') for c in m.group(1).split(",")}:
+                return f"{name}() does not save everything that the old one saved: {', '.join(sorted(columns))}."
+        for old_word, new_word in (("insert_one", "INSERT"), ("delete_one", "DELETE"), (".find(", "SELECT")):
+            if old_word in there and not any(q.lstrip().upper().startswith(new_word) for _, q in queries):
+                return f"{name}() has no {new_word} any more."
+        writes = [n for n, q in queries if _WRITES.match(q)]
+        commits = [x.lineno for x in ast.walk(f) if isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute) and x.func.attr == "commit"]
+        for at in writes if not auto else ():
+            after = min((n for n in commits if n > at), default=None)
+            if after is None or any(isinstance(x, ast.Return) and at < x.lineno < after for x in ast.walk(f)):
+                return f"{name}() does not save its change for certain. Call commit() before it returns, or connect with autocommit=True."
+        if "insert_one" in there:
+            looks = re.search(r"\.rowcount|RETURNING", text)
+            caught = re.search(r"UniqueViolation|IntegrityError|1062|23505|DuplicateKey", text)
+            quiet = re.search(r"ON CONFLICT|INSERT IGNORE|ON DUPLICATE", text)
+            if not (looks if quiet else looks or caught) or all(isinstance(x.value, ast.Constant) and x.value.value is True for x in ast.walk(f) if isinstance(x, ast.Return)):
+                return f"{name}() must say False if somebody has the room. Look at rowcount after the INSERT."
+        if ".sort(" in there and not any(re.search(r"ORDER\s+BY\s+[`\"]?night[`\"]?\s*(ASC\s*)?;?\s*$", q, re.I) for _, q in queries):
+            return f"{name}() has to give the earliest night first: ORDER BY night."
+        if f.returns and "dict" in ast.unparse(f.returns) and not re.search(r"dict_row|DictCursor|dictionary=True|\bdict\(|\{", text) and not re.search(r"connect\([^\n]*(dict_row|DictCursor)|cursor\((dictionary=True|[^\n]*DictCursor)", src):
+            return f"{name}() promises dicts, and this library gives plain rows unless it is told otherwise."
     return ""
+
+
+HINTS = {
+    "postgres": "Python: psycopg.connect(\"host=… dbname=…\", autocommit=True, row_factory=dict_row), then db.execute(\"… %s …\", (value,)), with rowcount after INSERT … ON CONFLICT (…) DO NOTHING. "
+                "Commands: pg_dump -h HOST -d DATABASE -Fd -f FOLDER, and pg_restore --clean --if-exists -h HOST -d DATABASE FOLDER",
+    "mysql": "Python: mysql.connector.connect(host=…, database=…, autocommit=True), then cursor = db.cursor(dictionary=True) and cursor.execute(\"… %s …\", (value,)), with cursor.rowcount after INSERT IGNORE. "
+             "Commands: mysqldump -h HOST --single-transaction DATABASE > FILE.sql, and mysql -h HOST DATABASE < FILE.sql",
+    "mariadb": "Python: mysql.connector.connect(host=…, database=…, autocommit=True), then cursor = db.cursor(dictionary=True) and cursor.execute(\"… %s …\", (value,)), with cursor.rowcount after INSERT IGNORE. "
+               "Commands: mariadb-dump -h HOST --single-transaction DATABASE > FILE.sql, and mariadb -h HOST DATABASE < FILE.sql",
+}  # house rules for the agents: forms that Atoll can check
 
 
 _MONEY = re.compile(r"refund|charge|payout|payment|transfer|capture|\bpay\b", re.I)

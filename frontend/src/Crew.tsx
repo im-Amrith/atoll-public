@@ -30,7 +30,7 @@ const KIND: Record<string, [string, string, string?]> = {
   get_brief: ['✉', 'Read its brief', 'get_brief'], found: ['🔍', 'Found what is out of date'], plan: ['☰', 'Made a plan'], edit_file: ['✎', 'Changed its file', 'edit_file'],
   find_decision: ['?', 'Looked up a decision', 'find_decision'], try_action: ['⚠', 'Checked a risky step', 'try_action'], ask_agent: ['→', 'Asked another agent', 'ask_agent'], reply: ['←', 'Got an answer', 'reply'],
   ask_person: ['✋', 'Asked a person'], looked: ['🔍', 'Looked at a card'], critic_code: ['⚖', 'Critic, plain code'], critic_model: ['⚖', 'Critic, AI model'], confirm_change: ['✓', 'Confirmed', 'confirm_change'],
-  model_failed: ['↻', 'The AI model failed'], script: ['⚙', 'Simulated: a script finished this'], undo: ['↶', 'Put its file back'],
+  model_failed: ['↻', 'The AI model failed'], script: ['⚙', 'Simulated: a script finished this'], undo: ['↶', 'Put its file back'], again: ['↻', 'Started again'],
 }
 const word = (s: Step) => { const [, name] = KIND[s.kind] ?? ['·', s.kind]; return s.ok ? name : s.kind.startsWith('critic') ? `${name}: refused` : s.kind === 'try_action' ? 'Checked a risky step: ask a person first' : s.kind === 'confirm_change' ? 'Atoll did not accept it' : name }
 

@@ -48,9 +48,15 @@ def postgres():
 
 
 @pytest.fixture(autouse=True)
+def no_real_model(monkeypatch):
+    """A test that forgets its pretend model must never reach the real one."""
+    monkeypatch.setattr("atoll.hosted.URL", "http://127.0.0.1:9/nowhere")
+
+
+@pytest.fixture(autouse=True)
 def quick_pins(request, monkeypatch):
     """The PIN hash is slow on purpose. Files that are not about PINs use a quick one. The rest use the real one."""
-    if request.module.__name__ in ("test_cards", "test_privacy", "test_agents", "test_log", "test_attack", "test_joins", "test_ask", "test_imports", "test_models", "test_attack_2", "test_ripple", "test_clash", "test_attack_3", "test_handoff", "test_talk", "test_guard", "test_critic", "test_limits", "test_attack_5", "test_attack_4", "test_replay", "test_demo", "test_attack_7", "test_attack_7b", "test_crew", "test_demo_own"):
+    if request.module.__name__ in ("test_cards", "test_privacy", "test_agents", "test_log", "test_attack", "test_joins", "test_ask", "test_imports", "test_models", "test_attack_2", "test_ripple", "test_clash", "test_attack_3", "test_handoff", "test_talk", "test_guard", "test_critic", "test_limits", "test_attack_5", "test_attack_4", "test_replay", "test_demo", "test_attack_7", "test_attack_7b", "test_crew", "test_demo_own", "test_attack_8"):
         monkeypatch.setattr("atoll.keys.PIN_COST", 2)
 
 
